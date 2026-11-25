@@ -123,6 +123,34 @@ const SHUTDOWN_TIMEOUT_MS = 5_000;
 
 async function main() {
   console.log('🤖 Starting TeleCoder...');
+
+  // As a worker thread: the heartbeat and the exit listener come first, before
+  // anything awaited. The launcher restarts a worker that's silent for 90s,
+  // and startup can take longer than that: during a Telegram outage every
+  // awaited call below waits out autoRetry's 5xx backoff, 3+6+12+24+48s. Sent
+  // only from the end of startup, the heartbeat made a slow start look like a
+  // wedged thread, and with no listener yet the restart could only terminate()
+  // it, so a bot crash-looped through every outage. The heartbeat only says
+  // the event loop runs, which is all the launcher checks; whether Telegram
+  // answers is the getMe heartbeat's job further down.
+  //
+  // 'exit_for_restart' is the launcher answering a restart request: we exit
+  // ourselves rather than waiting to be terminated. A worker.terminate() only
+  // lands when the thread next runs JS, so a worker blocked in native code
+  // would never die, and never be respawned. Until the full shutdown is wired
+  // up below, an exit request ends the claudes started so far and exits.
+  let onExitRequest = (): void => {
+    const exit = () => process.exit(typeof process.exitCode === 'number' ? process.exitCode : 0);
+    setTimeout(exit, SHUTDOWN_TIMEOUT_MS).unref();
+    getPtyProvider().closeAll().then(exit, exit);
+  };
+  if (!isMainThread && parentPort) {
+    const pp = parentPort;
+    pp.on('message', (msg: { type?: string }) => {
+      if (msg?.type === 'shutdown' || msg?.type === 'exit_for_restart') onExitRequest();
+    });
+    setInterval(() => pp.postMessage({ type: 'heartbeat' }), 30_000).unref();
+  }
   // Before anything else starts: a token Telegram turns down stops the bot
   // here with one sentence, rather than after the IPC server is listening.
   const botInfo = await verifyBotTokenOrExit();
@@ -384,24 +412,14 @@ async function main() {
   process.on('SIGINT', () => { shutdown(); });
   process.on('SIGTERM', () => { shutdown(); });
 
-  // When running as a worker thread, communicate with the launcher
+  // When running as a worker thread, the launcher's exit requests now get the
+  // full shutdown (the listener and heartbeat were set up at the top of main).
   if (!isMainThread && parentPort) {
-    parentPort.on('message', (msg: { type?: string }) => {
-      // 'exit_for_restart' is the launcher answering a restart request: we exit
-      // ourselves rather than waiting to be terminated. A worker.terminate()
-      // only lands when the thread next runs JS, so a worker blocked in native
-      // code would never die — and never be respawned.
-      if (msg?.type === 'shutdown' || msg?.type === 'exit_for_restart') shutdown();
-    });
+    onExitRequest = shutdown;
 
     // Tells the launcher this worker is listening, so only once it is: the
     // bot is up and the shutdown above is wired to the restart it may ask for.
     initRestartWhenIdle(bot.api);
-
-    // Send periodic heartbeat so the launcher can detect stuck workers
-    const pp = parentPort;
-    const workerHeartbeat = setInterval(() => pp.postMessage({ type: 'heartbeat' }), 30_000);
-    workerHeartbeat.unref();
   }
 
   // Keep alive until the runner stops (crash or explicit stop).

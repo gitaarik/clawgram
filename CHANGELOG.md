@@ -376,6 +376,14 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Fixed
 
+- **A bot starting up during a Telegram outage is no longer killed over and
+  over.** Under the launcher, a bot only began telling it "still alive" once
+  it had finished starting, and on Telegram errors startup can take longer
+  than the 90 seconds the launcher waits. The launcher then took the bot for
+  stuck and force-stopped it, every two minutes until Telegram recovered,
+  each time cutting off its Claude sessions. Bots now send that signal from
+  their first second, and a restart asked for during startup is a clean exit.
+
 - **A pause in the middle of a reply no longer ends the turn.** Claude can
   stop for a second or two while writing an answer, with no spinner on
   screen, and the bot took that for the end. It sent an empty "Done" a
