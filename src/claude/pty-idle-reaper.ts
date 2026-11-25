@@ -22,7 +22,7 @@ import { getPtyProvider } from '../providers/claude-provider.js';
 import { taskTracker } from '../telegram/task-tracker.js';
 import { describeProcess, getDirectChildren } from '../utils/proc-children.js';
 import { isProcessing } from './request-queue.js';
-import { hasSelfStartedTurn } from './monitor-relay.js';
+import { closeStaleSelfTurns, hasSelfStartedTurn } from './monitor-relay.js';
 
 const SWEEP_MS = 5 * 60_000;
 
@@ -64,8 +64,31 @@ export function endIdlePtySessions(maxIdleMs = config.CLAUDE_PTY_IDLE_TIMEOUT_MS
   return ended;
 }
 
-/** Sweep every few minutes from now on. A no-op when the timeout is 0. */
+const STALE_TURN_SWEEP_MS = 30_000;
+
+/**
+ * Close turns claude started itself that are over but never closed in the
+ * log, every half minute (see closeStaleSelfTurns). Such a turn would
+ * otherwise keep its claude from ever counting as idle here.
+ */
+function startStaleSelfTurnSweep(): void {
+  const timer = setInterval(() => {
+    try {
+      const provider = getPtyProvider();
+      closeStaleSelfTurns((sessionKey) => provider.isSessionAtPrompt(sessionKey));
+    } catch (err) {
+      console.error('[Monitor] Stale-turn sweep failed:', err instanceof Error ? err.message : err);
+    }
+  }, STALE_TURN_SWEEP_MS);
+  timer.unref?.();
+}
+
+/**
+ * Sweep every few minutes from now on. The idle sweep is a no-op when the
+ * timeout is 0; the stale-turn sweep runs regardless.
+ */
 export function startPtyIdleReaper(): void {
+  startStaleSelfTurnSweep();
   if (config.CLAUDE_PTY_IDLE_TIMEOUT_MS <= 0) return;
   const timer = setInterval(() => {
     try {

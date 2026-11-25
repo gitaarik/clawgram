@@ -455,6 +455,69 @@ export function hasSelfStartedTurn(sessionKey?: string): boolean {
   return statesFor(sessionKey).some((state) => state.selfTurnOpen || state.reply.length > 0);
 }
 
+/**
+ * How long claude must sit at its prompt, with its log not growing, before a
+ * turn it started itself counts as over though the log never closed it.
+ */
+export const STALE_SELF_TURN_MS = 2 * 60_000;
+
+/** Per open self-started turn: since when claude was seen idle at its prompt, and the log's size then. */
+const atPromptSince = new Map<string, { since: number; logSize: number }>();
+
+/**
+ * Close the turns claude started itself that are plainly over, though nothing
+ * in the log closed them. A turn opens on a record the watcher reads and only
+ * a record closes it, so any record that opens one by mistake, with no turn
+ * behind it, holds it open until the bot restarts: /rebuildbot's "when idle"
+ * waits on it, the idle reaper spares its claude, and a message waits behind
+ * it. Idle compaction did that on 11-23, and two bots sat "answering a
+ * background task" for two days.
+ *
+ * So a self-started turn whose claude has sat at its input box, generating
+ * nothing and asking nothing, with the log not growing, for STALE_SELF_TURN_MS
+ * is closed here, and whatever it wrote goes out. Called every so often with
+ * a check of claude's screen; returns the sessions it closed.
+ */
+export function closeStaleSelfTurns(isAtPrompt: (sessionKey: string) => boolean, now = Date.now()): string[] {
+  for (const key of atPromptSince.keys()) {
+    if (!states.get(key)?.selfTurnOpen) atPromptSince.delete(key);
+  }
+  const closed: string[] = [];
+  for (const state of states.values()) {
+    if (!state.selfTurnOpen || state.inTurn) continue;
+    const key = state.sessionKey;
+    if (!isAtPrompt(key)) {
+      atPromptSince.delete(key);
+      continue;
+    }
+    let logSize: number;
+    try {
+      logSize = fs.statSync(sessionJsonlPath(state.cwd, state.claudeSessionId)).size;
+    } catch {
+      continue;
+    }
+    const seen = atPromptSince.get(key);
+    if (!seen || seen.logSize !== logSize) {
+      atPromptSince.set(key, { since: now, logSize });
+      continue;
+    }
+    if (now - seen.since < STALE_SELF_TURN_MS) continue;
+    atPromptSince.delete(key);
+    // Whatever the watcher hasn't read yet first: a close in there ends the
+    // turn the ordinary way.
+    drain(state);
+    if (!state.selfTurnOpen) continue;
+    console.warn(
+      `[Monitor] ${key}: closing a turn claude started itself that the log never closed — `
+      + `claude has sat at its prompt for ${Math.round((now - seen.since) / 1000)}s`,
+    );
+    state.selfTurnOpen = false;
+    void sendReply(state, true);
+    closed.push(key);
+  }
+  return closed;
+}
+
 /** Resolves once every reply already handed on is in its chat. */
 export async function whenRepliesSent(sessionKey?: string): Promise<void> {
   await Promise.all(statesFor(sessionKey).map((state) => state.replySent));

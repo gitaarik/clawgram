@@ -619,6 +619,18 @@ export class PtyProvider implements Provider {
   }
 
   /**
+   * Whether this session's claude sits at its input box doing nothing: no turn
+   * of ours, not generating, no dialog up. For telling a turn claude started
+   * itself that was never closed in the log from one still going.
+   */
+  isSessionAtPrompt(sessionKey: string): boolean {
+    const session = this.sessions.get(sessionKey);
+    if (!session || session.endOfTurnResolver) return false;
+    const screenText = this._getScreenText(session);
+    return !isGenerating(screenText) && hasInputBox(screenText) && !parseModal(screenText);
+  }
+
+  /**
    * Stop a turn the bot holds no handle on, which is one claude started itself.
    * A turn the bot started goes through its abort controller instead. Returns
    * whether there was a generation to interrupt.

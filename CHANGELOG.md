@@ -376,6 +376,14 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Fixed
 
+- **A turn Claude seemed to have started itself no longer holds a bot up for
+  good.** Such a turn opens on a record in the session log and only a record
+  closes it, so one opened by mistake stayed open until the bot restarted:
+  `/rebuildbot idle` waited on it ("answering a background task"), the idle
+  reaper kept its claude running, and a message could wait behind it. Once
+  Claude has sat at its prompt for two minutes, doing nothing and with its
+  log still, the turn now counts as over, and anything it wrote goes out.
+
 - **A bot starting up during a Telegram outage is no longer killed over and
   over.** Under the launcher, a bot only began telling it "still alive" once
   it had finished starting, and on Telegram errors startup can take longer

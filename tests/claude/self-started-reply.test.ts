@@ -93,6 +93,8 @@ const {
   teardown,
   hasSelfStartedTurn,
   whenRepliesSent,
+  closeStaleSelfTurns,
+  STALE_SELF_TURN_MS,
 } = await import('../../src/claude/monitor-relay.js');
 const { _inspectCard } = await import('../../src/telegram/background-activity-card.js');
 
@@ -385,6 +387,44 @@ describe('whether a turn claude started itself is still going', () => {
     // A record that does start one still opens it.
     append(completion('toolu_01'));
     await vi.waitFor(() => expect(hasSelfStartedTurn()).toBe(true), WAIT);
+  });
+
+  it('is closed once claude has sat at its prompt with the log still, though nothing closed it', async () => {
+    // Any record that opens a turn by mistake, as idle compaction did on
+    // 11-23, would otherwise hold it open until the bot restarts.
+    armAndEndTurn();
+    append(completion('toolu_01'), prose('The review is back.'));
+    await vi.waitFor(() => expect(hasSelfStartedTurn()).toBe(true), WAIT);
+    await cardShows('review the diff');
+
+    const t0 = 1_000_000;
+    // Generating, or a dialog up: never stale, however long.
+    expect(closeStaleSelfTurns(() => false, t0)).toEqual([]);
+    expect(closeStaleSelfTurns(() => false, t0 + 10 * STALE_SELF_TURN_MS)).toEqual([]);
+
+    // At the prompt: the clock starts with the first sighting.
+    expect(closeStaleSelfTurns(() => true, t0)).toEqual([]);
+    expect(closeStaleSelfTurns(() => true, t0 + STALE_SELF_TURN_MS - 1)).toEqual([]);
+
+    // The log moving restarts it: the turn is still writing.
+    append(prose('One more thing.'));
+    expect(closeStaleSelfTurns(() => true, t0 + STALE_SELF_TURN_MS)).toEqual([]);
+    expect(hasSelfStartedTurn()).toBe(true);
+
+    expect(closeStaleSelfTurns(() => true, t0 + 2 * STALE_SELF_TURN_MS)).toEqual([SESSION_KEY]);
+    expect(hasSelfStartedTurn()).toBe(false);
+    // What it wrote goes out, closed the way a turn is, status line and all.
+    await vi.waitFor(() => expect(fx.chat).toEqual(['The review is back.\n\nOne more thing.', STATUS_LINE]), WAIT);
+  });
+
+  it('is not closed as stale when the log holds its close, which ends it the ordinary way', async () => {
+    armAndEndTurn();
+    append(completion('toolu_01'), prose('The review is back.'));
+    await vi.waitFor(() => expect(hasSelfStartedTurn()).toBe(true), WAIT);
+    expect(closeStaleSelfTurns(() => true, 0)).toEqual([]);
+    append(TURN_CLOSED);
+    await vi.waitFor(() => expect(hasSelfStartedTurn()).toBe(false), WAIT);
+    expect(closeStaleSelfTurns(() => true, 10 * STALE_SELF_TURN_MS)).toEqual([]);
   });
 
   it('is not, once it has been interrupted, and what it had written still goes out', async () => {
