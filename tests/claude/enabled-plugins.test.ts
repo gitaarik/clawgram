@@ -81,6 +81,7 @@ describe('buildSettingsJson', () => {
 
 		expect(settings.enabledPlugins).toEqual({ 'frontend-design@claude-plugins-official': true });
 		expect(Object.keys(settings.hooks).sort()).toEqual([
+			'CwdChanged',
 			'PostToolUse',
 			'PostToolUseFailure',
 			'PreToolUse',

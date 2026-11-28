@@ -574,6 +574,10 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   cmd('rewind', handleMessage, { forwardsToAgent: true });
   cmd('undo', handleMessage, { forwardsToAgent: true });
   cmd('checkpoint', handleMessage, { forwardsToAgent: true });
+  // /cd is Claude Code's too: it moves the session to another directory, and
+  // the bot follows through the CwdChanged hook (session-move.ts). Registered
+  // so the typo fallback, which would take it for /cc, lets it through.
+  cmd('cd', handleMessage, { forwardsToAgent: true });
   // /cc <command> is the way past a bot command to Claude Code's own of the
   // same name: `/cc model`, `/cc usage`. What goes to the agent is the
   // command named, so it counts as forwarded, not as a command of the bot's.

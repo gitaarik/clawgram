@@ -3303,6 +3303,10 @@ CCR_AUTOSTART=true</pre>
               <span class="command-desc">Compact the context window — runs native Claude Code compaction and replies with the token reduction. When the context is already small enough to skip, it says so instead.</span>
             </div>
             <div class="command-row">
+              <code class="command-code">/cd &lt;path&gt;</code>
+              <span class="command-desc">Claude Code's own <code>/cd</code>: move this conversation to another directory and carry on there. The bot follows — footer, thread name, <code>/file</code> and <code>/branch</code> go with it. <code>/dir</code> starts a new conversation in another project instead</span>
+            </div>
+            <div class="command-row">
               <code class="command-code">/rewind, /undo, /checkpoint</code>
               <span class="command-desc">Claude Code's own <code>/rewind</code>: pick an earlier prompt, then restore the conversation, the files Claude edited since, or both, or summarize from there. Both screens arrive as buttons, and the bot reports what was restored. The prompt you went back to isn't sent again. Files changed by shell commands are not undone.</span>
             </div>

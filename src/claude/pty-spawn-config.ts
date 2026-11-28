@@ -113,8 +113,9 @@ function hasAcceptedBypassWarning(): boolean {
  * at run time ($TELECODER_IPC_TOKEN) rather than written into this JSON: the
  * JSON is a command-line argument, which any local user can read in `ps`.
  *
- * Stop is registered as one of the end-of-turn signals. SubagentStop and
- * UserPromptSubmit are not registered.
+ * Stop is registered as one of the end-of-turn signals, and CwdChanged so the
+ * bot follows Claude Code's /cd. SubagentStop and UserPromptSubmit are not
+ * registered.
  *
  * CLAUDE_PLUGINS rides along in the same payload. The flag tier this lands in
  * outranks user, project and local settings and merges with them, so naming a
@@ -179,6 +180,8 @@ export function buildSettingsJson(ipcPort: number): string {
       PostToolUse: [{ hooks: [{ type: 'command', command: hookCommand('postToolUse') }] }],
       PostToolUseFailure: [{ hooks: [{ type: 'command', command: hookCommand('postToolUseFailure') }] }],
       Stop: [{ hooks: [{ type: 'command', command: hookCommand('stop') }] }],
+      // Claude Code's /cd moves the session; the bot follows (session-move.ts).
+      CwdChanged: [{ hooks: [{ type: 'command', command: hookCommand('cwdChanged') }] }],
     },
   });
 }

@@ -167,6 +167,15 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Changed
 
+- **Claude Code's `/cd` works from the chat, and the bot follows it.** `/cd`
+  moves the conversation to another directory, transcript and all. The bot
+  kept the old one: the typo fallback took `/cd` for `/cc`, and after a move
+  `/branch`, `/history`, `/tree` and `/resend` read the transcript where it
+  no longer was, and the next restart of Claude resumed in the old directory.
+  Now `/cd` reaches Claude Code, and its CwdChanged hook moves the bot's
+  record of the conversation, the live Claude's, the background relay's and
+  the thread's name with it, once the transcript is in its new place.
+
 - **`/cron` is `/loop`, Claude Code's name for it**, and reads its input the
   way Claude Code's `/loop` does: `/loop 5m <prompt>` or `/loop <prompt> every
   20m`, run once at once and then on the interval. Times of day and raw cron

@@ -133,6 +133,28 @@ class SessionManager {
     return this.createSession(sessionKey, directory);
   }
 
+  /**
+   * The same conversation, now under `directory`: Claude Code's /cd moved the
+   * session there (session-move.ts). Unlike setWorkingDirectory, which starts
+   * a new conversation in another project, nothing else changes.
+   */
+  moveSession(sessionKey: string, directory: string): Session | undefined {
+    const existing = this.sessions.get(sessionKey);
+    if (!existing) return undefined;
+    existing.workingDirectory = directory;
+    const entry = sessionHistory.getSessionByConversationId(sessionKey, existing.conversationId);
+    sessionHistory.saveSession(
+      sessionKey,
+      existing.conversationId,
+      directory,
+      entry?.lastMessagePreview ?? '',
+      existing.claudeSessionId,
+      existing.ownerProvider,
+      { touch: false },
+    );
+    return existing;
+  }
+
   clearSession(sessionKey: string): void {
     this.sessions.delete(sessionKey);
     this.lastRelayedAssistantText.delete(sessionKey);

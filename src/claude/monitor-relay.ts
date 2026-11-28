@@ -562,6 +562,18 @@ function startWatching(state: MonitorState): void {
   }
 }
 
+/**
+ * Watch the session's log in its new directory: Claude Code's /cd moved it
+ * there (session-move.ts). What was appended in between isn't read again.
+ */
+export function onSessionMoved(sessionKey: string, cwd: string): void {
+  const state = states.get(sessionKey);
+  if (!state || state.cwd === cwd) return;
+  state.cwd = cwd;
+  stopWatcher(state);
+  startWatching(state);
+}
+
 function stopWatcher(state: MonitorState): void {
   if (state.watcher) {
     try { state.watcher.close(); } catch { /* already gone */ }

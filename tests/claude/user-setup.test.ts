@@ -108,6 +108,7 @@ describe('the settings pinned for the terminal driving', () => {
 	it('keeps the hooks beside the pins, since the permission gate rides in them', () => {
 		const settings = JSON.parse(buildSettingsJson(1234));
 		expect(Object.keys(settings.hooks).sort()).toEqual([
+			'CwdChanged',
 			'PostToolUse',
 			'PostToolUseFailure',
 			'PreToolUse',

@@ -79,6 +79,7 @@ import { dialogResumeState, turnHold } from './turn-end.js';
 import { isSuggestionsEnabled } from '../telegram/suggestions-settings.js';
 import { resolvePtyClaudeBin } from '../utils/resolve-claude-bin.js';
 import { withPendingCarryOver } from './carry-over.js';
+import { onSessionMove } from './session-move.js';
 import type { Context } from 'grammy';
 import { type AgentOptions, type AgentResponse, type Provider, type ProviderName, type ModelInfo, type AgentUsage, type EditDiffEvent, type ToolResultEvent } from '../providers/types.js';
 
@@ -571,6 +572,16 @@ export class PtyProvider implements Provider {
    * the usage footer.
    */
   private usageCache = new Map<string, AgentUsage>();
+
+  constructor() {
+    // Claude Code's /cd moved a live pty's session: it runs in the new
+    // directory now, and the next turn's directory check shouldn't take that
+    // for a workspace change and restart it, background work and all.
+    onSessionMove((sessionKey, cwd) => {
+      const live = this.sessions.get(sessionKey);
+      if (live) live.cwd = cwd;
+    });
+  }
 
   getSessionPid(sessionKey: string): number | undefined {
     return this.sessions.get(sessionKey)?.term.pid;
