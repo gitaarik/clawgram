@@ -376,6 +376,14 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Fixed
 
+- **`/config` can be sent again, and so can any command with a long menu of
+  matches.** While a slash command is typed, Claude Code draws the commands it
+  could mean under the input box, in the footer's place. With plugins that
+  add commands of similar names the menu ran to ten rows, which put the box
+  above the rows the bot reads to check its text arrived. Every attempt was
+  reported as "Claude Code's input box didn't take your message". The box is
+  now found above a menu of that shape, and above nothing else.
+
 - **A turn Claude seemed to have started itself no longer holds a bot up for
   good.** Such a turn opens on a record in the session log and only a record
   closes it, so one opened by mistake stayed open until the bot restarted:

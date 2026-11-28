@@ -362,8 +362,50 @@ export function inputBoxText(screenText: string): string | undefined {
     if (SIDE_BORDERED_INPUT.test(line)
       || ((INPUT_ROW.test(line) || SHELL_INPUT_ROW.test(line)) && RULE.test(lines[i - 1] ?? ''))) inputRow = i;
   }
-  if (inputRow === -1) return undefined;
+  if (inputRow === -1) return boxAboveCommandMenu(screenText);
   return lines.slice(inputRow).join('\n');
+}
+
+/**
+ * A row of the menu claude draws under the box while a slash command is being
+ * typed: the commands the text so far could mean, the likeliest marked.
+ *
+ *     ❯ /config
+ *     ────────────────────────────────────────
+ *       ❯ /config            Open settings
+ *         /update-config     Change settings: hooks, permissions, environment
+ *                            variables
+ */
+const COMMAND_MENU_ROW = /^\s{2}(?:❯ | {2})\/\S+(?:\s{2,}\S.*)?$/u;
+/** The rest of a menu row's description, wrapped under it in the descriptions' column. */
+const COMMAND_MENU_WRAP = /^\s{20,}\S/u;
+/** Rows a command menu can run to. Measured: ten, for a `/config` that seven other commands also matched. */
+const COMMAND_MENU_ROWS = 24;
+
+/**
+ * The input box when a command menu has pushed it out of the bottom rows.
+ *
+ * The menu takes the footer's place and can be longer than {@link
+ * INPUT_BOX_ROWS}: `/config`, on a machine whose plugins add commands with
+ * "config" in their names, drew ten rows of it. The box was then above the
+ * rows read, so a command typed into it was reported as never having arrived,
+ * and `/config` could not be sent at all.
+ *
+ * Looking further up is only safe for this one shape, which is why it is
+ * spelled out: a `❯` row between two rules, and nothing under it but menu
+ * rows. A box from an earlier frame, still in the buffer above a dialog,
+ * has that dialog under it instead.
+ */
+function boxAboveCommandMenu(screenText: string): string | undefined {
+  const lines = tailLines(screenText, INPUT_BOX_ROWS + COMMAND_MENU_ROWS);
+  for (let i = lines.length - 3; i >= 1; i--) {
+    if (!INPUT_ROW.test(lines[i]!) || !RULE.test(lines[i - 1]!) || !RULE.test(lines[i + 1]!)) continue;
+    const menu = lines.slice(i + 2);
+    const isMenu = COMMAND_MENU_ROW.test(menu[0]!)
+      && menu.every((line) => COMMAND_MENU_ROW.test(line) || COMMAND_MENU_WRAP.test(line));
+    return isMenu ? lines[i] : undefined;
+  }
+  return undefined;
 }
 
 /** What a row break can add between two characters of one line: spacing and side borders. */

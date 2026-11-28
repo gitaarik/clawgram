@@ -648,3 +648,47 @@ describe('clearPresses', () => {
     expect(clearPresses('x'.repeat(50_000), BOX)).toBe(64);
   });
 });
+
+/**
+ * `/config` typed into the box, off a live 120x40 pty running claude 2.1.326
+ * on a machine whose plugins add commands with "config" in their names. The
+ * menu of matches takes the footer's place and runs to ten rows, which puts
+ * the box above the rows the reader looks at.
+ */
+const RULE_120 = '─'.repeat(120);
+const longCommandMenu = [
+  ' ▝▝   ▝▝   /tmp/probe',
+  RULE_120,
+  '❯ /config',
+  RULE_120,
+  '  ❯ /config                           Open settings',
+  '    /update-config                    Change settings: hooks, permissions, environment variables',
+  '    /context-mode:upgrade             (context-mode) Update context-mode from GitHub and fix hooks/settings. Pulls',
+  '                                      latest, builds, installs, updates npm global, configures hooks. Trigger: /conte…',
+  '    /doctor                           Health-check your setup and fix issues: installation, unused extensions,',
+  '                                      duplicated or bloated memory files, slow hooks, updates, permissions',
+  '    /import                           Import config from another AI coding agent',
+  '    /usage-credits                    Configure usage credits or request them from your admin when you hit a limit',
+  '    /hooks                            View hook configurations for tool events',
+  '    /sandbox                          ◯ sandbox disabled (⏎ to configure)',
+].join('\n');
+
+describe('the input box above a long command menu', () => {
+  it('is still found, and holds the command typed into it', () => {
+    expect(inputBoxText(longCommandMenu)).toBe('❯ /config');
+    expect(inputBoxHolds(longCommandMenu, '/config')).toBe(true);
+    expect(inputBoxHolds(longCommandMenu, '/doctor')).toBe(false);
+  });
+
+  it('is not looked for above anything but a command menu', () => {
+    // A box from an earlier frame, with a dialog drawn under it: typing there
+    // would be keys pressed at the dialog.
+    const dialogUnderOldBox = [
+      RULE_120, '❯ /config', RULE_120,
+      '  Settings', '  ❯ Auto-compact   on', '    Show tips      on', '    Verbose output off', '    Fast mode      off',
+      '    Thinking mode  on', '    Reduce motion  off', '    Artifacts      on', '    Session recap  on',
+      '    Show turn duration on', '  Enter to select · Esc to close',
+    ].join('\n');
+    expect(inputBoxText(dialogUnderOldBox)).toBeUndefined();
+  });
+});
