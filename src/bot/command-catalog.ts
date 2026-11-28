@@ -280,7 +280,7 @@ export function buildUnknownCommandMessage(
   suggestions: readonly CommandMenuEntry[],
 ): EntityMessage {
   const b = new EntityText();
-  b.add('🤔 ').code(`/${token}`).add(" isn't a command here. Did you mean:").newline(2);
+  b.add('🤔 ').code(`/${token}`).add(" isn't a command of the bot's, and Claude Code didn't list one. Did you mean:").newline(2);
   listEntries(b, suggestions);
   return b.build();
 }

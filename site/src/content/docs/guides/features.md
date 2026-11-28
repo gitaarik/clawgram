@@ -38,7 +38,9 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
   `/permissions`, and the Status, Config and Usage tabs of its settings
 - `/commands <words>` searches the bot's commands by name and description, where Telegram's
   own `/` menu only matches the start of a name, and a mistyped command gets the likely ones
-  as buttons instead of reaching Claude
+  as buttons instead of reaching Claude, with one more that sends it to Claude Code as typed.
+  Claude Code's own commands, interactive-only ones like `/export` and `/hooks` included,
+  always go straight through
 - `CLAUDE_PLUGINS` and `EXTRA_MCP_CONFIG` add plugins and MCP servers for the bot alone
 - A provider router that switches to Claude Code Router when Max throttles (`/ccr`)
   ([Providers](providers.md))

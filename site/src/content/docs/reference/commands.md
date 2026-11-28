@@ -82,7 +82,7 @@ Every command TeleCoder registers. `/commands` lists them in Telegram, and Teleg
 | `/botrebuild` | Rebuild code and restart — this instance, all, or all once each is idle (`/botrebuild idle`) — admin-only, source checkouts only |
 | `/botupdate` | Update the Claude Code CLI, or TeleCoder itself on an npm install — admin-only |
 | `/cancel` | Stop the running turn and drop the messages and scheduled prompts waiting behind it; set-aside messages stay |
-| `/commands [words]` | Show all commands, or search them by name and description: `/commands kill` finds `/shells`. Telegram's own `/` menu only matches the start of a name. A mistyped command (`/task`, `/shel`) that Claude Code doesn't know either gets the likely commands as buttons instead of going to Claude; a tap runs it with the arguments as typed |
+| `/commands [words]` | Show all commands, or search them by name and description: `/commands kill` finds `/shells`. Telegram's own `/` menu only matches the start of a name. A mistyped command (`/task`, `/shel`) that Claude Code doesn't know either gets the likely commands as buttons instead of going to Claude; a tap runs it with the arguments as typed, and the last button sends it to Claude Code unchanged. Claude Code's own commands and aliases always go straight through |
 
 ## Group access
 | Command | Description |

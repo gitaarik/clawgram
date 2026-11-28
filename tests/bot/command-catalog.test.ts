@@ -135,7 +135,7 @@ describe('findCommandFix', () => {
 describe('messages', () => {
   it('lists the suggestions as tappable commands', () => {
     const msg = buildUnknownCommandMessage('shel', suggestCommands('shel', names, menu));
-    expect(msg.text).toContain("/shel isn't a command here");
+    expect(msg.text).toContain("/shel isn't a command of the bot's, and Claude Code didn't list one");
     expect(msg.text).toContain('/shells — 🔍 List & kill background shells');
   });
 

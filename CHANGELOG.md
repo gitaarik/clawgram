@@ -167,6 +167,15 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Changed
 
+- **Claude Code's interactive-only commands get past the typo fallback.**
+  The fallback took a name for a typo when Claude Code's headless command list
+  lacked it, and that list leaves out interactive-only commands and every
+  alias: `/export` got "did you mean /effort", `/hooks` `/loops`, `/theme`
+  `/tree`, `/skills` `/shells`, `/rc` `/cc`. The bot now knows Claude Code's
+  own command names and lets them through, and the "did you mean" reply has a
+  last button that sends the command to Claude Code as typed, for a name it
+  doesn't know yet.
+
 - **Claude Code's `/cd` works from the chat, and the bot follows it.** `/cd`
   moves the conversation to another directory, transcript and all. The bot
   kept the old one: the typo fallback took `/cd` for `/cc`, and after a move
