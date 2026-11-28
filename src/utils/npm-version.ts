@@ -1,5 +1,5 @@
 /**
- * The npm side of /version and /update, for a package install (see
+ * The npm side of /botversion and /botupdate, for a package install (see
  * utils/install-mode.ts). A checkout asks git instead (utils/version-check.ts).
  *
  * `npm view` goes to the registry, so its answer is cached in the state
@@ -131,7 +131,7 @@ export function describeNpmCheck(check: NpmCheck, runner: PackageRunner): string
       return `⬆️ v${check.installed} is newer than the latest release (v${check.latest}).`;
     case 'behind':
       return runner === 'global'
-        ? `⚠️ v${check.latest} is out (this is v${check.installed}). /update installs it.`
+        ? `⚠️ v${check.latest} is out (this is v${check.installed}). /botupdate installs it.`
         : `⚠️ v${check.latest} is out (this is v${check.installed}). Update with: ${updateCommand(runner)}`;
   }
 }

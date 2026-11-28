@@ -27,10 +27,10 @@ describe('compareInstalled / describeNpmCheck', () => {
     expect(describeNpmCheck(check, 'global')).toContain("Couldn't ask npm");
   });
 
-  it('points a global install at /update and others at their command', () => {
+  it('points a global install at /botupdate and others at their command', () => {
     const check = compareInstalled('1.1.0', '1.2.0');
     expect(check.kind).toBe('behind');
-    expect(describeNpmCheck(check, 'global')).toContain('/update');
+    expect(describeNpmCheck(check, 'global')).toContain('/botupdate');
     expect(describeNpmCheck(check, 'npx')).toContain(updateCommand('npx'));
   });
 

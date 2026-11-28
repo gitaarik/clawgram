@@ -468,7 +468,7 @@ const atPromptSince = new Map<string, { since: number; logSize: number }>();
  * Close the turns claude started itself that are plainly over, though nothing
  * in the log closed them. A turn opens on a record the watcher reads and only
  * a record closes it, so any record that opens one by mistake, with no turn
- * behind it, holds it open until the bot restarts: /rebuildbot's "when idle"
+ * behind it, holds it open until the bot restarts: /botrebuild's "when idle"
  * waits on it, the idle reaper spares its claude, and a message waits behind
  * it. Idle compaction did that on 11-23, and two bots sat "answering a
  * background task" for two days.

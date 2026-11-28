@@ -1,5 +1,5 @@
 /**
- * The launcher's tally for /rebuildbot's "when idle" option: which instances
+ * The launcher's tally for /botrebuild's "when idle" option: which instances
  * have restarted onto the new build, which are still finishing something and
  * what, and the status message that says so.
  *

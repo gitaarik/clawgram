@@ -73,7 +73,7 @@ export async function notifyInterruptedSessions(bot: Bot, notified: Set<string>)
  * Apart from this, only the resume recap and the interrupted-task warning speak
  * on startup, and the recap only for a session idle under an hour — a chat that
  * carries on silently, or one quiet for longer than the restore window, hears
- * nothing. After an explicit /rebuildbot or /restartbot that reads as "did my
+ * nothing. After an explicit /botrebuild or /botrestart that reads as "did my
  * restart even land?", especially for `all`, where five sibling instances
  * restart with no visible sign either way. Like the recap, it says which build
  * came back, since landing on the wrong one reads just the same.

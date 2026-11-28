@@ -1,5 +1,5 @@
 /**
- * Haiku's guess at which threads /cleanup can delete: for each, whether the
+ * Haiku's guess at which threads /threadcleanup can delete: for each, whether the
  * work in it looks finished or has loose ends.
  *
  * One call for every thread at once, so a cleanup of thirty threads starts one
@@ -9,7 +9,7 @@
  *
  * The guess only decides which threads start ticked. The user reads the list
  * and confirms, so a wrong guess costs a tap. Any failure (timeout, a reply
- * out of format) gives no guess, and /cleanup says so.
+ * out of format) gives no guess, and /threadcleanup says so.
  */
 
 import { query } from '@anthropic-ai/claude-agent-sdk';

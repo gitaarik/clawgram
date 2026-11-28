@@ -287,7 +287,7 @@ registerIpcHandler('/mcp/switch_project', async (turn, body) => {
 
   sessionManager.setWorkingDirectory(turn.sessionKey, targetPath);
 
-  // A new project is a new topic, as after /project.
+  // A new project is a new topic, as after /dir.
   const { clearTopic } = await import('../bot/handlers/command.handler.js');
   clearTopic(turn.sessionKey);
 
@@ -420,7 +420,7 @@ registerIpcHandler('/mcp/poll_user', async (turn, body) => {
 
 // ── /mcp/schedule_loop ───────────────────────────────────────────────
 // Claude-initiated interval scheduling. Same scheduler as the Telegram-side
-// /schedule command — only the entrypoint differs, so caps and persistence
+// /cron command — only the entrypoint differs, so caps and persistence
 // are uniformly enforced regardless of who created the schedule.
 registerIpcHandler('/mcp/schedule_loop', async (turn, body) => {
   const prompt = String(body.prompt ?? '').trim();

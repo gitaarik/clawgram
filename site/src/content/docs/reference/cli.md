@@ -66,7 +66,7 @@ what's wrong. It writes nothing. It exits 1 if something must be fixed first.
 ## `telecoder service`
 
 Runs TeleCoder in the background: started at boot, restarted when it stops, and restarted
-by `/restartbot` from chat.
+by `/botrestart` from chat.
 
 ```bash
 telecoder service install     # install and start it

@@ -176,7 +176,7 @@ export async function handleResume(ctx: Context): Promise<void> {
   if (!arg) {
     const view = listView(sessionKey, session ? 'p' : 'a', 0) ?? (session ? listView(sessionKey, 'a', 0) : undefined);
     if (!view) {
-      await replyMd(ctx, 'ℹ️ No conversations to resume yet.\n\nUse `/project <name>` to start one.');
+      await replyMd(ctx, 'ℹ️ No conversations to resume yet.\n\nUse `/dir <name>` to start one.');
       return;
     }
     await sendView(ctx, view, 'reply');

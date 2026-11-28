@@ -44,9 +44,9 @@ export async function handleMessage(ctx: Context): Promise<void> {
 
 /**
  * `/cc <command>`: Claude Code's own command of that name, typed at it as if
- * the bot had no command called the same. `/cc status` opens the dialog the
- * bot's `/status` stands in front of, and `/cc permissions` the allow and deny
- * rules behind the bot's `/permissions`. From there it is a prompt like any
+ * the bot had no command called the same. `/cc model` opens the picker the
+ * bot's `/model` stands in front of, and `/cc usage` the dialog behind the
+ * bot's `/usage`. From there it is a prompt like any
  * other slash command the bot passes on: it waits its turn, and its dialog
  * comes to the chat as buttons.
  */
@@ -57,7 +57,7 @@ export async function handleNativeCommand(ctx: Context): Promise<void> {
   const command = nativeCommandIn(rawText);
   if (!command) {
     await ctx.reply(
-      'Name the Claude Code command to run, as in /cc status or /cc permissions.\n\n'
+      'Name the Claude Code command to run, as in /cc model or /cc usage.\n\n'
       + "It is for the commands a bot command of the same name hides. Claude Code's "
       + 'other commands work by typing them as they are.',
     );
@@ -111,9 +111,9 @@ async function deliver(ctx: Context, text: string, native: boolean): Promise<voi
     return;
   }
 
-  // If a /fork from another bot is sitting in our pending-forks file, the
+  // If a /branch from another bot is sitting in our pending-forks file, the
   // user's first non-command message triggers the accept/decline prompt and
-  // gets held back. /accept and /decline (handled above as commands) bypass
+  // gets held back. /branchaccept and /branchdecline (handled above as commands) bypass
   // this — slash commands route to the command handler, not handleMessage.
   if (await offerPendingForkIfAny(ctx)) {
     return;

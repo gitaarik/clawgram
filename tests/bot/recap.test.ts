@@ -1,5 +1,5 @@
 /**
- * /recap replays the conversation from the session log, an
+ * /history replays the conversation from the session log, an
  * exchange at a time. What Claude Code writes around a prompt — a /compact's
  * records, a note in the user's place, the tags around a paste — is part of
  * neither side of one. It then ends the way a turn does, with the context and the status line.
@@ -89,9 +89,9 @@ function chatWithTranscript(command: string, lines: string[] = TRANSCRIPT) {
   return { ctx, reply, project, chat };
 }
 
-describe('/recap', () => {
+describe('/history', () => {
   it('shows each exchange with only what you sent', async () => {
-    const { ctx, reply } = chatWithTranscript('/recap');
+    const { ctx, reply } = chatWithTranscript('/history');
     await handleRecap(ctx);
     const yours = reply.mock.calls.filter(([text]) => text.startsWith('You:'));
     expect(yours.map(([text]) => text)).toEqual([
@@ -108,7 +108,7 @@ describe('/recap', () => {
   });
 
   it('renders the reply\'s markdown as entities rather than raw marks', async () => {
-    const { ctx, reply } = chatWithTranscript('/recap', [
+    const { ctx, reply } = chatWithTranscript('/history', [
       rec('user', 'Where is it?'), rec('assistant', 'In **src/parser.ts**, see `parse()`.'),
     ]);
     await handleRecap(ctx);
@@ -136,7 +136,7 @@ describe('/recap', () => {
     }
 
     it('with the status line and the context in it, after the last reply', async () => {
-      const { ctx, reply, chat } = chatWithTranscript('/recap', CONVERSATION);
+      const { ctx, reply, chat } = chatWithTranscript('/history', CONVERSATION);
       showAll(chat);
       await handleRecap(ctx);
 
@@ -149,7 +149,7 @@ describe('/recap', () => {
     });
 
     it('with the figure of the point a jump landed on, not the one last shown', async () => {
-      const { ctx, reply, chat, project } = chatWithTranscript('/recap', CONVERSATION);
+      const { ctx, reply, chat, project } = chatWithTranscript('/history', CONVERSATION);
       showAll(chat);
       await handleRecap(ctx);
 
@@ -167,7 +167,7 @@ describe('/recap', () => {
     });
 
     it('with nothing more when the chat turned both off', async () => {
-      const { ctx, reply, chat } = chatWithTranscript('/recap', CONVERSATION);
+      const { ctx, reply, chat } = chatWithTranscript('/history', CONVERSATION);
       userPreferences.setVerbosity(chat, 'quiet');
       userPreferences.setShowStatusLine(chat, false);
       await handleRecap(ctx);

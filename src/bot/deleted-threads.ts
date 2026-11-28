@@ -6,7 +6,7 @@
  * until the next restart, a turn still working, renames and replies sent into
  * the void. So the bot notices for itself, two ways:
  *
- * - /deletethread deletes the thread and lets it go in the same step.
+ * - /threaddelete deletes the thread and lets it go in the same step.
  * - Any send into a deleted thread fails, with "message thread not found" for
  *   a message and TOPIC_ID_INVALID for a topic call (tested 2026-11-14), and
  *   that failure is taken as the news.
@@ -18,7 +18,7 @@
  * in-memory session, its name, its own settings and its keep mark. The
  * transcript stays on disk, so /resume in any chat can still pick the
  * conversation up, and so does the chat history entry /resume takes its
- * titles from. Which threads were let go is kept on disk, so /cleanup doesn't
+ * titles from. Which threads were let go is kept on disk, so /threadcleanup doesn't
  * offer a deleted thread again after a restart.
  */
 
@@ -56,7 +56,7 @@ function remember(sessionKey: string): void {
   writeJsonFile(stateFile(), { threads: [...forgotten()] }, 'DeletedThreads');
 }
 
-/** Whether this thread was deleted, by /deletethread, /cleanup or by hand as far as the bot noticed. */
+/** Whether this thread was deleted, by /threaddelete, /threadcleanup or by hand as far as the bot noticed. */
 export function isThreadForgotten(sessionKey: string): boolean {
   return forgotten().has(sessionKey);
 }

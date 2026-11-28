@@ -148,7 +148,8 @@ describe('getAvailableCommands', () => {
   it('tells the user which native commands pass through and which are shadowed', () => {
     const { text } = getAvailableCommands();
     expect(text).toContain('/code-review');
-    expect(text).toContain('the bot wins');
+    expect(text).toContain('the bot answers in its own way');
+    expect(text).toContain('/cc model');
     expect(text).toContain('/projectcommands');
   });
 
@@ -164,7 +165,7 @@ describe('getAvailableCommands', () => {
     // Code spans hold the command and nothing else: a stray escape there is
     // what once put a visible `\-` in the middle of `/code-review`.
     expect(spans('code')).toContain('/code-review');
-    expect(text).toContain('• /rebuildbot - Rebuild and restart with auto-resume;');
+    expect(text).toContain('• /botrebuild - Rebuild and restart with auto-resume;');
   });
 });
 

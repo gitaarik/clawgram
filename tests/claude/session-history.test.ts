@@ -85,7 +85,7 @@ describe('the history cap', () => {
 });
 
 describe('restoring a conversation after a restart', () => {
-  it('leaves its last-activity time alone, so /cleanup still sees it idle', () => {
+  it('leaves its last-activity time alone, so /threadcleanup still sees it idle', () => {
     const key = 'chat-idle:7';
     converse(key, 'idle');
     const entry = sessionHistory.getLastSession(key)!;

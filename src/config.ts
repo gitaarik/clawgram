@@ -222,7 +222,7 @@ const envSchema = z.object({
     .default('false')
     .transform((val) => val.toLowerCase() === 'true'),
   // The status line that closes every reply (project, effort, model, context),
-  // for chats that haven't used /statusline. On: in Telegram it's the only
+  // for chats that haven't used /footer. On: in Telegram it's the only
   // place those show, and a new user doesn't know the command. The topic
   // line comes with it; the last prompts and the resume command stay opt-in.
   STATUS_LINE_DEFAULT: z
@@ -313,7 +313,7 @@ const envSchema = z.object({
     .string()
     .default('true')
     .transform((val) => val.toLowerCase() === 'true'),
-  // Start a chat's `claude` as soon as its conversation is chosen — /project,
+  // Start a chat's `claude` as soon as its conversation is chosen — /dir,
   // /clear, /resume — instead of on the first message after, so that message
   // doesn't wait for Claude Code to start. Skipped without a word when memory
   // is under the guard's floor; one nobody ends up using is ended by the idle
@@ -568,8 +568,8 @@ export function getReloadMarkerPath(): string {
 }
 
 /** Same as getReloadMarkerPath, but for an arbitrary bot ID — used by the
- * launcher when it needs to write markers for sibling bots on /restartbot all
- * and /rebuildbot all. */
+ * launcher when it needs to write markers for sibling bots on /botrestart all
+ * and /botrebuild all. */
 export function getReloadMarkerPathForBotId(botId: string): string {
   return path.join(STATE_DIR, `pending-reload-${botId}.json`);
 }

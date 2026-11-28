@@ -283,7 +283,7 @@ describe('branching from a prompt', () => {
     expect(buttonTexts(split)).toEqual([['🌱 New branch from here'], ['🌳 Show the tree'], ['⬅️ Back to the prompts']]);
   });
 
-  it('leaves /recap ending on the reply that prompt got', async () => {
+  it('leaves /history ending on the reply that prompt got', async () => {
     const { chat } = chatWith([
       rec('user', 'Plan the parser'), rec('assistant', 'Two stages: tokenize, then parse.'),
       rec('user', 'Split it'), rec('assistant', 'Split into tokenizer.ts and parser.ts.'),
@@ -295,7 +295,7 @@ describe('branching from a prompt', () => {
     // The recap closes with the status line, on by default; this is about the recap.
     userPreferences.setShowStatusLine(chat, false);
     const reply = vi.fn(async (_text: string, _opts?: SentOptions) => ({}));
-    await handleRecap({ chat: { id: chat }, message: { text: '/recap' }, reply } as unknown as Context);
+    await handleRecap({ chat: { id: chat }, message: { text: '/history' }, reply } as unknown as Context);
     const sent = reply.mock.calls.map(([text, opts]) => marked(text, opts?.entities).trim());
     expect(sent).toEqual([
       '📋 *Recap* — last 2 exchanges',

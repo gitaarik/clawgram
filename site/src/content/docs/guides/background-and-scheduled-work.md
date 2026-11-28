@@ -28,9 +28,9 @@ arrives like any other reply.
 ## Scheduled prompts
 
 ```
-/schedule daily 9am check the overnight CI runs and summarise failures
-/schedule every 30m is the deploy finished? Tell me when it is
-/schedule mon,fri 17:00 -- update the changelog --label "changelog"
+/cron daily 9am check the overnight CI runs and summarise failures
+/cron every 30m is the deploy finished? Tell me when it is
+/cron mon,fri 17:00 -- update the changelog --label "changelog"
 ```
 
 When it fires, the prompt goes into the thread's current conversation, under a
@@ -42,13 +42,13 @@ When it fires, the prompt goes into the thread's current conversation, under a
 - **Options**: `--max-runs N` (default 50, at most 500) and `--label "..."`.
 - **Limits**: at least a minute apart, and 10 per thread. A schedule turns itself off
   after three failures in a row.
-- **`/schedules`** lists them; **`/unschedule <id>`** removes one.
+- **`/cronlist`** lists them; **`/crondelete <id>`** removes one.
 
 Schedules survive restarts, but fires missed while the bot was down aren't made up. A fire
 that comes due while Claude is busy waits its turn.
 
 Claude can schedule prompts too: ask it to *"check this every hour"*, and the
-schedule shows up in `/schedules` like your own.
+schedule shows up in `/cronlist` like your own.
 
 ## Unattended jobs
 

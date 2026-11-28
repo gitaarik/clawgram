@@ -192,14 +192,14 @@ describe('the confirmation of a loaded fork', () => {
     });
   });
 
-  it('anchors the button on the reply when the fork is accepted with /accept', async () => {
+  it('anchors the button on the reply when the fork is accepted with /branchaccept', async () => {
     const chatId = 103;
     sendFork(3);
 
     const command = {
       chat: { id: chatId },
       from: { id: 3 },
-      message: { message_id: 70, text: '/accept' },
+      message: { message_id: 70, text: '/branchaccept' },
       reply: vi.fn(async () => ({ message_id: 71 })),
     };
     await handleAcceptCommand(asCtx(command));
@@ -309,7 +309,7 @@ describe('buildForkMarker', () => {
   it('cuts a reply too long for one message, and says where the rest is', () => {
     const marker = buildForkMarker(forkOf('Long one?', 'All good here. '.repeat(400)));
     expect(quoteIn(marker)!.at(-1)!.endsWith('here. …')).toBe(true);
-    expect(marker.text).toContain('The rest of the reply is in /recap.');
+    expect(marker.text).toContain('The rest of the reply is in /history.');
     expect(marker.text.length).toBeLessThanOrEqual(4096);
   });
 
@@ -467,7 +467,7 @@ describe('a fork into a new thread', () => {
     expect(messageOffsets.lookup(String(chatId), 90)?.lineCount).toBe(3);
   });
 
-  it('goes straight into a thread from /fork on a bot with threads', async () => {
+  it('goes straight into a thread from /branch on a bot with threads', async () => {
     const chatId = 406;
     sourceChat(chatId, 74);
     sessionManager.createSession(String(chatId), PROJECT).claudeSessionId = `source-${chatId}`;
@@ -475,7 +475,7 @@ describe('a fork into a new thread', () => {
     const command = {
       chat: { id: chatId, type: 'private' },
       from: { id: 1 },
-      message: { message_id: 75, text: '/fork' },
+      message: { message_id: 75, text: '/branch' },
       me: { username: 'telecoder_bot', has_topics_enabled: true },
       api: { createForumTopic, sendMessage: vi.fn(async () => ({ message_id: 503 })) },
       reply: vi.fn(async () => ({ message_id: 76 })),

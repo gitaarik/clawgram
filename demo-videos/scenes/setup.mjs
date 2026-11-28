@@ -218,7 +218,7 @@ try {
   await s.type('telecoder watch');
   await s.waitTerm(/Waiting for a Claude Code session/, 30_000);
   await pause(2500);
-  await send(s.telegram, '/project mealplan');
+  await send(s.telegram, '/dir mealplan');
   await pause(5000);
   const before = await statusLines(s.telegram);
   await send(s.telegram, QUESTION);

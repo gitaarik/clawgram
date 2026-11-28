@@ -479,7 +479,7 @@ export async function handleAccessCallback(ctx: Context): Promise<void> {
   console.log(`[access] ${by} ignored ${describeUser(known)}`);
 }
 
-/** The role the sender holds here — used by /status to show it. */
+/** The role the sender holds here — used by /info to show it. */
 export function describeRole(ctx: Context): string | undefined {
   const chatId = groupScope(ctx);
   const userId = ctx.from?.id;

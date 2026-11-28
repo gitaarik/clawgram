@@ -1,8 +1,8 @@
 /**
- * Threads marked with /keep, which /cleanup leaves alone.
+ * Threads marked with /threadkeep, which /threadcleanup leaves alone.
  *
- * A thread is kept until /keep off, or until it's deleted anyway (by
- * /deletethread, or by hand): a deleted thread has nothing left to keep.
+ * A thread is kept until /threadkeep off, or until it's deleted anyway (by
+ * /threaddelete, or by hand): a deleted thread has nothing left to keep.
  * Kept per bot, since each bot has its own threads.
  */
 

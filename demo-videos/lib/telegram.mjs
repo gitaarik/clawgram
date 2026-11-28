@@ -89,7 +89,7 @@ export async function deleteAllThreads(chat) {
       // nothing and leaves a message behind.
       const header = await page.locator('.chat.active .topbar, .topbar').first().innerText().catch(() => '');
       if (!/\bIn \S/.test(header)) continue;
-      await send(page, '/deletethread -y', { delay: 5 });
+      await send(page, '/threaddelete -y', { delay: 5 });
       await page.waitForTimeout(3500);
     } finally {
       await context.close();

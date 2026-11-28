@@ -18,6 +18,7 @@ import { config } from '../config.js';
 import { isCheckout } from '../utils/install-mode.js';
 import { EntityText, type EntityMessage } from '../telegram/entities.js';
 import { isClaudeCommand } from '../claude/command-parser.js';
+import { isOldCommandName } from './renamed-commands.js';
 
 export interface CommandMenuEntry {
   command: string;
@@ -28,39 +29,39 @@ export interface CommandMenuEntry {
 export function buildCommandMenu(): CommandMenuEntry[] {
   return [
     { command: 'start', description: '🚀 Show help and getting started' },
-    { command: 'project', description: '📁 Set working directory' },
+    { command: 'dir', description: '📁 Set working directory' },
     { command: 'newbot', description: '🤖 Create a bot for a project' },
-    { command: 'status', description: '📊 Show current session status' },
+    { command: 'info', description: '📊 Show current session info' },
     { command: 'clear', description: '🗑️ Clear conversation history' },
     { command: 'cancel', description: '⏹️ Stop the current request and drop anything queued' },
     { command: 'resume', description: '▶️ Resume a session' },
-    { command: 'botstatus', description: '🩺 Show bot process status (also /ping)' },
-    { command: 'version', description: '🏷️ Show the running version and whether it is the latest' },
-    { command: 'restartbot', description: '🔁 Restart the bot' },
-    // An npm install has no source to rebuild; /update replaces it instead.
-    ...(isCheckout() ? [{ command: 'rebuildbot', description: '🔄 Rebuild and restart with session restore' }] : []),
+    { command: 'botstatus', description: '🩺 Show bot process status' },
+    { command: 'botversion', description: '🏷️ Show the running version and whether it is the latest' },
+    { command: 'botrestart', description: '🔁 Restart the bot' },
+    // An npm install has no source to rebuild; /botupdate replaces it instead.
+    ...(isCheckout() ? [{ command: 'botrebuild', description: '🔄 Rebuild and restart with session restore' }] : []),
     { command: 'context', description: '🧠 Show what fills the context window' },
-    { command: 'cost', description: '💰 Show usage limits and cost' },
+    { command: 'usage', description: '💰 Show usage limits and cost (also /cost)' },
     { command: 'compact', description: '🗜️ Compact the context window' },
     { command: 'rewind', description: '⏪ Go back to an earlier prompt: conversation, code, or both' },
-    { command: 'cc', description: "⤵️ Run Claude Code's own command where the bot has one too: /cc status" },
-    { command: 'update', description: isCheckout() ? '⬆️ Update the Claude Code CLI' : '⬆️ Update TeleCoder or the Claude Code CLI' },
-    { command: 'fork', description: '🍴 Fork this conversation to another bot' },
+    { command: 'cc', description: "⤵️ Run Claude Code's own command where the bot has one too: /cc model" },
+    { command: 'botupdate', description: isCheckout() ? '⬆️ Update the Claude Code CLI' : '⬆️ Update TeleCoder or the Claude Code CLI' },
+    { command: 'branch', description: '🍴 Branch this conversation into a new thread or another bot' },
     { command: 'spinoff', description: '🍴 Split a task off into a new thread' },
-    { command: 'deletethread', description: '🗑️ Delete this thread and end its session' },
-    { command: 'cleanup', description: '🧹 Delete idle threads in one go, leaving unfinished work alone' },
-    { command: 'keep', description: '📌 Keep this thread out of /cleanup' },
+    { command: 'threaddelete', description: '🗑️ Delete this thread and end its session' },
+    { command: 'threadcleanup', description: '🧹 Delete idle threads in one go, leaving unfinished work alone' },
+    { command: 'threadkeep', description: '📌 Keep this thread out of /threadcleanup' },
     { command: 'tree', description: '🌳 Show where this conversation branched, and jump between branches' },
-    { command: 'accept', description: '📦 Accept a pending fork from another bot' },
-    { command: 'decline', description: '🚫 Discard a pending fork' },
-    { command: 'recap', description: '📋 Recap last messages of current session' },
+    { command: 'branchaccept', description: '📦 Accept a pending fork from another bot' },
+    { command: 'branchdecline', description: '🚫 Discard a pending fork' },
+    { command: 'history', description: '📋 Re-read the last messages of this session' },
     { command: 'prompts', description: '💬 List the prompts you sent, and branch from any of them' },
-    { command: 'sync', description: '📨 Resend any missed reply from the session log' },
-    { command: 'schedule', description: '🔔 Schedule a recurring prompt (e.g. every 1h, daily 9am)' },
-    { command: 'schedules', description: '🔔 List active scheduled tasks' },
-    { command: 'unschedule', description: '🔕 Remove a scheduled task by id' },
+    { command: 'resend', description: '📨 Resend any missed reply from the session log' },
+    { command: 'cron', description: '🔔 Schedule a recurring prompt (e.g. every 1h, daily 9am)' },
+    { command: 'cronlist', description: '🔔 List active scheduled tasks' },
+    { command: 'crondelete', description: '🔕 Remove a scheduled task by id' },
     { command: 'projectcommands', description: '📜 List slash commands from .claude/commands/' },
-    { command: 'permissions', description: '🔐 Show the permission-gate state and guarded patterns' },
+    { command: 'gate', description: '🔐 Show the permission-gate state and guarded patterns' },
     { command: 'users', description: '👥 Show who can use this bot' },
     { command: 'allow', description: '✅ Let someone in — reply to them, or /allow @user' },
     { command: 'deny', description: '🚫 Remove someone admitted with /allow' },
@@ -80,7 +81,7 @@ export function buildCommandMenu(): CommandMenuEntry[] {
     ...(config.CCR_ENABLED ? [{ command: 'ccr', description: '🔌 Switch between Claude and CCR (alt providers)' }] : []),
     { command: 'mode', description: '🔐 How much Claude asks before acting' },
     { command: 'autoapprove', description: '⚡ Approve guarded commands for a while' },
-    { command: 'statusline', description: '📍 Toggle per-turn status line' },
+    { command: 'footer', description: '📍 Toggle the status line under each reply' },
     { command: 'botname', description: '✏️ Rename the bot (admins)' },
     { command: 'topic', description: '💬 Set the conversation topic' },
     { command: 'commands', description: '📜 List all commands' },
@@ -136,9 +137,10 @@ function typoBudget(token: string): number {
 
 /**
  * Commands a mistyped `/token` probably meant: a name the token is the start
- * of (`/sched` → `/schedule`, `/schedules`), or one within a couple of edits
- * (`/satus` → `/status`). Closest first, at most `limit`. Names outside the
- * menu (aliases such as `/stop`) come with an empty description.
+ * of (`/thread` → `/threadkeep`, `/threaddelete`), or one within a couple of
+ * edits (`/modle` → `/model`). Closest first, at most `limit`. Names outside
+ * the menu (`/cost`, the alias of `/usage`) come with an empty description. A
+ * name from before the renaming is never suggested: see renamed-commands.ts.
  */
 export function suggestCommands(
   token: string,
@@ -149,7 +151,7 @@ export function suggestCommands(
   const typo = token.toLowerCase();
   if (!typo) return [];
   const described = new Map(entries.map((e) => [e.command, e.description]));
-  const candidates = new Set([...described.keys(), ...names]);
+  const candidates = new Set([...described.keys(), ...names].filter((name) => !isOldCommandName(name)));
   const scored: { name: string; score: number }[] = [];
   for (const name of candidates) {
     let score: number | undefined;

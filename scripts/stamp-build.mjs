@@ -1,7 +1,7 @@
 /**
  * Writes dist/build-info.json: which commit `npm run build` is compiling, for
  * the bot to name once it is running the result (src/utils/build-info.ts), and a
- * hash of its source, for /version to compare with the code (source-hash.mjs).
+ * hash of its source, for /botversion to compare with the code (source-hash.mjs).
  *
  * Runs ahead of tsc, because tsc emits despite type errors: a build that fails
  * still replaces dist/, and the next restart runs what it left there. Stamped

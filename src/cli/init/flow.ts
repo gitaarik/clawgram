@@ -671,7 +671,7 @@ async function stepWorkspace(opts: InitOptions, deps: InitDeps, interactive: boo
   const def = current ?? suggestWorkspace(deps.homedir);
   if (!interactive) return def;
 
-  p.say('Workspace: the folder your projects are in. /project picks one of them for Claude to work in,');
+  p.say('Workspace: the folder your projects are in. /dir picks one of them for Claude to work in,');
   p.say('and admins can fetch files from anywhere inside it with /file.');
   for (;;) {
     const answer = await p.ask('Workspace directory:', { default: tildify(def, deps.homedir) });

@@ -133,7 +133,7 @@ class SessionHistory {
           ? history[existingIndex].createdAt
           : new Date().toISOString(),
       // A restore isn't use: left to stamp the time, every restart made every
-      // thread restored look just used, and /cleanup never saw one go idle.
+      // thread restored look just used, and /threadcleanup never saw one go idle.
       lastActivity: !touch && existingEntry ? existingEntry.lastActivity : new Date().toISOString(),
     };
 

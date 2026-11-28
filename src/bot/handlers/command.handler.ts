@@ -23,6 +23,7 @@ import { getSessionTopic } from './command/topic.js';
 import { describeSource } from './command/prefs-scope.js';
 import { describeRole } from './command/access.js';
 import { requireActiveSession } from './session-guard.js';
+import { RETIRED_COMMANDS } from '../renamed-commands.js';
 
 // Re-exported so the modules that already import from this file keep working
 // while the command handlers are split out domain by domain.
@@ -100,12 +101,12 @@ export async function handleStart(ctx: Context): Promise<void> {
     .add('👋 ').bold('Welcome to TeleCoder!')
     .add('\n\nI bridge your messages to Claude Code running on your local machine.\n\n')
     .bold('Getting Started:')
-    .add('\n1. Set your project directory with ').code('/project /path/to/project')
+    .add('\n1. Set your project directory with ').code('/dir /path/to/project')
     .add('\n2. Start chatting with Claude about your code!\n\n')
     .bold('Commands:')
-    .add('\n• ').code('/project <path>').add(' - Open a project')
+    .add('\n• ').code('/dir <path>').add(' - Open a project')
     .add('\n• ').code('/clear').add(' - Clear session and start fresh')
-    .add('\n• ').code('/status').add(' - Show current session info')
+    .add('\n• ').code('/info').add(' - Show current session info')
     .add('\n• ').code('/commands').add(' - Show all commands; ').code('/commands <words>').add(' searches them')
     .add(`\n\nEffort: ${effortLabel}`);
 
@@ -120,7 +121,7 @@ export async function handleStart(ctx: Context): Promise<void> {
 export async function handleStatus(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) {
-    await ctx.reply('❌ Could not determine chat context for /status.');
+    await ctx.reply('❌ Could not determine chat context for /info.');
     return;
   }
 
@@ -130,7 +131,7 @@ export async function handleStatus(ctx: Context): Promise<void> {
     const session = sessionManager.getSession(sessionKey);
 
     if (!session) {
-      await replyMd(ctx, 'ℹ️ No active session.\n\nUse `/project /path/to/project` to get started.');
+      await replyMd(ctx, 'ℹ️ No active session.\n\nUse `/dir /path/to/project` to get started.');
       return;
     }
 
@@ -197,14 +198,14 @@ export async function handleStatus(ctx: Context): Promise<void> {
     }
 
     // Only in a group, and only for a non-admin — it is the line that explains
-    // why /restartbot just refused. Spectators never see it: they can't reach
-    // /status in the first place.
+    // why /botrestart just refused. Spectators never see it: they can't reach
+    // /info in the first place.
     const role = describeRole(ctx);
     if (role && role !== 'admin') {
       field('👤', 'Your role here').add(role);
     }
 
-    // The session id is one tap away under /statusline's "Show session", and
+    // The session id is one tap away under /footer's "Show session", and
     // the bot's uptime is /botstatus's business.
     field('⏱️', 'Last Activity').add(session.lastActivity.toLocaleString());
 
@@ -212,7 +213,7 @@ export async function handleStatus(ctx: Context): Promise<void> {
   } catch (err) {
     console.error('[Status] Error:', err);
     const msg = err instanceof Error ? err.message : String(err);
-    await ctx.reply(`❌ /status failed: ${msg}`).catch(() => {});
+    await ctx.reply(`❌ /info failed: ${msg}`).catch(() => {});
   }
 }
 
@@ -361,7 +362,7 @@ export async function handleProjectCommands(ctx: Context): Promise<void> {
 
   const session = sessionManager.getSession(sessionKey);
   if (!session) {
-    await replyMd(ctx, '⚠️ No project set. Use `/project` first.');
+    await replyMd(ctx, '⚠️ No project set. Use `/dir` first.');
     return;
   }
 
@@ -435,8 +436,14 @@ export function buildProjectCommandsMessage(input: {
     const { skills, plugins, builtIns } = groupAvailableCommands(snapshot);
     // A command TeleCoder registers never reaches Claude Code — grammY matches
     // it first — so listing it as passthrough would be a lie. Name them
-    // separately instead, so nobody wonders why /schedule isn't the skill.
-    const shadowed = snapshot.slashCommands.filter((n) => botCommandNames.has(n)).sort();
+    // separately instead, so nobody wonders why /model isn't Claude Code's picker.
+    //
+    // A name the bot gave up in the renaming is still held by it, but only
+    // answers with the new name, so those are named apart from the ones
+    // that run a command.
+    const held = snapshot.slashCommands.filter((n) => botCommandNames.has(n)).sort();
+    const shadowed = held.filter((n) => !Object.hasOwn(RETIRED_COMMANDS, n));
+    const renamed = held.filter((n) => Object.hasOwn(RETIRED_COMMANDS, n));
     const passthrough = (names: string[]): string[] => names.filter((n) => !botCommandNames.has(n));
 
     const groups: Array<[string, string[]]> = [
@@ -458,7 +465,18 @@ export function buildProjectCommandsMessage(input: {
       line();
       line(commandList(shadowed));
       line();
-      line((b) => b.add("For Claude Code's own, put ").code('/cc').add(' in front: ').code('/cc status').add('.'));
+      line((b) => b.add("For Claude Code's own, put ").code('/cc').add(' in front: ').code(`/cc ${shadowed[0]}`).add('.'));
+      line();
+    }
+
+    if (renamed.length > 0) {
+      line((b) => b.add('ℹ️ ').bold('Renamed')
+        .add(" — the bot's commands of these names have new ones, and for now the old name only says which:"));
+      line();
+      line(commandList(renamed));
+      line();
+      line((b) => b.add("The names are Claude Code's. Until the bot lets go of them, ").code('/cc')
+        .add(" runs Claude Code's: ").code(`/cc ${renamed[0]}`).add('.'));
       line();
     }
   } else {

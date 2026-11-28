@@ -31,7 +31,7 @@ hundred commits later, it's become its own thing:
 
 - **A thread per task.** Each Telegram thread is its own Claude session, so I run several
   tasks side by side and switch between them like chats.
-- **Forks.** When I want to try another approach, `/fork` copies the conversation into a
+- **Forks.** When I want to try another approach, `/branch` copies the conversation into a
   new thread, and `/tree` shows the branches.
 - **The official Claude Code.** TeleCoder can drive the real `claude` CLI, so my
   `CLAUDE.md`, skills and slash commands work as in my terminal, and it uses my Claude

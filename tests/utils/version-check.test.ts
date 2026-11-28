@@ -1,5 +1,5 @@
 /**
- * What /version makes of a build, the code beside it and the branch it tracks.
+ * What /botversion makes of a build, the code beside it and the branch it tracks.
  *
  * Runs the real stamp script and real git against throwaway checkouts, with a
  * bare repository on disk standing in for the remote.
@@ -445,21 +445,21 @@ describe('comparing the checkout with the branch it tracks', () => {
 describe('putting the result in words', () => {
   it('points at the command that fixes each state', () => {
     expect(describeCodeCheck({ kind: 'current' })).toBe('✅ This is the current code.');
-    expect(describeCodeCheck({ kind: 'not-loaded' })).toContain('/restartbot');
+    expect(describeCodeCheck({ kind: 'not-loaded' })).toContain('/botrestart');
     expect(describeCodeCheck({ kind: 'changed', commits: 5, uncommitted: false })).toBe(
-      '⚠️ The code here has 5 newer commits. /rebuildbot picks them up.',
+      '⚠️ The code here has 5 newer commits. /botrebuild picks them up.',
     );
     expect(describeRemoteCheck({ kind: 'behind', ref: 'origin/main' })).toBe(
-      "⚠️ origin/main has commits this checkout doesn't. git pull, then /rebuildbot.",
+      "⚠️ origin/main has commits this checkout doesn't. git pull, then /botrebuild.",
     );
   });
 
   it('gets the grammar right for one of each', () => {
     expect(describeCodeCheck({ kind: 'changed', commits: 1, uncommitted: false })).toBe(
-      '⚠️ The code here has 1 newer commit. /rebuildbot picks it up.',
+      '⚠️ The code here has 1 newer commit. /botrebuild picks it up.',
     );
     expect(describeCodeCheck({ kind: 'changed', commits: 1, uncommitted: true })).toBe(
-      '⚠️ The code here has 1 newer commit and uncommitted changes. /rebuildbot picks them up.',
+      '⚠️ The code here has 1 newer commit and uncommitted changes. /botrebuild picks them up.',
     );
     expect(describeRemoteCheck({ kind: 'ahead', ref: 'origin/main', commits: 1 })).toBe(
       '⬆️ This checkout is 1 commit ahead of origin/main.',
@@ -467,9 +467,9 @@ describe('putting the result in words', () => {
   });
 
   it.each([
-    [{ kind: 'changed', commits: 0, uncommitted: true }, '⚠️ The code here has uncommitted changes. /rebuildbot picks them up.'],
-    [{ kind: 'changed', commits: 0, uncommitted: false }, '⚠️ The code here has changed since this build. /rebuildbot picks it up.'],
-    [{ kind: 'changed', commits: null, uncommitted: false }, '⚠️ The code here has changed since this build. /rebuildbot picks it up.'],
+    [{ kind: 'changed', commits: 0, uncommitted: true }, '⚠️ The code here has uncommitted changes. /botrebuild picks them up.'],
+    [{ kind: 'changed', commits: 0, uncommitted: false }, '⚠️ The code here has changed since this build. /botrebuild picks it up.'],
+    [{ kind: 'changed', commits: null, uncommitted: false }, '⚠️ The code here has changed since this build. /botrebuild picks it up.'],
   ] as const)('never counts what it could not: %j', (check, words) => {
     expect(describeCodeCheck(check)).toBe(words);
   });

@@ -5,7 +5,7 @@
  * own: it goes out at the bottom of the status line, see `sendStatusLine`.
  *
  * The notice consults the chat's verbosity settings itself, and the status
- * line the chat's /statusline ones, so callers fire both unconditionally via
+ * line the chat's /footer ones, so callers fire both unconditionally via
  * `closeTurn`.
  */
 

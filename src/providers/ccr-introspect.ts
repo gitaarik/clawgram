@@ -88,7 +88,7 @@ function getLastCcrRouteFromLog(): { provider: string; model: string } | undefin
   }
 }
 
-// Cache CCR's /api/config briefly so /status / /statusline don't hammer it
+// Cache CCR's /api/config briefly so /info / /footer don't hammer it
 // on rapid-fire calls; refresh is cheap (a few ms) but adds up.
 interface CachedConfig {
   router: Record<string, string> | undefined;

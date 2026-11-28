@@ -5,7 +5,7 @@
  * `ALLOWED_USER_IDS` can do everything. That is the right model for a bot with
  * one user, and it stops being right the moment the bot is shared. An approval
  * prompt the person who triggered it can tap themselves is not an approval, and
- * a guest who can `/restartbot` or flip the transport can step around every
+ * a guest who can `/botrestart` or flip the transport can step around every
  * guardrail the owner configured.
  *
  * `ADMIN_USER_IDS` names the subset that keeps those unrestricted rights. Left
@@ -141,7 +141,7 @@ export function hasGuestUsers(): boolean {
   return allAllowedUserIds().some((id) => !admins.includes(id));
 }
 
-/** The allowed users who are not admins. Used by `/permissions` to report the split. */
+/** The allowed users who are not admins. Used by `/gate` to report the split. */
 export function getGuestIds(): number[] {
   const admins = getAdminIds();
   return allAllowedUserIds().filter((id) => !admins.includes(id));

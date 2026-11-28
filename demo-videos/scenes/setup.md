@@ -32,7 +32,7 @@
     The terminal's text is smaller from here on, because Claude Code's screen is 120
     columns wide. The change of size happens inside the cut of beat 9.
 11. **Pick the project.** Back in the bot, the threads are now a column on the left.
-    `/project mealplan` opens as its own thread.
+    `/dir mealplan` opens as its own thread.
 12. **First question.** "What does this project do?" On the right the question appears
     in the real Claude Code, and Claude works on it there while the answer arrives in
     Telegram. This is the point of the video's ending: TeleCoder is a front end for

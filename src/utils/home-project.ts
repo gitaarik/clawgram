@@ -1,7 +1,7 @@
 /**
  * The project a bot is for (HOME_PROJECT), set per bot in instances.json by
  * /newbot. A bot made for one project names itself after it, so it neither
- * needs a /project before the first message nor the project in front of
+ * needs a /dir before the first message nor the project in front of
  * every thread's name.
  */
 

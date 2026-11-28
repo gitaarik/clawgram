@@ -1,5 +1,5 @@
 /**
- * /version as src/bot/bot.ts actually assembles it: whether it gets past a
+ * /botversion as src/bot/bot.ts actually assembles it: whether it gets past a
  * running turn depends on where it sits relative to sequentialize, and that
  * lives in createBot.
  *
@@ -77,6 +77,7 @@ vi.mock('../../src/worker-restart.js', async (importOriginal) => {
 
 const { createBot } = await import('../../src/bot/bot.js');
 const { sessionManager } = await import('../../src/claude/session-manager.js');
+const { RETIRED_COMMANDS, FORMER_COMMANDS } = await import('../../src/bot/renamed-commands.js');
 
 const CHAT = 1; // In the suite's ALLOWED_USER_IDS.
 const WAIT = { timeout: 5_000, interval: 20 };
@@ -107,7 +108,7 @@ function send(text: string): Promise<void> {
 const replies = () => fx.calls.filter((c) => c.method === 'sendMessage');
 
 async function version(): Promise<Record<string, unknown>> {
-  await send('/version');
+  await send('/botversion');
   return replies().at(-1)!.payload;
 }
 
@@ -161,7 +162,7 @@ afterEach(async () => {
   await Promise.all(pending);
 });
 
-describe('/version', () => {
+describe('/botversion', () => {
   it('names the build and gives both verdicts', async () => {
     const reply = await version();
 
@@ -178,8 +179,8 @@ describe('/version', () => {
 
     expect((await version()).text).toBe(
       'Running: abc1234 fix: a thing (built 2m ago)\n'
-      + '⚠️ The code here has 5 newer commits. /rebuildbot picks them up.\n'
-      + "⚠️ origin/main has commits this checkout doesn't. git pull, then /rebuildbot.",
+      + '⚠️ The code here has 5 newer commits. /botrebuild picks them up.\n'
+      + "⚠️ origin/main has commits this checkout doesn't. git pull, then /botrebuild.",
     );
   });
 
@@ -227,6 +228,57 @@ describe('/version', () => {
   it('is in the command menu', () => {
     const [commands] = setMyCommands.mock.calls[0] as [{ command: string }[]];
 
-    expect(commands.map((c) => c.command)).toContain('version');
+    expect(commands.map((c) => c.command)).toContain('botversion');
+  });
+});
+
+describe('the names from before the renaming', () => {
+  it('leaves them all out of the command menu', () => {
+    const [commands] = setMyCommands.mock.calls[0] as [{ command: string }[]];
+    const menu = commands.map((c) => c.command);
+
+    for (const old of [...Object.keys(RETIRED_COMMANDS), ...Object.keys(FORMER_COMMANDS)]) {
+      expect(menu, `/${old}`).not.toContain(old);
+    }
+    for (const now of [...Object.values(RETIRED_COMMANDS).map((r) => r.to), ...Object.values(FORMER_COMMANDS)]) {
+      // /botrebuild is in the menu of a source checkout only, which the suite may not be.
+      if (now !== 'botrebuild') expect(menu, `/${now}`).toContain(now);
+    }
+  });
+
+  it("only points at the new name when the old one is Claude Code's", async () => {
+    await send('/version');
+
+    expect(replies().map((r) => r.payload.text)).toEqual(['ℹ️ /version is now /botversion.']);
+  });
+
+  it('says how to reach the Claude Code command the name belongs to', async () => {
+    await send('/status');
+    await send('/fork a look at the flaky test');
+
+    expect(replies().map((r) => r.payload.text)).toEqual([
+      'ℹ️ /status is now /info.\n\nClaude Code has a /status of its own, which is /cc status for now.',
+      'ℹ️ /fork is now /branch.\n\nClaude Code has a /fork of its own, which is /cc fork for now.',
+    ]);
+    expect(fx.prompts).toEqual([]);
+  });
+
+  it('points at the new name mid-turn too', async () => {
+    void send('first');
+    await vi.waitFor(() => expect(fx.prompts).toEqual(['first']), WAIT);
+
+    await send('/stop');
+
+    expect(fx.finish.has('first')).toBe(true);
+    expect(replies().at(-1)!.payload.text).toContain('/stop is now /cancel.');
+  });
+
+  it('still runs a name nothing else uses, behind a line naming the new one', async () => {
+    await send('/keep');
+
+    expect(replies().map((r) => r.payload.text)).toEqual([
+      'ℹ️ /keep is now /threadkeep. The old name still works for now.',
+      'ℹ️ Send /threadkeep inside the thread you want to keep.',
+    ]);
   });
 });

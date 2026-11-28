@@ -1,9 +1,9 @@
 /**
  * Which build this process is running, for the messages that follow a restart,
- * /botstatus and /version.
+ * /botstatus and /botversion.
  *
  * Asking git at startup would answer a different question. HEAD is what's
- * checked out and the bot runs dist/, so after a commit and a plain /restartbot
+ * checked out and the bot runs dist/, so after a commit and a plain /botrestart
  * the two differ, and the reply would name a fix that isn't live. Instead
  * `npm run build` stamps dist/ with what it compiled (scripts/stamp-build.mjs).
  *
@@ -38,7 +38,7 @@ export function readBuildInfo(file: string | URL): BuildInfo | null {
   }
 }
 
-/** E.g. "63dcf45 feat: end /recap the way a turn ends (built 5m ago)". */
+/** E.g. "63dcf45 feat: end /history the way a turn ends (built 5m ago)". */
 export function describeBuild(build: BuildInfo): string {
   const name = build.commit
     ? [build.commit, build.subject].filter(Boolean).join(' ') + (build.dirty ? ', plus uncommitted changes' : '')

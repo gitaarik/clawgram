@@ -90,7 +90,7 @@ function isApiErrorRecord(rec: JsonlRecord | Record<string, unknown>): boolean {
  * Boundary logic that only asks "is this a user record with prose?" then slices
  * the turn at the notification and hands back nothing but the tail the model
  * wrote after it — the whole answer above it is silently dropped. That is the
- * "reply arrives truncated, /recap shows the rest" bug, and it lands exactly
+ * "reply arrives truncated, /history shows the rest" bug, and it lands exactly
  * where the user least wants it: long turns that ran background work.
  *
  * Denylist rather than `origin.kind === 'human'` allowlist on purpose. Records
@@ -280,7 +280,7 @@ export function readLastUsageFromJsonl(workingDirectory: string, sessionId: stri
   let numTurns = 0;
   let lastUsage: JsonlUsageSnapshot | undefined;
   // From the `api-request` record the CLI writes before each call: the effort
-  // and model that request went out with. /status shows the pair as what
+  // and model that request went out with. /info shows the pair as what
   // actually served the reply, with the reply's own model taking precedence.
   let lastEffort = '';
   let lastRequestModel = '';
@@ -746,7 +746,7 @@ interface ProseRecord extends Turn {
  * written after them, following the record the rewound prompt followed. Two
  * things the user sent that follow the same record are therefore one that
  * replaced the other, and everything from the first up to the second is no
- * longer the conversation. Read in file order, /recap and /prompts showed
+ * longer the conversation. Read in file order, /history and /prompts showed
  * turns Claude no longer has. A prompt stopped before it got any reply is
  * replaced the same way, and for the same reason: Claude Code takes it back
  * out of the conversation and hands it to the input box.
@@ -819,7 +819,7 @@ export function readRecentExchanges(
 
 /**
  * The last exchange of a transcript already in hand — a fork's, say — paired
- * the way /recap pairs them, so the two show the same thing.
+ * the way /history pairs them, so the two show the same thing.
  */
 export function lastExchangeIn(raw: string): RecapExchange | undefined {
   return pairExchanges(turnsIn(raw)).at(-1);

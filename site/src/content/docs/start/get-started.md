@@ -83,9 +83,9 @@ instead, until you press Ctrl+C.
 
 ## 4. Your first conversation
 
-<!-- screenshot: /project picker, then a first prompt and a reply with a tool call -->
+<!-- screenshot: /dir picker, then a first prompt and a reply with a tool call -->
 
-1. Open your bot in Telegram and send `/project`. Tap the project you want to work on.
+1. Open your bot in Telegram and send `/dir`. Tap the project you want to work on.
 2. Type what you want, as you would in Claude Code: *"What does this project do? Then
    look for any failing tests."*
 3. Claude works on your machine and streams its progress into the chat: what it reads,
@@ -106,7 +106,7 @@ A few things to try next:
 ## 5. Turn on threads
 
 With threads, every thread in the chat is its own Claude session. You can run several
-tasks side by side and switch between them like chats, and `/fork` and `/spinoff` open
+tasks side by side and switch between them like chats, and `/branch` and `/spinoff` open
 their branches in new threads. Without threads, the chat is one conversation at a time.
 
 Telegram doesn't let a bot turn threads on for itself, so it's one switch for you:
@@ -117,7 +117,7 @@ Telegram doesn't let a bot turn threads on for itself, so it's one switch for yo
 
 <!-- screenshot: Threaded Mode in BotFather's Mini App -->
 
-Then send the bot `/restartbot` so it picks up the change. (Bots made with `/newbot`
+Then send the bot `/botrestart` so it picks up the change. (Bots made with `/newbot`
 notice by themselves within a minute.) From then on, start a new thread to start a new
 session. Threads are named after what they're about.
 

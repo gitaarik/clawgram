@@ -167,6 +167,30 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Changed
 
+- **Commands were renamed, so that a Claude Code name means in the chat what
+  it means in Claude Code.** Ten bot commands had a name Claude Code uses for
+  something else, which kept Claude Code's own out of reach except through
+  `/cc`. They have new names: `/status` is `/info`, `/permissions` is `/gate`,
+  `/fork` is `/branch`, `/schedule` is `/cron`, `/project` is `/dir`, `/recap`
+  is `/history`, `/statusline` is `/footer`, `/version` is `/botversion`,
+  `/update` is `/botupdate`, and `/stop` is gone as an alias of `/cancel`. The
+  bot keeps a Claude Code name only where its command does the same thing, as
+  `/model`, `/clear`, `/resume` and `/tasks` do. `/usage` is one of those now,
+  beside `/cost`, which is Claude Code's alias for it. Until the old names are
+  removed they only answer with the new name, since a habitual `/fork` or
+  `/schedule` handed to Claude Code would start an agent; `/cc <name>` runs
+  Claude Code's command meanwhile.
+
+- **Related commands start alike**, so that Telegram's `/` menu, which filters
+  on the start of a name, lists a family at once: `/botrestart`, `/botrebuild`,
+  `/botversion` and `/botupdate` join `/botstatus` and `/botname`;
+  `/threaddelete`, `/threadcleanup` and `/threadkeep`; `/cron`, `/cronlist`
+  and `/crondelete`; `/branch`, `/branchaccept` and `/branchdecline`. `/sync`
+  is `/resend`, and `/ping` is no longer an alias of `/botstatus`. These old
+  names still run their command for now, after a line naming the new one. The
+  [commands page](site/src/content/docs/reference/commands.md#renamed-commands)
+  has the whole table. Entries below this one use the names of their time.
+
 - **`/teleport` is `/terminal` now.** Claude Code has a `/teleport` of its
   own (alias `/tp`): send the session to the cloud, or resume one from
   claude.ai. The bot's command of that name is older, a Claudegram one, and

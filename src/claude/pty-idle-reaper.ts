@@ -39,7 +39,7 @@ function hasBashToolShell(claudePid: number): boolean {
 
 /**
  * How many live claudes have a shell command running in the background. For
- * /rebuildbot's "when idle", which should not restart over one either.
+ * /botrebuild's "when idle", which should not restart over one either.
  */
 export function sessionsWithBackgroundShell(): number {
   return getPtyProvider().describeSessions().filter((s) => hasBashToolShell(s.pid)).length;

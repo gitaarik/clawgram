@@ -1,5 +1,5 @@
 /**
- * Auto-resume after /rebuildbot or /restartbot.
+ * Auto-resume after /botrebuild or /botrestart.
  *
  * The restarting worker (or the launcher, for a restart-all) leaves a reload
  * marker on disk. Finding a *fresh* one here is what distinguishes a

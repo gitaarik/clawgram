@@ -1,5 +1,5 @@
 /**
- * /project and the inline project browser.
+ * /dir and the inline project browser.
  *
  * Owns the paginated directory-browser state, the favorites screen, and the
  * switching logic that rewires a session to a new working directory.
@@ -507,7 +507,7 @@ export async function handleProject(ctx: Context): Promise<void> {
       new EntityText()
         .add(`📁 There's no project at `).code(projectPath).add('.\n\nAsk Claude to create it from the project you\'re in, or run ')
         .code(`mkdir ${projectPath}`)
-        .add(' and open it with ').code(`/project ${args}`).add('.')
+        .add(' and open it with ').code(`/dir ${args}`).add('.')
         .build(),
     );
     return;

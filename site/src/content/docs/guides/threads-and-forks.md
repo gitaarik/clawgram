@@ -14,13 +14,13 @@ other. The main chat, outside any thread, is a session of its own too.
 Two ways to get threads:
 
 - **A private chat with Threaded Mode.** Turn it on for your bot in
-  [@BotFather](https://t.me/BotFather)'s Mini App, then send `/restartbot`.
+  [@BotFather](https://t.me/BotFather)'s Mini App, then send `/botrestart`.
   ([Get started](../start/get-started.md#5-turn-on-threads) has the steps.)
 - **A group with topics.** Each topic is a session. Handy for
   [sharing a bot](sharing.md).
 
 A new thread starts a new conversation. On a bot with a home project (every bot made with
-`/newbot`) it starts there; otherwise pick one with `/project` first.
+`/newbot`) it starts there; otherwise pick one with `/dir` first.
 
 ### Thread names
 
@@ -58,7 +58,7 @@ and the confirmation offers to delete the thread it opened.
 
 Threads with a conversation open switch on their next message, keeping the conversation.
 A thread in the middle of a reply finishes it on the old model and switches afterwards.
-`/model` with no argument and `/status` say where the current model comes from: this
+`/model` with no argument and `/info` say where the current model comes from: this
 thread, the chat's default, the default everywhere, or Claude Code's own default.
 
 ## Forks
@@ -68,7 +68,7 @@ on unchanged.
 
 - **`🍴 Fork` under a reply** forks from that reply. Every reply ends with one, including
   a reply to a background task that reported back between your messages.
-- **`/fork`** forks from where the conversation is now.
+- **`/branch`** forks from where the conversation is now.
 
 With threads on, the fork opens straight away in a new thread named `🍴 project · topic`,
 starting with a banner that recaps where it picks up. Without threads, you choose between
@@ -107,13 +107,13 @@ Tap a letter to open that point, then:
 - **🌱 New branch from here**, at any point.
 
 These load in the current chat, replacing its conversation (which goes to `/resume`).
-Only `🍴 Fork`, `/fork` and `/spinoff` open new threads.
+Only `🍴 Fork`, `/branch` and `/spinoff` open new threads.
 
 ## Getting back to earlier work
 
 - **`/resume`** lists every Claude Code session for the project, including ones you
   started in a terminal. Add words to search, or `🌐 All projects` to look wider.
-- **`/recap`** re-sends the last few exchanges in full.
+- **`/history`** re-sends the last few exchanges in full.
 - **`/prompts`** lists your prompts, and branches from any of them.
 - **`/terminal`** gives you the line to carry on in a terminal. It forks the session, so
   the chat keeps going too.
@@ -137,7 +137,7 @@ the input box to edit and send again. Here it isn't sent: send it yourself, chan
 Only edits Claude made with its file tools are restored. Files changed by a shell command
 (`sed`, `git`, a build) stay as they are, and a restored file goes back whole, so anything
 else that changed it since is lost. The turns taken back stay in the session log, but
-`/recap` and `/prompts` no longer show them. `/tree` still counts them in the stretch they
+`/history` and `/prompts` no longer show them. `/tree` still counts them in the stretch they
 were in.
 
 To try another direction and keep this one, use `/prompts` or `/tree` instead: they branch
@@ -145,21 +145,21 @@ into a copy and never touch files.
 
 ## Deleting a thread
 
-`/deletethread`, sent inside a thread, deletes it with all its messages and ends its
+`/threaddelete`, sent inside a thread, deletes it with all its messages and ends its
 session, stopping a turn that's still running. The conversation stays on disk, so
-`/resume` in any chat can still pick it up. `/deletethread -y` skips the confirmation.
+`/resume` in any chat can still pick it up. `/threaddelete -y` skips the confirmation.
 
 ## Spring cleaning
 
-Threads pile up. `/cleanup` deletes the ones you're done with in one go: it lists the
+Threads pile up. `/threadcleanup` deletes the ones you're done with in one go: it lists the
 chat's threads that have been idle for two days or more, oldest first, as buttons to tick,
-and deletes the ticked ones when you tap **🗑️ Delete**. `/cleanup 12h`, `/cleanup 7d` or
-`/cleanup 2w` set the idle time, and `/cleanup 0` lists every idle thread.
+and deletes the ticked ones when you tap **🗑️ Delete**. `/threadcleanup 12h`, `/threadcleanup 7d` or
+`/threadcleanup 2w` set the idle time, and `/threadcleanup 0` lists every idle thread.
 
 Some threads are left off the list, since deleting them could lose something:
 
-- the thread you send `/cleanup` in
-- threads marked with `/keep`
+- the thread you send `/threadcleanup` in
+- threads marked with `/threadkeep`
 - a thread with a turn running, messages waiting or a message set aside with `/later`
 - a thread with a background task running or a schedule
 - a thread used more recently than the idle time
@@ -169,13 +169,13 @@ A thread where it sees loose ends, like a question you didn't answer or a next s
 didn't take up, starts unticked and marked ⚠️. It's only a guess, so look the list over
 before you tap **🗑️ Delete**. Every thread is checked again just before it goes, and one
 that has been used since the list went up is kept. Each one is deleted the way
-`/deletethread` does it, so the conversations stay on disk for `/resume`.
+`/threaddelete` does it, so the conversations stay on disk for `/resume`.
 
-`/keep`, sent inside a thread, keeps it off the list for good and puts a 📌 in front of its
-name. A name you gave the thread yourself stays as it is. `/keep off` undoes it.
+`/threadkeep`, sent inside a thread, keeps it off the list for good and puts a 📌 in front of its
+name. A name you gave the thread yourself stays as it is. `/threadkeep off` undoes it.
 
-`/cleanup` works in private chats only. A group's topics are everyone's, so delete those
-one at a time with `/deletethread`.
+`/threadcleanup` works in private chats only. A group's topics are everyone's, so delete those
+one at a time with `/threaddelete`.
 
 ## Threads deleted by hand
 

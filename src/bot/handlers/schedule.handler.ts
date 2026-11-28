@@ -14,18 +14,18 @@ function withCode(text: string): EntityMessage {
 }
 
 const EXAMPLES = [
-  '/schedule every 5m check the dev server',
-  '/schedule every 1h summarize git log since last hour',
-  '/schedule daily 9am give me my morning standup',
-  '/schedule weekdays 14:00 ping team about standups',
-  '/schedule mon,wed,fri 10:30 review open PRs',
+  '/cron every 5m check the dev server',
+  '/cron every 1h summarize git log since last hour',
+  '/cron daily 9am give me my morning standup',
+  '/cron weekdays 14:00 ping team about standups',
+  '/cron mon,wed,fri 10:30 review open PRs',
 ];
 
 const USAGE: EntityMessage = (() => {
-  const b = new EntityText().bold('Usage:').add(' ').code('/schedule <when> <prompt>').newline(2);
+  const b = new EntityText().bold('Usage:').add(' ').code('/cron <when> <prompt>').newline(2);
   b.bold('Examples:').newline();
   for (const example of EXAMPLES) b.code(example).newline();
-  b.code('/schedule 0 9 * * * morning summary').add(' (raw cron)').newline(2);
+  b.code('/cron 0 9 * * * morning summary').add(' (raw cron)').newline(2);
   b.bold('Options').add(' (append at the end):').newline();
   b.code('--max-runs N').add(' cap total fires (default 50, max 500)').newline();
   b.code('--label "..."').add(' short title shown in the fire header').newline(2);
@@ -101,7 +101,7 @@ function extractOptions(prompt: string): { prompt: string; maxRuns?: number; lab
 }
 
 /**
- * Parse the part of the command between `/schedule` and the prompt. Tries
+ * Parse the part of the command between `/cron` and the prompt. Tries
  * (in order): raw 5-field cron, `every <N><unit>`, day-keyword + time-of-day.
  * Returns the consumed token count so the caller can slice the prompt off.
  */
@@ -178,7 +178,7 @@ function parseWhen(tokens: string[]): { parsed: ParsedWhen; consumed: number } |
     };
   }
 
-  return { error: `Couldn't parse schedule. Type \`/schedule\` with no args to see examples.` };
+  return { error: `Couldn't parse schedule. Type \`/cron\` with no args to see examples.` };
 }
 
 function formatSchedule(s: Schedule): EntityMessage {
@@ -202,7 +202,7 @@ export async function handleSchedule(ctx: Context): Promise<void> {
   const { sessionKey } = keyInfo;
 
   const text = (ctx.message?.text ?? '').trim();
-  const stripped = text.replace(/^\/schedule(?:@\w+)?\s*/i, '');
+  const stripped = text.replace(/^\/\w+(?:@\w+)?\s*/, '');
   if (!stripped) {
     await replyFormatted(ctx, USAGE);
     return;
@@ -212,7 +212,7 @@ export async function handleSchedule(ctx: Context): Promise<void> {
   const session = sessionManager.getSession(sessionKey)
     ?? sessionManager.getOrRestoreSession(sessionKey).session;
   if (!session) {
-    await replyFormatted(ctx, withCode('⚠️ No project set. Use `/project` or `/resume` first, then create the schedule.'));
+    await replyFormatted(ctx, withCode('⚠️ No project set. Use `/dir` or `/resume` first, then create the schedule.'));
     return;
   }
 
@@ -275,7 +275,7 @@ export async function handleSchedule(ctx: Context): Promise<void> {
     .add(`when: ${parsed.humanDescription}\n`)
     .add(`max runs: ${created.maxRuns}`);
   if (next) b.add('\nNext fire: ').code(new Date(next).toLocaleString());
-  b.newline(2).add('Use ').code('/schedules').add(' to list, ').code(`/unschedule ${created.id}`).add(' to remove.');
+  b.newline(2).add('Use ').code('/cronlist').add(' to list, ').code(`/crondelete ${created.id}`).add(' to remove.');
   await replyFormatted(ctx, b.build());
 }
 
@@ -286,7 +286,7 @@ export async function handleSchedules(ctx: Context): Promise<void> {
 
   const list = scheduler.listSchedules(sessionKey);
   if (list.length === 0) {
-    await replyFormatted(ctx, withCode('No active schedules. Create one with `/schedule <when> <prompt>`.'));
+    await replyFormatted(ctx, withCode('No active schedules. Create one with `/cron <when> <prompt>`.'));
     return;
   }
 
@@ -300,9 +300,9 @@ export async function handleUnschedule(ctx: Context): Promise<void> {
   const { sessionKey } = keyInfo;
 
   const text = (ctx.message?.text ?? '').trim();
-  const id = text.replace(/^\/unschedule(?:@\w+)?\s*/i, '').trim();
+  const id = text.replace(/^\/\w+(?:@\w+)?\s*/, '').trim();
   if (!id) {
-    await replyFormatted(ctx, withCode('Usage: `/unschedule <id>`. Use `/schedules` to see ids.'));
+    await replyFormatted(ctx, withCode('Usage: `/crondelete <id>`. Use `/cronlist` to see ids.'));
     return;
   }
 

@@ -41,12 +41,12 @@ telecoder doctor   # checks Node, the claude CLI and its login, and your config
 
 Open your bot in Telegram → `/start`
 
-`/update` installs the latest release; `/rebuildbot` is for source checkouts only.
+`/botupdate` installs the latest release; `/botrebuild` is for source checkouts only.
 
 ## Run it in the background
 
 `telecoder start` runs in your terminal and stops with it. To keep the bot running,
-start it at boot, and let `/restartbot` restart it from chat (an npm install restarts
+start it at boot, and let `/botrestart` restart it from chat (an npm install restarts
 by exiting, for its service manager to start it again):
 
 ```bash

@@ -341,7 +341,7 @@ export class MessageSender {
    *
    * Returns the message_id of the last Telegram message posted, or null if
    * nothing was sent (every attempt failed). Callers that want to attach the
-   * /fork button use this to know which message to anchor onto.
+   * /branch button use this to know which message to anchor onto.
    */
   async sendMessage(ctx: Context, text: string): Promise<number | null> {
     return this.sendParts(ctx, formatMarkdown(text, config.MAX_MESSAGE_LENGTH));
@@ -1049,7 +1049,7 @@ export class MessageSender {
     state.currentOperation = null;
     await this.endLiveEdits(state);
 
-    // Track the last Telegram message we posted in this turn so the /fork
+    // Track the last Telegram message we posted in this turn so the /branch
     // button can be anchored to the final user-visible message (so a tap
     // forks AT that point, not at some earlier chunk).
     let lastMessageId: number | null = state.messageId;
@@ -1127,7 +1127,7 @@ export class MessageSender {
    * reply had been written, and tear down the per-turn streaming state.
    * `reason` is either an explicit banner string or the Error that ended the
    * turn; an Error whose `name` is `ClaudeApiError` gets a distinct banner so
-   * users can tell a Claude Code API failure apart from a /stop they initiated
+   * users can tell a Claude Code API failure apart from a /cancel they initiated
    * themselves.
    */
   async cancelStreaming(ctx: Context, reason: string | Error = '⚠️ Request cancelled'): Promise<void> {

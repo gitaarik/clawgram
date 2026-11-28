@@ -1,6 +1,6 @@
 /**
- * /cleanup offers the idle threads of a private chat as a list to tick, and
- * deletes the ticked ones; /keep keeps a thread off that list. The chat
+ * /threadcleanup offers the idle threads of a private chat as a list to tick, and
+ * deletes the ticked ones; /threadkeep keeps a thread off that list. The chat
  * history, the busy signals, Haiku and the delete itself are stubbed, so these
  * tests see which threads are offered, which start ticked, and which go.
  */
@@ -148,12 +148,12 @@ describe('surveyThreads', () => {
   });
 });
 
-describe('/cleanup', () => {
+describe('/threadcleanup', () => {
   it('ticks the threads Haiku found done and leaves the ones with loose ends unticked', async () => {
     thread(40, 9, 'finished');
     thread(41, 5, 'half done');
     judgeThreads.mockImplementation(async () => ['done', 'open']);
-    const ctx = command('/cleanup');
+    const ctx = command('/threadcleanup');
 
     await cleanup.handleCleanup(asCtx(ctx));
 
@@ -170,7 +170,7 @@ describe('/cleanup', () => {
   it('ticks everything and says so when Haiku gives no answer', async () => {
     thread(40, 9);
     judgeThreads.mockImplementation(async () => undefined);
-    const ctx = command('/cleanup');
+    const ctx = command('/threadcleanup');
 
     await cleanup.handleCleanup(asCtx(ctx));
 
@@ -180,7 +180,7 @@ describe('/cleanup', () => {
 
   it('says there is nothing to clean up without asking Haiku', async () => {
     thread(40, 0.5);
-    const ctx = command('/cleanup');
+    const ctx = command('/threadcleanup');
 
     await cleanup.handleCleanup(asCtx(ctx));
 
@@ -189,7 +189,7 @@ describe('/cleanup', () => {
   });
 
   it('works only in private chats', async () => {
-    const ctx = command('/cleanup', 'supergroup');
+    const ctx = command('/threadcleanup', 'supergroup');
 
     await cleanup.handleCleanup(asCtx(ctx));
 
@@ -198,7 +198,7 @@ describe('/cleanup', () => {
   });
 
   it('explains an argument it cannot read', async () => {
-    const ctx = command('/cleanup soon');
+    const ctx = command('/threadcleanup soon');
 
     await cleanup.handleCleanup(asCtx(ctx));
 
@@ -209,7 +209,7 @@ describe('/cleanup', () => {
 describe('the buttons', () => {
   async function listOf(...threads: Array<[number, number]>) {
     for (const [id, idle] of threads) thread(id, idle);
-    const ctx = command('/cleanup');
+    const ctx = command('/threadcleanup');
     await cleanup.handleCleanup(asCtx(ctx));
     return ctx.api.editMessageText;
   }
@@ -225,7 +225,7 @@ describe('the buttons', () => {
     await cleanup.handleCleanupCallback(asCtx(go));
 
     expect(deleteThread).toHaveBeenCalledTimes(1);
-    expect(deleteThread).toHaveBeenCalledWith(go.api, keyOf(50), '/cleanup');
+    expect(deleteThread).toHaveBeenCalledWith(go.api, keyOf(50), '/threadcleanup');
     expect(go.api.editMessageText.mock.calls.at(-1)![2]).toContain('Deleted 1 thread');
   });
 

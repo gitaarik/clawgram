@@ -182,10 +182,10 @@ export async function handleEffortCallback(ctx: Context): Promise<void> {
   });
 }
 
-// ── /statusline ─────────────────────────────────────────────────
+// ── /footer ─────────────────────────────────────────────────
 // A small italic message sent after each turn so the user can always see
 // the current state right above the compose box without scrolling. On by
-// default (STATUS_LINE_DEFAULT); /statusline turns it off per chat. It
+// default (STATUS_LINE_DEFAULT); /footer turns it off per chat. It
 // follows the reply, which already rang the phone, so it's sent silently.
 
 function shortenModelName(model: string): string {
@@ -363,7 +363,7 @@ export interface StatusLineOptions {
 
 /**
  * The message that closes a turn: the status line, with the usage footer at its
- * bottom when the chat shows both. /statusline and /verbosity set them apart,
+ * bottom when the chat shows both. /footer and /verbosity set them apart,
  * so with the status line off, a chat that shows the footer gets it on its own.
  *
  * `lastPrompt` is the turn's own, for a session whose log has no prompts to

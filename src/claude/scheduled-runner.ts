@@ -49,7 +49,7 @@ async function fireSchedule(bot: Bot, schedule: Schedule): Promise<void> {
     try {
       await bot.api.sendMessage(
         chatId,
-        '⚠️ Scheduled fire skipped — no project bound to this chat. Use /project to bind one, then the next fire will run.',
+        '⚠️ Scheduled fire skipped — no project bound to this chat. Use /dir to bind one, then the next fire will run.',
         threadOpts,
       );
     } catch (err) {

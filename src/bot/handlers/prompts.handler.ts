@@ -3,7 +3,7 @@
  * any point in it.
  *
  * The list answers "what was this conversation about?" without paying for the
- * replies again — that's the whole difference from /recap, which re-sends
+ * replies again — that's the whole difference from /history, which re-sends
  * every reply in full and buries the prompts you came back to read. It keys
  * each prompt by a letter the way /tree keys its points, and the buttons are
  * just the letters. A letter opens its prompt — the exchange it started — and
@@ -259,7 +259,7 @@ export function renderPrompt(conversation: Conversation, prompt: Prompt, n: numb
     ...(prompt.branched ? [plain('🌿 Another branch splits off here.')] : []),
     plain(''),
     youLine(prompt.text, PROMPTS_MAX_CHARS),
-    // Cut without pointing at /recap: that shows the last few exchanges, which
+    // Cut without pointing at /history: that shows the last few exchanges, which
     // this one may not be among.
     ...(reply ? replyQuote(reply, PROMPT_REPLY_LEN, null) : []),
   ], '\n');

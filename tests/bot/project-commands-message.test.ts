@@ -22,12 +22,12 @@ function assertEntitiesInBounds(msg: EntityMessage): void {
 }
 
 const SNAPSHOT = {
-  slashCommands: ['code-review', 'security-review', 'clear', 'schedule', 'ctx:doctor', 'compact'],
+  slashCommands: ['code-review', 'security-review', 'clear', 'model', 'schedule', 'ctx:doctor', 'compact'],
   skills: ['code-review', 'schedule'],
   recordedAtMs: Date.now(),
 };
 
-const BOT_NAMES = new Set(['schedule', 'clear', 'compact']);
+const BOT_NAMES = new Set(['schedule', 'clear', 'model', 'compact']);
 
 describe('buildProjectCommandsMessage', () => {
   it('lists passthrough commands and names the shadowed ones separately', () => {
@@ -42,9 +42,35 @@ describe('buildProjectCommandsMessage', () => {
     expect(spans(msg, 'bold')).toContain('Shadowed by TeleCoder');
     // Shadowed names appear only under the warning, never as passthrough.
     const [passthroughPart, shadowedPart] = msg.text.split('Shadowed by TeleCoder');
-    expect(passthroughPart).not.toContain('/schedule');
-    expect(shadowedPart).toContain('/schedule');
+    expect(passthroughPart).not.toContain('/model');
+    expect(shadowedPart).toContain('/model');
     expect(shadowedPart).toContain('/clear');
+    expect(spans(msg, 'code')).toContain('/cc clear');
+  });
+
+  it('names apart the ones the bot gave up in the renaming, which only point at the new name', () => {
+    const msg = buildProjectCommandsMessage({
+      directory: 'telecoder',
+      projectCommands: [],
+      snapshot: SNAPSHOT,
+      botCommandNames: BOT_NAMES,
+    });
+    assertEntitiesInBounds(msg);
+    expect(spans(msg, 'bold')).toContain('Renamed');
+    const [before, renamedPart] = msg.text.split('Renamed —');
+    expect(before).not.toContain('/schedule');
+    expect(renamedPart).toContain('/schedule');
+    expect(spans(msg, 'code')).toContain('/cc schedule');
+  });
+
+  it('has no renamed part when the bot holds none of those names', () => {
+    const msg = buildProjectCommandsMessage({
+      directory: 'telecoder',
+      projectCommands: [],
+      snapshot: SNAPSHOT,
+      botCommandNames: new Set(['clear']),
+    });
+    expect(spans(msg, 'bold')).not.toContain('Renamed');
   });
 
   it('sends names and descriptions verbatim, with no parse mode to escape for', () => {

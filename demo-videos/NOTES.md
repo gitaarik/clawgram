@@ -105,7 +105,7 @@ each section.
 
 Raised with Rik or still to raise; not all fixed.
 
-- `/project` on a fresh install shows an empty "Project Favorites".
+- `/dir` on a fresh install shows an empty "Project Favorites".
 - The wizard's end says "Start it with telecoder start" after the service was
   already installed.
 - After a restart a new thread says "No project set".

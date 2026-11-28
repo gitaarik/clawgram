@@ -1,7 +1,7 @@
 /**
  * Recognising a launcher that is running code the build has already replaced.
  *
- * /rebuildbot rebuilds every file and then has the launcher respawn its
+ * /botrebuild rebuilds every file and then has the launcher respawn its
  * workers. A respawned worker is a fresh isolate that re-imports dist from
  * disk, so worker-side changes are live the moment it comes back. The launcher
  * is the exception: it is the process the workers are threads in, and the copy

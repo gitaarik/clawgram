@@ -3,7 +3,7 @@
  * in the background under the machine's own service manager: a systemd user
  * unit on Linux, a LaunchAgent on macOS.
  *
- * /restartbot exits (RESTART_EXIT_CODE) and counts on whatever started the
+ * /botrestart exits (RESTART_EXIT_CODE) and counts on whatever started the
  * bot to start it again. The unit written here does — Restart=always,
  * KeepAlive — and stands down on the config-error code instead (see
  * ../service/render.ts and utils/exit-codes.ts).
@@ -256,7 +256,7 @@ export function resolveServiceSpec(deps: ServiceDeps, options: Pick<ServiceOptio
       lines: [
         `This is a source checkout (${deps.packageRoot}).`,
         'A checkout is usually run under pm2 ("pm2 start npm -- start"), which',
-        '/restartbot and /rebuildbot already know how to work with.',
+        '/botrestart and /botrebuild already know how to work with.',
         '',
         "To run it as a service instead, pointing at this checkout's dist/:",
         '  node dist/cli.js service install --from-checkout',
@@ -612,7 +612,7 @@ function printNextSteps(io: CliIo, name: string): void {
   io.out('');
   io.out(`  telecoder service status${flag}     is it running?`);
   io.out(`  telecoder service logs${flag}       follow its output`);
-  io.out(`  telecoder service restart${flag}    restart it (/restartbot from chat works too)`);
+  io.out(`  telecoder service restart${flag}    restart it (/botrestart from chat works too)`);
   io.out(`  telecoder service uninstall${flag}  stop and remove it`);
 }
 

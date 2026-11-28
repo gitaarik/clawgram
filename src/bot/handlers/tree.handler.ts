@@ -329,7 +329,7 @@ export function renderNode(tree: ForkTree, node: ForkNode, sessionKey: string, h
       ? [
           plain(''),
           youLine(exchange.user, PROMPT_MAX),
-          // Cut without pointing at /recap: that shows the chat's conversation,
+          // Cut without pointing at /history: that shows the chat's conversation,
           // which this point may not be on.
           ...replyQuote(exchange.assistant, NODE_REPLY_LEN, null),
         ]

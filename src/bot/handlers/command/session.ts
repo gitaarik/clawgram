@@ -1,5 +1,5 @@
 /**
- * Session lifecycle: /clear, /recap, /sync and /terminal, and the
+ * Session lifecycle: /clear, /history, /resend and /terminal, and the
  * ▶️ Continue button under a restart notice. /prompts, which branches as well
  * as lists, lives beside /tree in prompts.handler.ts.
  *
@@ -46,7 +46,7 @@ export async function handleClear(ctx: Context): Promise<void> {
 
   // After a bot restart the in-memory session map is empty; without this
   // pull-from-disk, startNewConversation silently no-ops and the project is
-  // dropped, forcing the user to /project again. The default auto-restore
+  // dropped, forcing the user to /dir again. The default auto-restore
   // age cap doesn't apply here — the user is explicitly invoking /clear, so
   // any restorable project on disk should come back.
   sessionManager.getOrRestoreSession(sessionKey, Number.MAX_SAFE_INTEGER);
@@ -180,7 +180,7 @@ export async function continueLastSession(ctx: Context): Promise<void> {
   const session = sessionManager.resumeLastSession(sessionKey);
 
   if (!session) {
-    await replyMd(ctx, 'ℹ️ No previous session to continue.\n\nUse `/resume` to pick one, or `/project <name>` to start a new session.');
+    await replyMd(ctx, 'ℹ️ No previous session to continue.\n\nUse `/resume` to pick one, or `/dir <name>` to start a new session.');
     return;
   }
 
@@ -246,13 +246,13 @@ async function sendRecap(ctx: Context, exchanges: RecapExchange[]): Promise<void
   }
 }
 
-/** Post a one-line tip pointing the user at /recap. Used after explicit restore. */
+/** Post a one-line tip pointing the user at /history. Used after explicit restore. */
 export async function sendRecapHint(ctx: Context, sessionKey: string): Promise<void> {
   const session = sessionManager.getSession(sessionKey);
   if (!session?.claudeSessionId) return;
   const exchanges = readRecentExchanges(session.workingDirectory, session.claudeSessionId, 1);
   if (exchanges.length === 0) return;
-  await replyMd(ctx, '💡 Tip: use `/recap` to see your last messages from this session.');
+  await replyMd(ctx, '💡 Tip: use `/history` to see your last messages from this session.');
 }
 
 export async function handleRecap(ctx: Context): Promise<void> {
@@ -267,7 +267,7 @@ export async function handleRecap(ctx: Context): Promise<void> {
   if (arg) {
     const parsed = parseInt(arg, 10);
     if (Number.isNaN(parsed) || parsed < 1) {
-      await replyMd(ctx, '⚠️ Usage: `/recap [N]` where N is the number of exchanges (default 3, max 10).');
+      await replyMd(ctx, '⚠️ Usage: `/history [N]` where N is the number of exchanges (default 3, max 10).');
       return;
     }
     n = Math.min(parsed, RECAP_MAX_N);
@@ -302,7 +302,7 @@ export async function handleRecap(ctx: Context): Promise<void> {
  * Manual safety net for the PTY → Telegram translation. Reads the canonical
  * latest assistant turn from Claude Code's session JSONL and posts whatever
  * the user hasn't seen yet. Mirrors the proactive catch-up that runs after
- * each turn (relayCatchUpIfMissed in message.handler.ts); /sync exists for
+ * each turn (relayCatchUpIfMissed in message.handler.ts); /resend exists for
  * cases where the user suspects a miss outside that automatic window — e.g.
  * a quietly-failed catch-up, or after a bot restart that wiped the relayed
  * tracker.
@@ -363,7 +363,7 @@ export async function handleTerminal(ctx: Context): Promise<void> {
   const session = sessionManager.getSession(sessionKey);
 
   if (!session) {
-    await replyMd(ctx, 'ℹ️ No active session to continue in a terminal.\n\nStart a conversation first with `/project <name>`.');
+    await replyMd(ctx, 'ℹ️ No active session to continue in a terminal.\n\nStart a conversation first with `/dir <name>`.');
     return;
   }
 

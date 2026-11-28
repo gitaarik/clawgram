@@ -7,7 +7,7 @@
  * cut at 1,200 characters, and the card as a whole at 3,800 — while the
  * answer the background work was for is often longer than either. Over two
  * weeks of session logs, 50 of 119 such turns wrote a text record past the
- * cut, and the rest of it was only in /recap.
+ * cut, and the rest of it was only in /history.
  *
  * A turn that closes ends the way a turn of TeleCoder's does, with the status
  * line under its reply: it is often the answer the exchange was for, read by
@@ -368,7 +368,7 @@ describe('whether a turn claude started itself is still going', () => {
 
   it('is not opened by the summary of a compaction claude made while idle', async () => {
     // What evallab's log held on 11-21, an hour after its last turn: no turn
-    // follows, so a turn opened here would never close, and /rebuildbot's
+    // follows, so a turn opened here would never close, and /botrebuild's
     // "when idle" would wait on it for good.
     armAndEndTurn();
     append(

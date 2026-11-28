@@ -52,7 +52,7 @@ class SessionManager {
   // sessionKey. Compared against the JSONL's latest assistant turn to detect
   // gaps introduced by extractor edge cases (pure tool-call turns, lossy
   // screen-scrape fallback, early end-of-turn before JSONL flush). In-memory
-  // only — after a restart we assume "caught up to nothing" so /sync will
+  // only — after a restart we assume "caught up to nothing" so /resend will
   // surface the most recent turn, which is the safer default.
   private lastRelayedAssistantText: Map<string, string> = new Map();
 

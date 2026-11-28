@@ -140,7 +140,7 @@ describe('groupRoleMiddleware', () => {
 
   it('lets a contributor use the everyday commands', async () => {
     grantAccess(GROUP, FRIEND);
-    for (const text of ['/status', '/cancel', '/model', '/members']) {
+    for (const text of ['/info', '/cancel', '/model', '/members']) {
       next.mockClear();
       const { ctx } = makeCtx({ text });
       await groupRoleMiddleware(ctx, next);
@@ -149,7 +149,7 @@ describe('groupRoleMiddleware', () => {
   });
 
   it('lets an admin through whatever the default is', async () => {
-    const { ctx, reply } = makeCtx({ userId: ADMIN, text: '/restartbot' });
+    const { ctx, reply } = makeCtx({ userId: ADMIN, text: '/botrestart' });
     await groupRoleMiddleware(ctx, next);
     expect(next).toHaveBeenCalledOnce();
     expect(reply).not.toHaveBeenCalled();

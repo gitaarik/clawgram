@@ -5,7 +5,7 @@ import { ensureStateDir, getStateDir, readJsonFile, writeJsonFile } from '../uti
 import { BOT_ID } from '../config.js';
 
 /**
- * Persistent scheduler for /schedule Telegram commands. Schedules survive
+ * Persistent scheduler for /cron Telegram commands. Schedules survive
  * bot restarts via ~/.telecoder/schedules-<BOT_ID>.json; in-memory timers
  * are re-armed on loadAll(). Hard caps enforced at create time so a user
  * can't accidentally cron themselves into a runaway billing crater.
@@ -99,7 +99,7 @@ class Scheduler {
     if (existing.length >= HARD_LIMITS.MAX_PER_SESSION) {
       throw new Error(
         `Schedule cap reached for this chat (${HARD_LIMITS.MAX_PER_SESSION} active). ` +
-          `Delete one with /unschedule before adding another.`,
+          `Delete one with /crondelete before adding another.`,
       );
     }
 

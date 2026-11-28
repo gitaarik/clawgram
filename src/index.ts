@@ -244,7 +244,7 @@ async function main() {
   // doesn't pile a second one on top.
   const notified = new Set<string>();
 
-  // Auto-resume sessions after /rebuildbot or /restartbot
+  // Auto-resume sessions after /botrebuild or /botrestart
   let markerHandled = false;
   try {
     markerHandled = await autoResumeAfterReload(bot, notified);
@@ -271,7 +271,7 @@ async function main() {
   }
 
   // Confirm the restart itself, but only for a user-initiated one — a fresh
-  // reload marker is what distinguishes /rebuildbot and /restartbot from a
+  // reload marker is what distinguishes /botrebuild and /botrestart from a
   // crash respawn or a plain pm2 restart.
   if (markerHandled) {
     try {
@@ -289,7 +289,7 @@ async function main() {
     console.debug('[BotName] Startup sync failed:', err instanceof Error ? err.message : err);
   }
 
-  // Re-arm persisted scheduled tasks (/schedule). Runs after session
+  // Re-arm persisted scheduled tasks (/cron). Runs after session
   // restore so the first scheduled fire can resolve the live session
   // instead of paying a cold-spawn tax.
   try {
@@ -383,7 +383,7 @@ async function main() {
 
   // Graceful shutdown (guarded against duplicate signals)
   let shuttingDown = false;
-  // Normally 0 — a shutdown is a shutdown. /restartbot under systemd sets
+  // Normally 0 — a shutdown is a shutdown. /botrestart under systemd sets
   // process.exitCode first, because there the exit *is* the restart and the
   // code is what tells systemd to bring us back rather than stand down.
   const exitCode = () => (typeof process.exitCode === 'number' ? process.exitCode : 0);

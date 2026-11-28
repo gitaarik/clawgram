@@ -110,7 +110,7 @@ export async function offerNewBot(
   return { ok: true, project };
 }
 
-/** The folder a project name or path means, the way /project reads it. */
+/** The folder a project name or path means, the way /dir reads it. */
 export function resolveProject(args: string): string {
   if (args.startsWith('~')) return path.resolve(path.join(process.env.HOME || '', args.slice(1)));
   if (args.startsWith('/')) return path.resolve(args);

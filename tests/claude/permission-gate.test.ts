@@ -92,7 +92,7 @@ describe('buildPromptMessage', () => {
 });
 
 describe('listDangerousPatterns', () => {
-  it('still surfaces the guarded reasons for /permissions', () => {
+  it('still surfaces the guarded reasons for /gate', () => {
     const reasons = listDangerousPatterns().map((p) => p.reason);
     expect(reasons).toContain('sudo');
     expect(reasons).toContain('rm -rf');

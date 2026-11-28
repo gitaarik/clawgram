@@ -1,5 +1,5 @@
 /**
- * Bot lifecycle commands: /update, /botstatus, /version, /restartbot, /rebuildbot.
+ * Bot lifecycle commands: /botupdate, /botstatus, /botversion, /botrestart, /botrebuild.
  *
  * These are the handlers that act on the bot process itself rather than on a
  * conversation, so they are the only ones that touch the reload marker and
@@ -131,7 +131,7 @@ async function runClaudeUpdate(): Promise<string> {
 
 export async function handleUpdate(ctx: Context): Promise<void> {
   // An npm install updates itself too; a checkout updates with git pull and
-  // /rebuildbot, so there /update stays about Claude Code alone.
+  // /botrebuild, so there /botupdate stays about Claude Code alone.
   if (!isCheckout()) {
     await offerPackageUpdate(ctx);
     return;
@@ -207,7 +207,7 @@ export async function handleUpdateCallback(ctx: Context): Promise<void> {
   }
 }
 
-/** The /update menu of a package install: TeleCoder itself, or Claude Code. */
+/** The /botupdate menu of a package install: TeleCoder itself, or Claude Code. */
 async function offerPackageUpdate(ctx: Context): Promise<void> {
   const [claudeVersion, latest] = await Promise.all([getClaudeVersion(), getLatestVersion()]);
   const check = compareInstalled(getInstalledVersion(), latest);
@@ -260,7 +260,7 @@ async function updateTeleCoder(ctx: Context): Promise<void> {
     const b = new EntityText().bold('⬆️ TeleCoder Update').newline(2);
     if (raw) b.pre(raw.slice(-1500)).newline(2);
     b.add(installed ? `v${installed} is installed. ` : 'Installed. ')
-      .add('It runs from the next restart: /restartbot.');
+      .add('It runs from the next restart: /botrestart.');
     await replyParts(ctx, b.build());
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
@@ -269,7 +269,7 @@ async function updateTeleCoder(ctx: Context): Promise<void> {
       b.newline(2)
         .add("npm can't write to its global directory as this user. Run ")
         .code(updateCommand('global'))
-        .add(' yourself (with the rights it needs), then /restartbot.');
+        .add(' yourself (with the rights it needs), then /botrestart.');
     }
     await replyParts(ctx, b.build());
   } finally {
@@ -346,7 +346,7 @@ export async function handleVersion(ctx: Context): Promise<void> {
   await ctx.reply(warning ? `${answer}\n\n${warning}` : answer);
 }
 
-/** /version for a package install: the installed version against npm's latest. */
+/** /botversion for a package install: the installed version against npm's latest. */
 async function handlePackageVersion(ctx: Context): Promise<void> {
   const installed = getInstalledVersion();
   const [latest, warning] = await Promise.all([getLatestVersion(), staleLauncherWarning()]);
@@ -530,7 +530,7 @@ async function performRestart(ctx: Context, scope: RestartScope): Promise<void> 
 export async function handleRestartBot(ctx: Context): Promise<void> {
   const args = ctx.message?.text?.split(/\s+/).slice(1).join(' ').trim();
 
-  // Cross-bot restart: /restartbot <name> — direct, no menu
+  // Cross-bot restart: /botrestart <name> — direct, no menu
   if (args && !isMainThread && args.toLowerCase() !== 'all' && args.toLowerCase() !== 'one' && args.toLowerCase() !== 'this') {
     const result = await requestSiblingRestart(args, config.AUTO_RESTORE_SESSION);
     if (result.success) {
@@ -555,7 +555,7 @@ export async function handleRestartBot(ctx: Context): Promise<void> {
     return;
   }
 
-  // Legacy direct invocations: /restartbot all | /restartbot one | /restartbot this
+  // Legacy direct invocations: /botrestart all | /botrestart one | /botrestart this
   if (args?.toLowerCase() === 'all') {
     await performRestart(ctx, 'all');
     return;
@@ -668,7 +668,7 @@ async function performRebuild(ctx: Context, scope: RebuildScope): Promise<void> 
   // Only a launcher can wait on other instances; checked before building, so
   // the answer isn't a build nobody restarts onto.
   if (scope === 'idle' && isMainThread) {
-    await ctx.reply('⚠️ "When idle" restarts the instances of a multi-instance setup — this bot runs on its own. Use /rebuildbot to rebuild and restart it now.');
+    await ctx.reply('⚠️ "When idle" restarts the instances of a multi-instance setup — this bot runs on its own. Use /botrebuild to rebuild and restart it now.');
     return;
   }
 
@@ -752,7 +752,7 @@ async function restartAllWhenIdle(ctx: Context, warning: string): Promise<void> 
   // which the stale check usually says outright.
   const text = '✅ Build succeeded, but the launcher did not take the restart — it is running code from '
     + `before "when idle" existed, so nothing is restarting. To pick it up, ${launcherRestartHint()}; that drops `
-    + 'every live session. /rebuildbot all restarts the instances now instead.';
+    + 'every live session. /botrebuild all restarts the instances now instead.';
   try {
     await ctx.api.editMessageText(chatId, status.message_id, text);
   } catch {
@@ -761,14 +761,14 @@ async function restartAllWhenIdle(ctx: Context, warning: string): Promise<void> 
 }
 
 /**
- * /rebuildbot needs the source to build, which only a checkout has. Says so,
+ * /botrebuild needs the source to build, which only a checkout has. Says so,
  * and returns true, when this isn't one.
  */
 async function refuseRebuildOutsideCheckout(ctx: Context): Promise<boolean> {
   if (isCheckout()) return false;
   await ctx.reply(
-    '⚠️ /rebuildbot rebuilds a source checkout of TeleCoder, and this one was installed from npm — there is no source here to build. '
-    + 'Use /update to install a newer release, and /restartbot to restart.',
+    '⚠️ /botrebuild rebuilds a source checkout of TeleCoder, and this one was installed from npm — there is no source here to build. '
+    + 'Use /botupdate to install a newer release, and /botrestart to restart.',
   );
   return true;
 }
@@ -777,7 +777,7 @@ export async function handleRebuild(ctx: Context): Promise<void> {
   if (await refuseRebuildOutsideCheckout(ctx)) return;
   const args = ctx.message?.text?.split(/\s+/).slice(1).join(' ').trim();
 
-  // Legacy direct invocation: /rebuildbot all
+  // Legacy direct invocation: /botrebuild all
   if (args?.toLowerCase() === 'all') {
     await performRebuild(ctx, 'all');
     return;

@@ -75,7 +75,7 @@ const RESTART_GRACEFUL_EXIT_MS = 10_000;
 // fires and the respawn below never runs — that instance stays dead for good.
 // Rather than leave a bot silently offline, take the launcher down and let the
 // process manager bring every instance back. Comfortably longer than the
-// longest legitimate block (/rebuildbot's 120s build cap) so a slow-but-alive
+// longest legitimate block (/botrebuild's 120s build cap) so a slow-but-alive
 // worker is never punished.
 const RESTART_WEDGED_ESCALATION_MS = 180_000;
 
@@ -364,7 +364,7 @@ function writeReloadMarkerForToken(token: string, instanceName?: string): void {
 // ---------------------------------------------------------------------------
 // Restarting when idle
 //
-// /rebuildbot's "when idle" option. Every live worker is told to drain; each
+// /botrebuild's "when idle" option. Every live worker is told to drain; each
 // says what it is still finishing until it has nothing left, and is restarted
 // then, on its own schedule rather than the slowest one's. The tally goes back
 // to the bot that asked, as edits to one message. See src/restart-when-idle.ts
@@ -464,7 +464,7 @@ function buildWorkerEnv(inst: ResolvedInstance): Record<string, string> {
   // Tag for log prefixing inside the worker
   env.TELECODER_INSTANCE_NAME = inst.name;
 
-  // Workers use this to enumerate sibling bots (e.g. for /fork). Mirrors the
+  // Workers use this to enumerate sibling bots (e.g. for /branch). Mirrors the
   // launcher's own --config resolution so a custom config path still works.
   env.TELECODER_INSTANCES_CONFIG = configPath;
 
@@ -646,7 +646,7 @@ function spawnWorker(inst: ResolvedInstance): Worker {
           });
         }
       } else if (targetName === inst.name) {
-        worker.postMessage({ type: 'restart_sibling_result', success: false, name: targetName, reason: 'use /restartbot without arguments to restart yourself' });
+        worker.postMessage({ type: 'restart_sibling_result', success: false, name: targetName, reason: 'use /botrestart without arguments to restart yourself' });
       } else {
         console.log(`[Launcher] ${inst.name} requested restart of sibling ${targetName}`);
         restartTarget(targetName);

@@ -3,7 +3,7 @@
  *
  * Claude Code takes a few seconds to come up, longer when it replays a
  * resumed conversation, and a chat used to pay that on the first message
- * after picking a project. But the pick is the tell: /project, /clear and
+ * after picking a project. But the pick is the tell: /dir, /clear and
  * /resume all end with a conversation chosen and no claude running, and the
  * next thing the chat does is almost always a prompt. So the claude is started
  * then, and the prompt finds it waiting — or, sent quickly, waits out only

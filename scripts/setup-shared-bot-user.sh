@@ -273,11 +273,11 @@ After=network-online.target
 Type=simple
 WorkingDirectory=$BOT_REPO
 ExecStart=$(command -v node) $BOT_REPO/dist/index.js
-# always, not on-failure: /restartbot works by exiting for systemd to bring the
+# always, not on-failure: /botrestart works by exiting for systemd to bring the
 # bot back, and an intentional `systemctl stop` is still a stop either way.
 Restart=always
 RestartSec=5
-# 75 (EX_TEMPFAIL) is the code /restartbot exits with. Naming it here keeps an
+# 75 (EX_TEMPFAIL) is the code /botrestart exits with. Naming it here keeps an
 # intentional restart out of the journal as "Failed with result 'exit-code'",
 # which is worth the line the next time someone reads these logs to find out
 # why the bot went away. Restart=always still restarts on it.

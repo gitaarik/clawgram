@@ -1269,7 +1269,7 @@ describe('a turn Claude started itself', () => {
   });
 });
 
-describe('a turn no update started, like a /schedule fire', () => {
+describe('a turn no update started, like a /cron fire', () => {
   // These hold nothing in sequentialize, which is what makes them different: a
   // message gets past it and is held by holdQueuedMessage instead.
   function fireScheduled(): void {

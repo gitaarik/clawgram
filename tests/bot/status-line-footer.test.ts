@@ -1,7 +1,7 @@
 /**
  * A turn ends in one message: the usage footer sits at the bottom of the status
  * line, instead of following it as a second message with the same figures.
- * /statusline and /verbosity set the two apart, so either can still show alone.
+ * /footer and /verbosity set the two apart, so either can still show alone.
  *
  * Drives the real sendStatusLine, with the chat's preferences kept under a
  * scratch home, so nothing here touches the real ~/.telecoder.

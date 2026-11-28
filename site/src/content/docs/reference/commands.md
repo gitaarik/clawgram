@@ -5,33 +5,33 @@ sidebar:
   order: 1
 ---
 
-Every command TeleCoder registers. `/commands` lists them in Telegram, and Telegram's own `/` menu shows the ones that apply to your setup (`/ccr` only with `CCR_ENABLED`, `/rebuildbot` only in a source checkout). *Admin-only* matters on a shared bot: see [Sharing a bot](../guides/sharing.md). With one user, you are the admin.
+Every command TeleCoder registers. `/commands` lists them in Telegram, and Telegram's own `/` menu shows the ones that apply to your setup (`/ccr` only with `CCR_ENABLED`, `/botrebuild` only in a source checkout). Related commands start alike, so typing `/bot`, `/thread`, `/cron` or `/branch` in Telegram lists the whole family. A name Claude Code uses is the bot's only where the bot's command does the same thing; [several commands were renamed](#renamed-commands) to get there. *Admin-only* matters on a shared bot: see [Sharing a bot](../guides/sharing.md). With one user, you are the admin.
 
 ## Session
 | Command | Description |
 |---------|-------------|
 | `/start` | Welcome message |
-| `/project` | Set working directory (interactive picker) — admin-only |
+| `/dir` | Set working directory (interactive picker) — admin-only |
 | `/newbot [project]` | Create a bot for a project (this chat's if none is given) without BotFather. Needs Bot Management Mode on the bot you send it to ([details](../guides/multiple-bots.md)) — admin-only |
 | `/projectcommands` | List every slash command available here — project, built-in skills, plugins — and the ones TeleCoder shadows, which `/cc` still reaches |
 | `/clear` | Clear conversation history (project stays selected) |
-| `/status` | Current session info: project, topic, the effort and model that served the last reply and whether you or Claude Code picked them, provider and context |
+| `/info` | Current session info: project, topic, the effort and model that served the last reply and whether you or Claude Code picked them, provider and context |
 | `/resume [words\|id]` | Pick, search or open any Claude Code session, like Claude Code's own `/resume` |
-| `/recap [N]` | Re-read the last N exchanges of the current session (default 3), ending with the same status message as a normal turn |
+| `/history [N]` | Re-read the last N exchanges of the current session (default 3), ending with the same status message as a normal turn |
 | `/prompts [N]` | List just the last N prompts you sent, without the replies (default 15, max 25) |
 | `/rewind` | Claude Code's own `/rewind`: pick an earlier prompt, then restore the conversation, the files Claude edited since, or both, or summarize from there. Both screens arrive as buttons. The prompt you went back to isn't sent again, and files changed by shell commands are not undone. [Going back](../guides/threads-and-forks.md#going-back-in-the-same-thread) |
-| `/sync` | Resend the latest assistant reply from the session log if Telegram missed any of it |
-| `/fork` | Fork the conversation — into a new thread on a bot with threads, otherwise a new branch on this bot or a hand-off to a sibling bot |
+| `/resend` | Resend the latest assistant reply from the session log if Telegram missed any of it |
+| `/branch` | Fork the conversation — into a new thread on a bot with threads, otherwise a new branch on this bot or a hand-off to a sibling bot |
 | `/spinoff <task>` | Split a task off into a new thread, with the context compacted around it and the task as its first prompt. As a reply, it forks from that message. Needs threads |
-| `/deletethread [-y]` | Delete the thread it's sent in, with all its messages, and end its session; works mid-turn. The conversation stays in `/resume`. In a group, the bot needs the right to delete messages — admin-only |
-| `/cleanup [12h\|7d\|2w\|0]` | List this private chat's threads idle for 2 days or more (or the time given) to tick and delete in one go. Kept threads, busy ones and this one are left off; Haiku leaves threads with loose ends unticked. The conversations stay in `/resume` — admin-only |
-| `/keep [off]` | Keep the thread it's sent in out of `/cleanup`, with a 📌 in front of its name; `off` undoes it |
+| `/threaddelete [-y]` | Delete the thread it's sent in, with all its messages, and end its session; works mid-turn. The conversation stays in `/resume`. In a group, the bot needs the right to delete messages — admin-only |
+| `/threadcleanup [12h\|7d\|2w\|0]` | List this private chat's threads idle for 2 days or more (or the time given) to tick and delete in one go. Kept threads, busy ones and this one are left off; Haiku leaves threads with loose ends unticked. The conversations stay in `/resume` — admin-only |
+| `/threadkeep [off]` | Keep the thread it's sent in out of `/threadcleanup`, with a 📌 in front of its name; `off` undoes it |
 | `/tree` | Draw the conversation's fork tree; tap a point to carry on that branch or branch from it, in this chat. A branch from another chat or bot carries on as a copy |
-| `/accept` | Accept a pending fork from another bot |
-| `/decline` | Discard a pending fork without loading it |
-| `/schedule <when> <prompt>` | Schedule a recurring prompt in this thread: `every 5m`, `daily 9am`, `weekdays 9:30am`, `mon,fri 17:00` or raw cron, with `--max-runs N` (default 50) and `--label "..."`. At least a minute apart, 10 per thread |
-| `/schedules` | List the scheduled prompts for this thread, including disabled ones |
-| `/unschedule <id>` | Remove a scheduled task by id |
+| `/branchaccept` | Accept a pending fork from another bot |
+| `/branchdecline` | Discard a pending fork without loading it |
+| `/cron <when> <prompt>` | Schedule a recurring prompt in this thread: `every 5m`, `daily 9am`, `weekdays 9:30am`, `mon,fri 17:00` or raw cron, with `--max-runs N` (default 50) and `--label "..."`. At least a minute apart, 10 per thread |
+| `/cronlist` | List the scheduled prompts for this thread, including disabled ones |
+| `/crondelete <id>` | Remove a scheduled task by id |
 | `/terminal` | The `claude --resume … --fork-session` command to carry on this session in a terminal, while the chat keeps the original — admin-only |
 
 ## Agent controls
@@ -64,24 +64,24 @@ Every command TeleCoder registers. `/commands` lists them in Telegram, and Teleg
 | Command | Description |
 |---------|-------------|
 | `/context` | Claude Code's own `/context`: what fills the context window, by category, plus MCP tools and skills. It goes to the chat's Claude Code like a prompt, so it waits for a running turn |
-| `/cost` | Show usage limits and cost as Claude Code reports them — session/weekly limits on a subscription, dollar totals on API billing |
+| `/usage` | Show usage limits and cost as Claude Code reports them — session/weekly limits on a subscription, dollar totals on API billing. `/cost` is the same command, as in Claude Code |
 | `/compact` | Compact the context window, reporting the token reduction |
-| `/cc <command>` | Run Claude Code's own command of that name, where the bot has a command called the same: `/cc status` opens Claude Code's status dialog, `/cc permissions` its allow and deny rules. Arguments go along. Claude Code's other commands need no `/cc` |
-| `/statusline` | Toggle the status line that closes every reply (project, effort, model, context %). On by default (`STATUS_LINE_DEFAULT`), with the topic; your last prompts and a `claude --resume` command are sub-toggles |
+| `/cc <command>` | Run Claude Code's own command of that name, where the bot has a command called the same: `/cc model` opens Claude Code's own model picker, `/cc usage` its usage dialog. Arguments go along. Claude Code's other commands need no `/cc` |
+| `/footer` | Toggle the status line that closes every reply (project, effort, model, context %). On by default (`STATUS_LINE_DEFAULT`), with the topic; your last prompts and a `claude --resume` command are sub-toggles |
 | `/botname [name\|reset]` | Rename the bot in Telegram. The name is kept per bot and wins over `BOT_NAME`; `reset` goes back to it. Telegram throttles renames hard, so a refused one is reported and sent again when the cooldown ends. Alone, shows the name Telegram has and any pending cooldown — admin-only |
 | `/topic` | Set or clear the conversation topic |
 | `/tasks` | List active background tasks, with details per task, a task's output so far, and Claude Code's own `/tasks` view with a button per row |
 | `/shells` | List and kill OS-level background shells from the PTY session |
-| `/permissions` | Show the permission-gate state, your role, and the patterns it enforces — admin-only |
+| `/gate` | Show the permission-gate state, your role, and the patterns it enforces — admin-only |
 | `/users` | Who can use this bot — admins, guests, and people seen but not let in — admin-only |
 | `/allow` | Let someone in as a guest — reply to their message, or `/allow @user` — admin-only |
 | `/deny` | Remove someone admitted with `/allow` — admin-only |
-| `/botstatus` | Bot process status and the version it's running. Answers straight away, even mid-turn, so it doubles as a health check (alias: `/ping`) |
-| `/version` | The running version and whether it's the latest, against the code in the checkout and the branch it tracks |
-| `/restartbot` | Restart the bot — admin-only |
-| `/rebuildbot` | Rebuild code and restart — this instance, all, or all once each is idle (`/rebuildbot idle`) — admin-only, source checkouts only |
-| `/update` | Update the Claude Code CLI, or TeleCoder itself on an npm install — admin-only |
-| `/cancel` | Stop the running turn and drop the messages and scheduled prompts waiting behind it; set-aside messages stay (alias: `/stop`) |
+| `/botstatus` | Bot process status and the version it's running. Answers straight away, even mid-turn, so it doubles as a health check |
+| `/botversion` | The running version and whether it's the latest, against the code in the checkout and the branch it tracks |
+| `/botrestart` | Restart the bot — admin-only |
+| `/botrebuild` | Rebuild code and restart — this instance, all, or all once each is idle (`/botrebuild idle`) — admin-only, source checkouts only |
+| `/botupdate` | Update the Claude Code CLI, or TeleCoder itself on an npm install — admin-only |
+| `/cancel` | Stop the running turn and drop the messages and scheduled prompts waiting behind it; set-aside messages stay |
 | `/commands [words]` | Show all commands, or search them by name and description: `/commands kill` finds `/shells`. Telegram's own `/` menu only matches the start of a name. A mistyped command (`/task`, `/shel`) that Claude Code doesn't know either gets the likely commands as buttons instead of going to Claude; a tap runs it with the arguments as typed |
 
 ## Group access
@@ -93,3 +93,37 @@ Every command TeleCoder registers. `/commands` lists them in Telegram, and Teleg
 
 Name a person by replying to one of their messages with the command; `@handle`
 works once the bot has seen them post, and a numeric user id always works.
+
+## Renamed commands
+
+Some commands had other names before. Typing an old name still gets you to the new one
+for now; the old names will be removed.
+
+These names are Claude Code's, for a command that does something else. The bot gave them
+up so that they can mean in the chat what they mean in Claude Code. Until they are
+removed, the old name only answers with the new one, and `/cc <name>` runs Claude Code's:
+
+| Old name | Now | Claude Code's command of the old name |
+|----------|-----|----------------------------------------|
+| `/status` | `/info` | Version, account, model and MCP servers |
+| `/permissions` | `/gate` | The allow and deny rules |
+| `/fork` | `/branch` | Starts a background agent with the conversation |
+| `/schedule` | `/cron` | Scheduled remote agents |
+| `/project` | `/dir` | Sets the claude.ai Project |
+| `/recap` | `/history` | A one-line recap of the session |
+| `/statusline` | `/footer` | Sets up Claude Code's own status line |
+| `/version` | `/botversion` | The session's version, switched off in current releases |
+| `/update` | `/botupdate` | Restarts on a new version |
+| `/stop` | `/cancel` | Stops a background session |
+
+These changed so that related commands start alike and a name says what it acts on. The
+old name still runs the command, after a line naming the new one:
+
+| Old name | Now |
+|----------|-----|
+| `/accept`, `/decline` | `/branchaccept`, `/branchdecline` |
+| `/schedules`, `/unschedule` | `/cronlist`, `/crondelete` |
+| `/restartbot`, `/rebuildbot` | `/botrestart`, `/botrebuild` |
+| `/deletethread`, `/cleanup`, `/keep` | `/threaddelete`, `/threadcleanup`, `/threadkeep` |
+| `/sync` | `/resend` |
+| `/ping` | `/botstatus` |

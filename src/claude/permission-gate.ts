@@ -412,7 +412,7 @@ function matchDangerousPattern(toolName: string, toolInput: Record<string, unkno
   return null;
 }
 
-/** List the dangerous patterns surfaced via /permissions. */
+/** List the dangerous patterns surfaced via /gate. */
 export function listDangerousPatterns(): { reason: string; example: string }[] {
   return DANGEROUS_BASH_PATTERNS.map((p) => ({
     reason: p.reason,

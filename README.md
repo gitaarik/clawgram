@@ -30,12 +30,12 @@ TeleCoder puts Claude Code inside them.
 - **A thread per conversation.** Each thread is its own Claude session, in groups and in
   private chats. Start a thread and you have a new session; run five tasks side by side and
   switch between them like chats.
-- **Forks.** `/fork` copies the conversation into a new thread; `/spinoff` splits a task off
+- **Forks.** `/branch` copies the conversation into a new thread; `/spinoff` splits a task off
   with a compacted copy of the context; `/tree` draws the branches and lets you jump between
   them.
 - **The full CLI, not a subset.** TeleCoder drives the real `claude` TUI, so a project's
   `CLAUDE.md`, settings, skills and slash commands work as they do in your terminal, and its
-  permission dialogs arrive as buttons. `/model`, `/effort`, `/compact`, `/context`, `/cost`,
+  permission dialogs arrive as buttons. `/model`, `/effort`, `/compact`, `/context`, `/usage`,
   `/rewind` and `/resume` are there too, and `/cc <command>` reaches a Claude Code command
   the bot has its own version of.
 - **Claude can reach you.** It can ask with buttons, send you files, ask for an API key
@@ -82,9 +82,9 @@ telecoder service install   # keep it running, and start it at boot
 
 `telecoder init` checks the token with Telegram, learns your user ID when you send the bot
 `/start`, and writes `~/.telecoder/.env`, readable by you only. Then open your bot in Telegram,
-pick a project with `/project` and start talking.
+pick a project with `/dir` and start talking.
 
-`telecoder doctor` checks your setup, `telecoder service logs` follows the output and `/update`
+`telecoder doctor` checks your setup, `telecoder service logs` follows the output and `/botupdate`
 upgrades from chat. To run from a git checkout instead, see
 [Install and run](site/src/content/docs/start/install.md#from-source).
 

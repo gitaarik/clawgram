@@ -5,7 +5,7 @@
  * says a word: a restart shouldn't change which conversation a chat is in, so
  * every chat used within the restore window carries straight on where it left
  * off. Whoever wants a clean slate sends /clear. Auto-resume only covers
- * sessions idle under an hour, and only after /rebuildbot or /restartbot —
+ * sessions idle under an hour, and only after /botrebuild or /botrestart —
  * this is what brings back everything else.
  */
 

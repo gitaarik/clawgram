@@ -122,6 +122,7 @@ import { resolvePendingPoll } from '../claude/poll-user.js';
 import { captureSecretMessages, handleSecretCallback } from '../claude/secret-request.js';
 import { captureTypedAnswers } from '../claude/typed-answer.js';
 import { registerBotCommandName } from '../claude/command-parser.js';
+import { RETIRED_COMMANDS, renameNote, retiredCommand } from './renamed-commands.js';
 import { buildCommandMenu, setCommandCatalog } from './command-catalog.js';
 import { handleCommandFixCallback, initCommandFallback } from './handlers/command-fallback.js';
 import { withRunningNote } from './handlers/running-note.js';
@@ -290,7 +291,7 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
     console.warn('⚠️ Failed to register commands:', err.message);
   });
 
-  // Before everything else, so /rebuildbot's "when idle" sees an update from
+  // Before everything else, so /botrebuild's "when idle" sees an update from
   // the moment it arrives until its reply has gone out.
   bot.use(countUpdatesInFlight);
 
@@ -311,7 +312,7 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
 
   // In groups, ignore messages that aren't addressed to the bot, so people can
   // talk to each other without triggering a turn. Runs before the command
-  // handlers below because they'd otherwise answer a `/status@other_bot`
+  // handlers below because they'd otherwise answer a `/info@other_bot`
   // aimed at a different bot in the same group.
   bot.use(groupMentionMiddleware);
 
@@ -349,18 +350,30 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
     registerBotCommandName(name, opts?.forwardsToAgent);
     bot.command(name, handler);
   };
+  // The names commands had before they were renamed (renamed-commands.ts).
+  // `formerly` keeps an old name doing its job behind a line that names the
+  // new one; `retired` is for a name Claude Code uses for something else,
+  // which only points at the new name. Neither goes through a literal
+  // `cmd('…')`, which is what the docs check reads the command list from.
+  const formerly = (old: string, handler: Parameters<typeof bot.command>[1]): void => {
+    registerBotCommandName(old);
+    bot.command(old, renameNote(old), handler);
+  };
+  const retired = (old: string): void => cmd(old, retiredCommand(old));
 
   // These commands fire BEFORE sequentialize so they bypass per-chat ordering.
   // This lets them interrupt, inspect, or restart even when a query is hung.
   cmd('cancel', handleCancel);
-  cmd('stop', handleCancel); // alias — natural expectation for "stop the current turn"
-  cmd('ping', withRunningNote(handleBotStatus)); // alias — the health check people reach for first
-  cmd('status', withRunningNote(handleStatus));
-  cmd('version', withRunningNote(handleVersion));
+  cmd('info', withRunningNote(handleStatus));
+  cmd('botversion', withRunningNote(handleVersion));
+  // Up here so the pointer answers mid-turn too, whichever command it was.
+  for (const old of Object.keys(RETIRED_COMMANDS)) retired(old);
   // Lifecycle and transport are admin-only: they act on every session in the
   // bot, not just the caller's.
-  cmd('restartbot', adminOnly(handleRestartBot));
-  cmd('rebuildbot', adminOnly(handleRebuild));
+  cmd('botrestart', adminOnly(handleRestartBot));
+  cmd('botrebuild', adminOnly(handleRebuild));
+  formerly('restartbot', adminOnly(handleRestartBot));
+  formerly('rebuildbot', adminOnly(handleRebuild));
   // Access control is admin-only and bypasses sequentialize: a stranger
   // typically turns up mid-turn, and an admin should be able to wave them in
   // without waiting for whatever the group is already running to finish.
@@ -372,12 +385,15 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // Deletes the thread it's sent in, stopping its turn — bypasses the queue so a
   // busy thread can still be deleted. Admin-only: in a group it takes everyone's
   // messages with it.
-  cmd('deletethread', adminOnly(handleDeleteThread));
+  cmd('threaddelete', adminOnly(handleDeleteThread));
+  formerly('deletethread', adminOnly(handleDeleteThread));
   // Deletes other threads, never the one it's sent in, and leaves alone any
   // with a turn or messages going — so it has no reason to wait for this
-  // thread's turn. Admin-only, like /deletethread. /keep only flips a mark.
-  cmd('cleanup', adminOnly(handleCleanup));
-  cmd('keep', handleKeep);
+  // thread's turn. Admin-only, like /threaddelete. /threadkeep only flips a mark.
+  cmd('threadcleanup', adminOnly(handleCleanup));
+  cmd('threadkeep', handleKeep);
+  formerly('cleanup', adminOnly(handleCleanup));
+  formerly('keep', handleKeep);
   // Sets an idea aside for after the turn, so it can't wait behind that turn. And
   // with nothing running, it's the one message that doesn't start one.
   cmd('later', withRunningNote(handleLater));
@@ -390,18 +406,24 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // or starts a turn stays behind sequentialize below.
   cmd('commands', withRunningNote(handleCommands));
   cmd('botstatus', withRunningNote(handleBotStatus));
-  cmd('recap', withRunningNote(handleRecap));
+  formerly('ping', withRunningNote(handleBotStatus));
+  cmd('history', withRunningNote(handleRecap));
   cmd('projectcommands', handleProjectCommands);
   cmd('tasks', handleTasks); // Read-only; must bypass queue so it works mid-stream
   // Claude Code's Ctrl+B: moves what the turn is waiting on to the background, so it is for mid-turn only.
   cmd('ctrlb', handleCtrlB);
-  cmd('cost', withRunningNote(handleCost)); // Read-only probe + a peek at the live TUI panel; bypasses the queue so it answers mid-turn
+  // Read-only probe + a peek at the live TUI panel; bypasses the queue so it
+  // answers mid-turn. Two names because Claude Code has both: /cost is its
+  // alias of /usage.
+  cmd('usage', withRunningNote(handleCost));
+  cmd('cost', withRunningNote(handleCost));
   cmd('shells', withRunningNote(handleShells)); // Lists/kills OS-level bg processes; must bypass queue to rescue hung sessions
   cmd('members', handleMembers);
-  // /sync exists for the "I think a reply went missing" scenario, which by
+  // /resend exists for the "I think a reply went missing" scenario, which by
   // definition includes hung or sluggish turns — gating it on sequentialize
   // would queue it behind the very turn the user wants to inspect.
-  cmd('sync', handleSync);
+  cmd('resend', handleSync);
+  formerly('sync', handleSync);
   // /tree and /prompts are read-only until a button is tapped, so they answer
   // mid-turn — "what did I just ask?" comes up while a long turn runs — and the
   // buttons that switch conversations refuse while a reply is running.
@@ -410,7 +432,7 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // Display preferences: each only flips a stored setting that a turn reads
   // when it starts, so changing one mid-turn applies from the next turn and
   // has no reason to wait for this one. Their menu buttons likewise.
-  cmd('statusline', handleStatusLine);
+  cmd('footer', handleStatusLine);
   cmd('verbosity', handleVerbosity);
   cmd('suggestions', handleSuggestions);
   bot.callbackQuery(/^statusline:/, handleStatusLineCallback);
@@ -430,7 +452,7 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // Admins *and* approvers: opening a window is a decision about prompts, not
   // a power over the bot, so it sits with the people who answer them.
   cmd('autoapprove', adminOrApproverOnly(handleAutoApprove));
-  cmd('permissions', adminOnly(handlePermissions));
+  cmd('gate', adminOnly(handlePermissions));
   // Nothing here touches the session: a welcome text, a file sent from disk,
   // and a new bot, which is a process of its own.
   cmd('start', handleStart);
@@ -440,9 +462,11 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // Schedule commands bypass sequentialize so they remain responsive even
   // when a scheduled-fire turn is already running (the cap-enforcing create,
   // the list, and the remove all need to work mid-stream).
-  cmd('schedule', handleSchedule);
-  cmd('schedules', handleSchedules);
-  cmd('unschedule', handleUnschedule);
+  cmd('cron', handleSchedule);
+  cmd('cronlist', handleSchedules);
+  cmd('crondelete', handleUnschedule);
+  formerly('schedules', handleSchedules);
+  formerly('unschedule', handleUnschedule);
   // /tasks inline-keyboard buttons (view/back/refresh) also need to bypass
   // sequentialize so they're responsive while a stream is active.
   bot.callbackQuery(/^tasks:/, handleTasksCallback);
@@ -463,7 +487,7 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   bot.callbackQuery(/^qf:/, handleAskUserFormCallback);
   // The Cancel button under a secret request, for the same reason.
   bot.callbackQuery(/^secret:/, handleSecretCallback);
-  // /fork callbacks bypass sequentialize too: the user often taps Fork on a
+  // /branch callbacks bypass sequentialize too: the user often taps Fork on a
   // past message while a turn is running. Picker UI is non-destructive (it
   // just shows another message), and accept/decline operate on file state,
   // not the live agent, so they don't need to wait in line.
@@ -484,7 +508,7 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   initParkedMessages(bot);
   initCommandFallback(bot);
   setQueuedDiverters({ btw: askBtw, fork: forkPastRunningTurnIntoThread });
-  // Menu buttons for /restartbot and /rebuildbot must bypass sequentialize
+  // Menu buttons for /botrestart and /botrebuild must bypass sequentialize
   // for the same reason their parent commands do: users tap these precisely
   // when the bot is hung, so the callback can't be queued behind the stuck
   // request.
@@ -513,9 +537,9 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // Bot command handlers (sequentialized per chat)
   cmd('clear', handleClear);
   // Admin-only now that a group can hold contributors: repointing the bot
-  // moves everyone's session, and /terminal and /permissions reach the
+  // moves everyone's session, and /terminal and /gate reach the
   // guardrails rather than the conversation.
-  cmd('project', adminOnly(handleProject));
+  cmd('dir', adminOnly(handleProject));
   // /compact is a native Claude Code slash command, not a bot command — route it
   // through the normal message pipeline (handleMessage), which forwards it to
   // the active provider; the pty runs the real compaction and reports the token
@@ -534,10 +558,10 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // nothing.
   cmd('rewind', handleMessage, { forwardsToAgent: true });
   // /cc <command> is the way past a bot command to Claude Code's own of the
-  // same name: `/cc status`, `/cc permissions`. What goes to the agent is the
+  // same name: `/cc model`, `/cc usage`. What goes to the agent is the
   // command named, so it counts as forwarded, not as a command of the bot's.
   cmd('cc', handleNativeCommand, { forwardsToAgent: true });
-  cmd('update', adminOnly(handleUpdate));
+  cmd('botupdate', adminOnly(handleUpdate));
 
   cmd('model', handleModelCommand);
   cmd('effort', handleEffort);
@@ -547,11 +571,13 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // Session resume commands
   cmd('resume', handleResume);
 
-  // Fork: /fork forks from current state; /accept and /decline are the
+  // Fork: /branch forks from current state; /branchaccept and /branchdecline are the
   // slash-command equivalents of the target-side inline buttons.
-  cmd('fork', handleForkCommand);
-  cmd('accept', handleAcceptCommand);
-  cmd('decline', handleDeclineCommand);
+  cmd('branch', handleForkCommand);
+  cmd('branchaccept', handleAcceptCommand);
+  cmd('branchdecline', handleDeclineCommand);
+  formerly('accept', handleAcceptCommand);
+  formerly('decline', handleDeclineCommand);
 
   // The command line that carries a session on in a terminal. Not /teleport:
   // that name is Claude Code's own (send a session to the cloud, or resume one

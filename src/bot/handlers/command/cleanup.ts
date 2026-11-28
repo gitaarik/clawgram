@@ -1,19 +1,19 @@
 /**
- * /cleanup: delete the threads of a private chat that are done with, in one go.
+ * /threadcleanup: delete the threads of a private chat that are done with, in one go.
  *
  * Telegram can't list a chat's threads to a bot, but the chat history has one
  * entry per thread the bot has had a session in, with when it was last used.
  * That's the list. A thread is left alone when deleting it could lose
- * something: the thread /cleanup is sent in, a kept one (/keep), one with a
+ * something: the thread /threadcleanup is sent in, a kept one (/threadkeep), one with a
  * turn running, messages waiting or one set aside, a background task, a
  * schedule, or one used more recently than the idle threshold (2 days, or
- * what `/cleanup 7d` says).
+ * what `/threadcleanup 7d` says).
  *
  * The rest are offered as a list of buttons to tick, and Haiku reads the end of
  * each to guess which still have loose ends: those start unticked, marked ⚠️.
  * Nothing goes until the Delete tap, and every thread is checked again then,
  * since one may have come back to life in the meantime. Each is deleted the
- * way /deletethread does it; the transcripts stay on disk for /resume.
+ * way /threaddelete does it; the transcripts stay on disk for /resume.
  *
  * Private chats only: a group's topics are everyone's, and go one at a time.
  */
@@ -138,7 +138,7 @@ export interface CleanupView {
   rows: ThreadRow[];
   ticked: Set<number>;
   skipped: SkippedThread[];
-  /** Offerable threads past MAX_ROWS, for the next /cleanup. */
+  /** Offerable threads past MAX_ROWS, for the next /threadcleanup. */
   more: number;
   /** Whether Haiku gave verdicts, couldn't, or wasn't asked (no threads). */
   judged: 'yes' | 'failed' | 'no';
@@ -191,7 +191,7 @@ export function renderView(view: CleanupView): { text: EntityMessage; keyboard: 
       : 'No threads to clean up.');
     addSkipped(text, view.skipped);
     if (view.minIdleMs > 0 && view.skipped.some((s) => s.reason.startsWith('active '))) {
-      text.newline(2).add('💡 ').code('/cleanup 12h').add(' offers threads idle for less long.');
+      text.newline(2).add('💡 ').code('/threadcleanup 12h').add(' offers threads idle for less long.');
     }
     return { text: text.build(), keyboard: [] };
   }
@@ -204,10 +204,10 @@ export function renderView(view: CleanupView): { text: EntityMessage; keyboard: 
     text.newline(2).add('⚠️ marks a thread where Haiku saw loose ends. Those start unticked.');
   }
   if (view.more > 0) {
-    text.newline(2).italic(`Showing the ${view.rows.length} idle longest. ${view.more} more after these: send /cleanup again.`);
+    text.newline(2).italic(`Showing the ${view.rows.length} idle longest. ${view.more} more after these: send /threadcleanup again.`);
   }
   addSkipped(text, view.skipped);
-  text.newline(2).add('💡 ').code('/keep').add(' in a thread keeps it out of cleanups.');
+  text.newline(2).add('💡 ').code('/threadkeep').add(' in a thread keeps it out of cleanups.');
 
   const keyboard: InlineKeyboardButton[][] = view.rows.map((row, i) => [{
     text: `${view.ticked.has(i) ? '☑️' : '⬜'} ${row.verdict === 'open' ? '⚠️ ' : ''}${cutLabel(row.name, MAX_LABEL_CHARS)} · ${formatSpan(row.idleMs)}`,
@@ -227,7 +227,7 @@ export function renderView(view: CleanupView): { text: EntityMessage; keyboard: 
   return { text: text.build(), keyboard };
 }
 
-// ── /cleanup ─────────────────────────────────────────────────────────────
+// ── /threadcleanup ─────────────────────────────────────────────────────────────
 
 export async function handleCleanup(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
@@ -236,8 +236,8 @@ export async function handleCleanup(ctx: Context): Promise<void> {
 
   if (ctx.chat?.type !== 'private') {
     await replyFormatted(ctx, new EntityText()
-      .add('🧹 ').code('/cleanup').add(' works in private chats, where every thread is yours. ')
-      .add('In a group, delete topics one at a time with ').code('/deletethread').add('.').build());
+      .add('🧹 ').code('/threadcleanup').add(' works in private chats, where every thread is yours. ')
+      .add('In a group, delete topics one at a time with ').code('/threaddelete').add('.').build());
     return;
   }
 
@@ -245,9 +245,9 @@ export async function handleCleanup(ctx: Context): Promise<void> {
   const minIdleMs = parseMinIdle(arg);
   if (minIdleMs === undefined) {
     await replyFormatted(ctx, new EntityText()
-      .add('ℹ️ Usage: ').code('/cleanup').add(' offers threads idle for 2 days or more; ')
-      .code('/cleanup 12h').add(', ').code('/cleanup 7d').add(' or ').code('/cleanup 2w').add(' set the idle time, and ')
-      .code('/cleanup 0').add(' offers every idle thread.').build());
+      .add('ℹ️ Usage: ').code('/threadcleanup').add(' offers threads idle for 2 days or more; ')
+      .code('/threadcleanup 12h').add(', ').code('/threadcleanup 7d').add(' or ').code('/threadcleanup 2w').add(' set the idle time, and ')
+      .code('/threadcleanup 0').add(' offers every idle thread.').build());
     return;
   }
 
@@ -293,7 +293,7 @@ export async function deleteTicked(api: Api, view: CleanupView): Promise<EntityM
       continue;
     }
     try {
-      const error = await deleteThread(api, row.sessionKey, '/cleanup');
+      const error = await deleteThread(api, row.sessionKey, '/threadcleanup');
       if (error) failed.push({ name: row.name, reason: error });
       else deleted.push(row.name);
     } catch (err) {
@@ -324,7 +324,7 @@ export async function handleCleanupCallback(ctx: Context): Promise<void> {
   const m = /^cleanup:([0-9a-f]+):(t|all|none|go|x)(?::(\d+))?$/.exec(cb.data);
   const view = m ? views.get(m[1]!) : undefined;
   if (!m || !view || view.chatId !== cb.chatId || view.expiresAt <= Date.now()) {
-    await ctx.answerCallbackQuery({ text: 'This list has expired. Send /cleanup again.' }).catch(() => {});
+    await ctx.answerCallbackQuery({ text: 'This list has expired. Send /threadcleanup again.' }).catch(() => {});
     await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } }).catch(() => {});
     return;
   }

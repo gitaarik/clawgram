@@ -140,12 +140,12 @@ export function renderSystemdUnit(spec: ServiceSpec): string {
     systemdEnvironment('PATH', spec.pathEnv),
     ...spec.env.map(([key, value]) => systemdEnvironment(key, value)),
     systemdEnvironment(SERVICE_MANAGER_ENV, 'systemd'),
-    '# always, not on-failure: /restartbot exits for systemd to bring the bot back.',
+    '# always, not on-failure: /botrestart exits for systemd to bring the bot back.',
     '# `systemctl --user stop` is still a stop — systemd never restarts a unit it',
     '# was told to stop.',
     'Restart=always',
     'RestartSec=5',
-    `# ${RESTART_EXIT_CODE} is the exit /restartbot uses: logged as a clean exit, restarted all the same.`,
+    `# ${RESTART_EXIT_CODE} is the exit /botrestart uses: logged as a clean exit, restarted all the same.`,
     `SuccessExitStatus=${RESTART_EXIT_CODE}`,
     `# ${EXIT_CONFIG} is a configuration problem (a missing setting, a rejected token):`,
     '# starting again would only print the same error. Fix it, then',
@@ -168,7 +168,7 @@ const xml = (value: string): string =>
     .replace(/"/g, '&quot;');
 
 /**
- * The LaunchAgent. KeepAlive restarts on any non-zero exit (so /restartbot's
+ * The LaunchAgent. KeepAlive restarts on any non-zero exit (so /botrestart's
  * 75 and a crash both come back) and not on a zero one — launchd has no way to
  * single out one exit code the way RestartPreventExitStatus= does, so a bot
  * stopped by its config exits 0 under launchd instead (see

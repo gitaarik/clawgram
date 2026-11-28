@@ -2,7 +2,7 @@
  * Remembers which of the bot's own messages were ForceReply prompts, and which
  * flow each one opened.
  *
- * A ForceReply flow (`/project`) posts a question and
+ * A ForceReply flow (`/dir`) posts a question and
  * takes the user's reply to it as the answer: Telegram pops the composer open
  * with the reply already attached. Two things need to know a reply answers a
  * prompt:

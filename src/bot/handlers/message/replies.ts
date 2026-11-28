@@ -1,7 +1,7 @@
 /**
  * Handlers for replies to the bot's ForceReply prompts — the flows where a
  * command posts a question and the user's *next* message is the answer
- * (the /project path).
+ * (the /dir path).
  *
  * `handleMessage` routes here by the flow the prompt it is replying to opened
  * (see force-reply-tracker.ts).
@@ -31,7 +31,7 @@ export async function handleProjectReply(ctx: Context, sessionKey: string, proje
   }
 
   // Resolve to absolute path. Manual path entry is treated as an explicit
-  // user choice and may point anywhere on disk (mirrors typing `/project <abs>`).
+  // user choice and may point anywhere on disk (mirrors typing `/dir <abs>`).
   resolvedPath = path.resolve(resolvedPath);
 
   // Check if exists

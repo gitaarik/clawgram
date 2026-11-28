@@ -7,7 +7,7 @@ sidebar:
 
 One launcher can run several bots, each in its own worker with its own sessions and
 preferences. That lets you keep separate conversations going, and hand one from bot to bot
-with `/fork`.
+with `/branch`.
 
 List the bots in an `instances.json` next to your `.env`: `~/.telecoder/instances.json`
 for an npm install, or the checkout's root when running from source. Each bot gets its token
@@ -44,7 +44,7 @@ create-a-bot screen with a name and username filled in; once you confirm, it fet
 new bot's token, restricts the bot to you, gives it the TeleCoder icon as its profile
 picture, and adds it to `instances.json` with
 `HOME_PROJECT` set, which the launcher picks up. A bot with a `HOME_PROJECT` starts
-conversations there without a `/project` first, and leaves that project out of its thread
+conversations there without a `/dir` first, and leaves that project out of its thread
 names and its display name. Telegram has no API to turn on threads for a bot, so for a
 bot with threads, turn on Threaded Mode for it in the same Mini App: the new bot sends
 you the steps with your first message, and says so once they're on. `/newbot` rewrites

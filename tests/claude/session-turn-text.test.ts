@@ -301,7 +301,7 @@ describe('a rewound conversation', () => {
     follows('u4', assistant('a4', 'two again')),
   ];
 
-  it('leaves the turns that were taken back out of /recap', () => {
+  it('leaves the turns that were taken back out of /history', () => {
     writeLog(rewound);
     expect(readRecentExchanges(CWD, SESSION, 5)).toEqual([
       { user: 'first', assistant: 'one' },

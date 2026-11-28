@@ -1,5 +1,5 @@
 /**
- * The worker's half of /rebuildbot's "when idle" option: restart once there is
+ * The worker's half of /botrebuild's "when idle" option: restart once there is
  * nothing left to finish, rather than cutting a turn off halfway.
  *
  * The launcher starts it ('drain'), and from then on this worker watches its
@@ -14,7 +14,7 @@
  *  - updates still in the middleware chain: a voice note being transcribed,
  *    a message in the batcher, a turn that answers it — every handler awaits
  *    its turn, so the count only drops once the reply has gone out;
- *  - the request queue, for turns no update started (/schedule fires);
+ *  - the request queue, for turns no update started (/cron fires);
  *  - a turn claude started itself on a background task's result, which
  *    nothing in either of those knows about;
  *  - background tasks still running, whose results would start one of those;

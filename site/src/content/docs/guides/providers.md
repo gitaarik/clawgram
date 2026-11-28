@@ -16,7 +16,7 @@ the bot keeps working instead of stopping.
 
 `/ccr` switches a chat between the two: one tap for the common "I'm throttled, keep
 going" case, and one more to go back. The choice is sticky — it holds until you
-switch again — and `/status` shows which one a chat is on.
+switch again — and `/info` shows which one a chat is on.
 
 ## When Max throttles
 

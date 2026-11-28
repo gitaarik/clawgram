@@ -123,7 +123,7 @@ describe('the status line under a reply claude started on its own', () => {
     );
     sessionManager.createSession(KEY, PROJECT);
     sessionManager.setClaudeSessionId(KEY, SESSION_ID);
-    // What that turn left cached, as /status and the status line under it read it.
+    // What that turn left cached, as /info and the status line under it read it.
     expect(getPtyProvider().getCachedUsage(KEY)?.cacheReadTokens).toBe(100_000 - 322);
     onAsyncToolArmed('subagent', KEY, PROJECT, SESSION_ID, 'review the diff', 'toolu_01');
     markTurnEnd(KEY);
@@ -143,7 +143,7 @@ describe('the status line under a reply claude started on its own', () => {
       '📁 shop · 🧠 Auto · 🤖 opus-5-5 · 🟡 25%',
     ].join('\n')]);
 
-    // And /status and /context now agree with it.
+    // And /info and /context now agree with it.
     expect(getPtyProvider().getCachedUsage(KEY)?.cacheReadTokens).toBe(250_000 - 322);
   });
 });

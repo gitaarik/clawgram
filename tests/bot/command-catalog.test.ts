@@ -11,11 +11,11 @@ import {
 } from '../../src/bot/command-catalog.js';
 
 const menu: CommandMenuEntry[] = [
-  { command: 'status', description: '📊 Show current session status' },
+  { command: 'info', description: '📊 Show current session info' },
   { command: 'tasks', description: '🔄 List active background tasks' },
   { command: 'shells', description: '🔍 List & kill background shells' },
-  { command: 'schedule', description: '🔔 Schedule a recurring prompt (e.g. every 1h, daily 9am)' },
-  { command: 'schedules', description: '🔔 List active scheduled tasks' },
+  { command: 'cron', description: '🔔 Schedule a recurring prompt (e.g. every 1h, daily 9am)' },
+  { command: 'cronlist', description: '🔔 List active scheduled tasks' },
   { command: 'users', description: '👥 Show who can use this bot' },
   { command: 'mode', description: '🔐 How much Claude asks before acting' },
   { command: 'model', description: '🤖 Switch AI model' },
@@ -23,7 +23,7 @@ const menu: CommandMenuEntry[] = [
   { command: 'topic', description: '💬 Set the conversation topic' },
   { command: 'commands', description: '📜 List all commands' },
 ];
-const names = [...menu.map((e) => e.command), 'stop'];
+const names = [...menu.map((e) => e.command), 'cost'];
 
 describe('editDistance', () => {
   it('counts insertions, deletions, substitutions and swaps as one each', () => {
@@ -37,11 +37,11 @@ describe('editDistance', () => {
 
 describe('suggestCommands', () => {
   it('completes a prefix, shortest completion first', () => {
-    expect(suggestCommands('sched', names, menu).map((e) => e.command)).toEqual(['schedule', 'schedules']);
+    expect(suggestCommands('cro', names, menu).map((e) => e.command)).toEqual(['cron', 'cronlist']);
   });
 
   it('finds a command within a typo', () => {
-    expect(suggestCommands('satus', names, menu)[0].command).toBe('status');
+    expect(suggestCommands('inof', names, menu)[0].command).toBe('info');
     expect(suggestCommands('shel', names, menu)[0].command).toBe('shells');
     expect(suggestCommands('comand', names, menu)[0].command).toBe('commands');
   });
@@ -49,7 +49,7 @@ describe('suggestCommands', () => {
   it('allows one edit on a short token and two on a longer one', () => {
     expect(suggestCommands('mod', names, menu).map((e) => e.command)).toEqual(['mode', 'model']);
     expect(suggestCommands('mdl', names, menu)).toEqual([]);
-    expect(suggestCommands('schedlue', names, menu)[0].command).toBe('schedule');
+    expect(suggestCommands('cronlsit', names, menu)[0].command).toBe('cronlist');
   });
 
   it('needs three letters before a prefix counts', () => {
@@ -63,12 +63,19 @@ describe('suggestCommands', () => {
   });
 
   it('includes a registered alias missing from the menu, without a description', () => {
-    expect(suggestCommands('sto', names, menu)).toEqual([{ command: 'stop', description: '' }]);
+    expect(suggestCommands('cos', names, menu)).toEqual([{ command: 'cost', description: '' }]);
   });
 
   it('caps the list', () => {
     expect(suggestCommands('s', names, menu, 2).length).toBeLessThanOrEqual(2);
-    expect(suggestCommands('sche', names, menu, 1).map((e) => e.command)).toEqual(['schedule']);
+    expect(suggestCommands('cro', names, menu, 1).map((e) => e.command)).toEqual(['cron']);
+  });
+
+  it('never suggests a name from before the renaming, though the bot still answers to it', () => {
+    const withOld = [...names, 'status', 'schedule', 'schedules', 'rebuildbot'];
+    expect(suggestCommands('statu', withOld, menu)).toEqual([]);
+    expect(suggestCommands('sched', withOld, menu)).toEqual([]);
+    expect(suggestCommands('rebuildbo', withOld, menu)).toEqual([]);
   });
 });
 
@@ -78,7 +85,7 @@ describe('searchCommands', () => {
   });
 
   it('ranks a name match above a description match', () => {
-    expect(searchCommands('tasks', menu).map((e) => e.command)).toEqual(['tasks', 'schedules']);
+    expect(searchCommands('tasks', menu).map((e) => e.command)).toEqual(['tasks', 'cronlist']);
   });
 
   it('requires every word', () => {
@@ -88,7 +95,7 @@ describe('searchCommands', () => {
   });
 
   it('tolerates a typo in a long enough word, in the name or the description', () => {
-    expect(searchCommands('shedule', menu).map((e) => e.command)).toEqual(['schedule']);
+    expect(searchCommands('shedule', menu).map((e) => e.command)).toEqual(['cron']);
     expect(searchCommands('terminl', menu).map((e) => e.command)).toEqual(['terminal']);
   });
 
@@ -117,10 +124,10 @@ describe('findCommandFix', () => {
   });
 
   it('keeps the arguments as typed', () => {
-    const fix = findCommandFix('/sched every 1h  check the builds', opts);
-    expect(fix?.token).toBe('sched');
+    const fix = findCommandFix('/cro every 1h  check the builds', opts);
+    expect(fix?.token).toBe('cro');
     expect(fix?.args).toBe('every 1h  check the builds');
-    expect(fix?.suggestions.map((e) => e.command)).toEqual(['schedule', 'schedules']);
+    expect(fix?.suggestions.map((e) => e.command)).toEqual(['cron', 'cronlist']);
   });
 });
 

@@ -1,5 +1,5 @@
 /**
- * /fork — hand off a conversation from this bot to a sibling bot at a chosen
+ * /branch — hand off a conversation from this bot to a sibling bot at a chosen
  * past assistant message.
  *
  * Tap flow:
@@ -10,7 +10,7 @@
  *   3. Tap Confirm                                → fork:confirm:<botId>:<msgId>
  *      ↳ truncates source JSONL, writes pending fork to target's file
  *
- * On a bot with threads none of that is asked: the 🍴 tap (or /fork) opens a
+ * On a bot with threads none of that is asked: the 🍴 tap (or /branch) opens a
  * new thread at once with createForumTopic, the fork goes into the new
  * thread's session, and this one carries on. Pickers sent before that still
  * carry `fork:to:thread:<msgId>`, which goes the same way through the
@@ -26,7 +26,7 @@
  * — so the same point can be forked again from either chat without scrolling
  * back to the message it was taken from.
  *
- * /accept and /decline slash commands behave the same as the buttons, in
+ * /branchaccept and /branchdecline slash commands behave the same as the buttons, in
  * case the inline keyboard isn't accessible.
  */
 
@@ -439,7 +439,7 @@ async function forkStraightIntoThread(
   await forkIntoThread(ctx, sessionKey, cut.fork, offset, { replyTo });
 }
 
-/** A short notice: the tapped button's toast, or a reply when /fork was typed. */
+/** A short notice: the tapped button's toast, or a reply when /branch was typed. */
 async function tell(ctx: Context, text: string): Promise<void> {
   if (ctx.callbackQuery) await ctx.answerCallbackQuery({ text });
   else await ctx.reply(text);
@@ -681,7 +681,7 @@ async function onDecline(ctx: Context): Promise<void> {
  * users who'd rather type. Both shape the response the same as the buttons.
  */
 /**
- * /fork [bot name] — alternative to tapping the 🍴 Fork button. Forks from
+ * /branch [bot name] — alternative to tapping the 🍴 Fork button. Forks from
  * the current session state (the latest JSONL line). With no args, shows
  * the picker; with a bot name, jumps straight to the confirmation step.
  */
@@ -709,9 +709,9 @@ export async function handleForkCommand(ctx: Context): Promise<void> {
     return;
   }
 
-  // Record a synthetic offset against the user's /fork message so the rest
+  // Record a synthetic offset against the user's /branch message so the rest
   // of the flow can reuse the inline-button machinery unchanged. The
-  // /fork command itself is the anchor message.
+  // /branch command itself is the anchor message.
   const anchorMsgId = ctx.message?.message_id;
   if (!anchorMsgId) {
     await ctx.reply('Could not anchor fork — try the 🍴 button on a bot message instead.');
@@ -763,7 +763,7 @@ export function spinoffCompactFocus(task: string): string {
  * works mid-turn: it's registered ahead of sequentialize, and the new thread
  * has a queue of its own.
  *
- * Unlike a /fork, which takes the whole conversation along, the spinoff
+ * Unlike a /branch, which takes the whole conversation along, the spinoff
  * starts with only what its task needs, and starts on it without waiting for
  * another message.
  *
@@ -1139,13 +1139,13 @@ function sliceWhole(text: string, end: number): string {
  * The reply as a collapsed quote. A quote holds plain text only, so markdown
  * markers go rather than show up as stray asterisks, backticks and hashes. A
  * reply longer than `max` is cut at a line or word, followed by `rest` — by
- * default, naming /recap, which shows the reply whole, formatted. One message
+ * default, naming /history, which shows the reply whole, formatted. One message
  * per line of the result.
  */
 export function replyQuote(
   reply: string,
   max: number = MARKER_REPLY_LEN,
-  rest: string | null = 'The rest of the reply is in /recap.',
+  rest: string | null = 'The rest of the reply is in /history.',
 ): EntityMessage[] {
   const text = reply
     .replace(/^\s*```.*$/gm, '')

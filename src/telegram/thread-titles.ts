@@ -155,7 +155,7 @@ async function rename(sessionKey: string, name: string): Promise<void> {
 
 /**
  * Renames still to make: held for the cooldown, or on their way to Telegram.
- * For /rebuildbot's "when idle", which would otherwise restart over them.
+ * For /botrebuild's "when idle", which would otherwise restart over them.
  */
 export function renamesOutstanding(): number {
   return pending.size + renamesInFlight;

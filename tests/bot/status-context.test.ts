@@ -1,5 +1,5 @@
 /**
- * /status's 📐 Context line reads the same figure as the usage footer under
+ * /info's 📐 Context line reads the same figure as the usage footer under
  * every reply.
  *
  * Drives the real handler against a session made under a scratch home, so
@@ -59,7 +59,7 @@ const WARM_CACHE: AgentUsage = {
   model: 'claude-opus-5-5',
 };
 
-describe('/status', () => {
+describe('/info', () => {
   it('counts cache reads in the context line', async () => {
     const chat = 400;
     const project = path.join(home, 'project');
@@ -68,7 +68,7 @@ describe('/status', () => {
     usage = WARM_CACHE;
 
     const reply = vi.fn(async (_text: string, _opts?: unknown) => ({}));
-    await handleStatus({ chat: { id: chat }, message: { text: '/status' }, reply } as unknown as Context);
+    await handleStatus({ chat: { id: chat }, message: { text: '/info' }, reply } as unknown as Context);
 
     expect(contextLine(reply)).toContain('📐 Context: 54% (536.4k/1.0M)');
   });
@@ -93,7 +93,7 @@ describe('/status', () => {
     usage = undefined;
 
     const reply = vi.fn(async (_text: string, _opts?: unknown) => ({}));
-    await handleStatus({ chat: { id: chat }, message: { text: '/status' }, reply } as unknown as Context);
+    await handleStatus({ chat: { id: chat }, message: { text: '/info' }, reply } as unknown as Context);
 
     expect(contextLine(reply)).toContain('📐 Context: 30% (300.0k/1.0M)');
   });
@@ -116,7 +116,7 @@ describe('/status', () => {
     usage = undefined;
 
     const reply = vi.fn(async (_text: string, _opts?: unknown) => ({}));
-    await handleStatus({ chat: { id: chat }, message: { text: '/status' }, reply } as unknown as Context);
+    await handleStatus({ chat: { id: chat }, message: { text: '/info' }, reply } as unknown as Context);
     const [text] = reply.mock.calls[0]! as [string];
     expect(text).toContain("🎚️ Effort: 🧠 High (Claude Code's default)");
     expect(text).toContain("🧠 Model: 💎 Fable 5.1 claude-fable-5-1 (Claude Code's default)");
@@ -126,7 +126,7 @@ describe('/status', () => {
     userPreferences.setEffort(String(chat), 'max');
     userPreferences.setModel(String(chat), 'fable[1m]');
     reply.mockClear();
-    await handleStatus({ chat: { id: chat }, message: { text: '/status' }, reply } as unknown as Context);
+    await handleStatus({ chat: { id: chat }, message: { text: '/info' }, reply } as unknown as Context);
     const [again] = reply.mock.calls[0]! as [string];
     expect(again).toContain('🎚️ Effort: 🚀 Max (set for this chat with /effort)');
     expect(again).toContain('🧠 Model: 💎 Fable 5.1 claude-fable-5-1 (set for this chat with /model fable[1m])');
@@ -142,7 +142,7 @@ describe('/status', () => {
     usage = undefined;
 
     const reply = vi.fn(async (_text: string, _opts?: unknown) => ({}));
-    await handleStatus({ chat: { id: chat }, message: { text: '/status' }, reply } as unknown as Context);
+    await handleStatus({ chat: { id: chat }, message: { text: '/info' }, reply } as unknown as Context);
     const [text] = reply.mock.calls[0]! as [string];
     expect(text).toContain("🎚️ Effort: Claude Code's default — known after the first reply");
     expect(text).toContain("🧠 Model: Claude Code's default — known after the first reply");

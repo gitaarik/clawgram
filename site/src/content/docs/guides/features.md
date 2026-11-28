@@ -23,10 +23,10 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - Model and effort pickers (`/model`, `/effort`) for one thread, new threads, every thread
   in a chat, or everywhere ([how](threads-and-forks.md#model-and-effort))
 - `/mode` sets how much Claude asks before acting, from manual to bypass
-- `/compact`, `/context` and `/cost`, as in the CLI, and `/projectcommands` lists every slash
+- `/compact`, `/context` and `/usage`, as in the CLI, and `/projectcommands` lists every slash
   command a project has
 - `/cc <command>` runs Claude Code's own command where the bot has one of the same name:
-  `/cc status`, `/cc permissions`
+  `/cc model`, `/cc usage`
 - `/rewind`, as in the CLI: go back to an earlier prompt and restore the conversation, the
   files Claude edited since, or both
   ([Going back](threads-and-forks.md#going-back-in-the-same-thread))
@@ -47,30 +47,30 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 
 - Each thread is its own session: forum topics in groups, and threads in private chats on a
   bot with Threaded Mode. A new thread is a new session, named after what it's about
-- Session resume across messages, and `/resume` and `/recap` to get back to earlier
+- Session resume across messages, and `/resume` and `/history` to get back to earlier
   work, including sessions started in your terminal
 - `/prompts` lists the prompts you sent, and branches from any of them
 - `/rewind` goes back to one of them in the same thread, and can put the files back too
 - `/terminal` continues a session in your terminal
 - Chats carry on by themselves after a restart
-- Project-based working directories, picked with `/project`
+- Project-based working directories, picked with `/dir`
 - [Threads and forks](threads-and-forks.md)
 
 ## Forks
 
-- `/fork` copies the conversation into a new thread on a bot with threads, or a new branch on
+- `/branch` copies the conversation into a new thread on a bot with threads, or a new branch on
   this one, or hands it to a sibling bot
 - `/spinoff <task>` splits a task off into a new thread, with the context compacted around it
   and the task as its first prompt
 - `/tree` draws the conversation's fork tree; tap a point to carry on that branch or branch
   from it
-- `/deletethread` deletes a thread and ends its session. A thread deleted by hand is noticed
+- `/threaddelete` deletes a thread and ends its session. A thread deleted by hand is noticed
   the first time something is sent into it, and an idle PTY session's `claude` is ended after
   an hour either way
-- `/cleanup` deletes a private chat's idle threads in one go. It lists them to tick, leaves
+- `/threadcleanup` deletes a private chat's idle threads in one go. It lists them to tick, leaves
   alone any with work still going, and Haiku leaves the ones with loose ends unticked.
-  `/keep` keeps a thread off the list, with a 📌 in front of its name
-- Claude Code starts as soon as the conversation is chosen, with `/project`, `/clear` or
+  `/threadkeep` keeps a thread off the list, with a 📌 in front of its name
+- Claude Code starts as soon as the conversation is chosen, with `/dir`, `/clear` or
   `/resume`, so the first message doesn't wait for it to start. Skipped when memory is
   short, and `PREWARM_CLAUDE=false` turns it off
 - [Threads and forks](threads-and-forks.md)
@@ -93,7 +93,7 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 
 - Background tasks and Monitor events relayed to Telegram as they happen
 - `/tasks` and `/shells` to inspect and stop what's running, with a background task's output so far
-- `/schedule` for recurring prompts (`every 5m`, `daily 9am`, or cron)
+- `/cron` for recurring prompts (`every 5m`, `daily 9am`, or cron)
 - [Background and scheduled work](background-and-scheduled-work.md)
 
 ## Claude can reach you
@@ -127,17 +127,17 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
   moment ago counts as spent until it shows up in the kernel's figure, so two threads
   started together can't both slip past; `/botstatus` shows the machine's available memory
   and the claudes running
-- `/sync` resends a reply Telegram missed
+- `/resend` resends a reply Telegram missed
 - A bot that crashes comes back on a backoff, and one that can't start at all is given up
   on after five tries. A bot that exits because Telegram isn't answering (a 502, a timeout,
   no network) is no crash: the launcher keeps trying, up to every five minutes, until
   Telegram is back
-- `/restartbot` and `/update` from chat; the background service brings the bot back
-- `/rebuildbot idle` builds once and restarts each bot as soon as it has nothing left to
+- `/botrestart` and `/botupdate` from chat; the background service brings the bot back
+- `/botrebuild idle` builds once and restarts each bot as soon as it has nothing left to
   finish: no turn running, no background task or shell command out, no reply still on its
   way, no thread name still to update. One message keeps the tally, with buttons to
   restart the rest now or call it off
-- On an npm install, `/update` upgrades TeleCoder itself and `/version` checks for a newer
+- On an npm install, `/botupdate` upgrades TeleCoder itself and `/botversion` checks for a newer
   release
 
 ## Sharing and permissions
@@ -159,7 +159,7 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - Formatting sent as Telegram entities: nothing to escape, and a long reply splits anywhere
   without breaking its bold, links or code blocks
 - A status line closing every reply: topic, project, effort, model and context use,
-  on by default and sent silently; `/statusline` turns it off or adds your last prompts
+  on by default and sent silently; `/footer` turns it off or adds your last prompts
   and a `claude --resume` command
 - A live status line while Claude works: what's running and for how long, in the reply
   and then at the bottom of the action log, with four verbosity tiers (`/verbosity`)

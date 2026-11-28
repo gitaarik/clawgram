@@ -1986,7 +1986,7 @@
           <div class="feature-card">
             <div class="feature-icon"><svg><use href="#i-fork"/></svg></div>
             <h3>Forks, and a way back</h3>
-            <p><code>/fork</code> copies the conversation into a new thread,
+            <p><code>/branch</code> copies the conversation into a new thread,
             <code>/spinoff</code> splits a task off with the context compacted around it, and
             <code>/tree</code> draws the branches so you can jump between them.</p>
           </div>
@@ -2159,9 +2159,10 @@
             <p><code>/code-review</code>, <code>/security-review</code>, <code>/simplify</code>,
             <code>/init</code> — Claude Code's built-in commands work by typing them in chat, as
             do your <code>.claude/commands/</code> ones. <code>/projectcommands</code> lists what
-            this project has, and flags the few names TeleCoder claims for itself. Put
-            <code>/cc</code> in front of one of those for Claude Code's own:
-            <code>/cc status</code>, <code>/cc permissions</code>.</p>
+            this project has, and flags the few names TeleCoder claims for itself: it takes a
+            Claude Code name only for a command that does the same thing, like
+            <code>/model</code>. Put <code>/cc</code> in front of one of those for Claude Code's
+            own: <code>/cc model</code>, <code>/cc usage</code>.</p>
           </div>
           <div class="feature-card" data-category="agent">
             <div class="feature-icon"><svg><use href="#i-dialog"/></svg></div>
@@ -2231,7 +2232,7 @@
             conversation, the files Claude edited since, or both. Its two screens arrive as
             buttons, and the bot says what was restored, since the command itself prints
             nothing. The prompt you went back to isn't sent again, and turns taken back drop
-            out of <code>/recap</code> and <code>/prompts</code>. Files changed by shell
+            out of <code>/history</code> and <code>/prompts</code>. Files changed by shell
             commands are not undone.</p>
           </div>
           <div class="feature-card" data-category="sessions">
@@ -2239,7 +2240,7 @@
             <h3>Claude Code is up before you type</h3>
             <p>Claude Code takes a few seconds to start, longer when it replays a conversation
             you resumed. The bot starts it the moment the conversation is chosen, with
-            <code>/project</code>, <code>/clear</code> or <code>/resume</code>, so your first
+            <code>/dir</code>, <code>/clear</code> or <code>/resume</code>, so your first
             message goes straight in. When memory is short it waits for that message instead,
             and one you never use is ended with the idle ones.
             <code>PREWARM_CLAUDE=false</code> turns it off.</p>
@@ -2269,7 +2270,7 @@
             token; <code>telecoder start</code> runs one bot, or all of them when there is an
             <code>instances.json</code>, and <code>telecoder service install</code> keeps it running
             as a systemd or launchd service. Config lives in <code>~/.telecoder</code>, and
-            <code>/update</code> installs a new release from the chat.</p>
+            <code>/botupdate</code> installs a new release from the chat.</p>
           </div>
           <div class="feature-card" data-category="agent">
             <div class="feature-icon"><svg><use href="#i-tools"/></svg></div>
@@ -2289,7 +2290,7 @@
           <div class="feature-card" data-category="reliability">
             <div class="feature-icon"><svg><use href="#i-spend"/></svg></div>
             <h3>Know where your limits stand</h3>
-            <p><code>/cost</code> shows how much of your session and weekly windows is spent and
+            <p><code>/usage</code> shows how much of your session and weekly windows is spent and
             when each resets, and — by reading the panel your own live session draws — what this
             conversation has actually cost: dollars, durations, per-model tokens, cache hit rate.
             The same report you get in the terminal.</p>
@@ -2299,7 +2300,7 @@
             <h3>Restarts cost you nothing</h3>
             <p>Sessions survive any restart, planned or not — every chat used in the past week
             carries straight on in its conversation, without asking; <code>/clear</code> when
-            you'd rather start fresh. <code>/rebuildbot</code> rebuilds and comes back with
+            you'd rather start fresh. <code>/botrebuild</code> rebuilds and comes back with
             everything still in place, whether a shell script or systemd is the one holding the
             bot up.</p>
           </div>
@@ -2358,7 +2359,7 @@
           <div class="feature-card" data-category="reliability">
             <div class="feature-icon"><svg><use href="#i-clock"/></svg></div>
             <h3>Rebuild without waiting for a quiet moment</h3>
-            <p><code>/rebuildbot idle</code> builds once and restarts each bot as soon as it has
+            <p><code>/botrebuild idle</code> builds once and restarts each bot as soon as it has
             nothing left to finish — no turn running, no background task or shell command out, no
             reply still on its way, no thread name still to update — instead of cutting a turn off
             or waiting on the busiest. One message keeps
@@ -2390,13 +2391,13 @@
             <p>A message that lands mid-turn waits for that turn to finish and then goes in,
             rather than timing out on a Claude that was never going to answer it yet. Long turns
             run to the end instead of being answered halfway. Commands that only read, like
-            <code>/commands</code>, <code>/botstatus</code> or <code>/recap</code>, answer at once;
+            <code>/commands</code>, <code>/botstatus</code> or <code>/history</code>, answer at once;
             the ones that change the session wait their turn like a message does.</p>
           </div>
           <div class="feature-card" data-category="reliability">
             <div class="feature-icon"><svg><use href="#i-instances"/></svg></div>
             <h3>A rebuild that can't apply itself says so</h3>
-            <p><code>/rebuildbot</code> respawns every instance off the new build, but the launcher
+            <p><code>/botrebuild</code> respawns every instance off the new build, but the launcher
             they run inside keeps the code it started with. When a build changes that too, the
             restart replies and <code>/botstatus</code> name the restart still owed.</p>
           </div>
@@ -2412,9 +2413,9 @@
           <div class="feature-card" data-category="reliability">
             <div class="feature-icon"><svg><use href="#i-gauge"/></svg></div>
             <h3>Ask whether you're on the latest</h3>
-            <p><code>/version</code> compares the running build with the code in the checkout and
-            the branch it tracks, and names what catches it up: <code>/restartbot</code> for a build
-            that's done but not loaded, <code>/rebuildbot</code> for code changed since. It compares
+            <p><code>/botversion</code> compares the running build with the code in the checkout and
+            the branch it tracks, and names what catches it up: <code>/botrestart</code> for a build
+            that's done but not loaded, <code>/botrebuild</code> for code changed since. It compares
             contents rather than commits, so a docs commit or a history rewrite doesn't count as
             falling behind, and a check that couldn't run says so instead of passing.</p>
           </div>
@@ -2422,7 +2423,7 @@
             <div class="feature-icon"><svg><use href="#i-inbox"/></svg></div>
             <h3>Nothing gets dropped</h3>
             <p>After every turn TeleCoder checks what it sent against Claude Code's own session log
-            and posts anything missing. <code>/sync</code> re-checks by hand.</p>
+            and posts anything missing. <code>/resend</code> re-checks by hand.</p>
           </div>
           <div class="feature-card" data-category="reliability">
             <div class="feature-icon"><svg><use href="#i-approve"/></svg></div>
@@ -2459,14 +2460,14 @@
             <div class="feature-icon"><svg><use href="#i-guests"/></svg></div>
             <h3>Share a bot without handing over the machine</h3>
             <p><code>ADMIN_USER_IDS</code> splits your users into admins and guests. Guests use the
-            agent normally; approvals, <code>/restartbot</code> and the provider switch stay
+            agent normally; approvals, <code>/botrestart</code> and the provider switch stay
             yours, and <code>RESTRICT_TO_GROUPS</code> keeps them out of private chats.</p>
           </div>
           <div class="feature-card" data-category="reliability">
             <div class="feature-icon"><svg><use href="#i-approve"/></svg></div>
             <h3>Spread the approvals without spreading the keys</h3>
             <p><code>APPROVER_USER_IDS</code> lets a trusted guest answer a permission prompt
-            while staying a guest everywhere else — no <code>/restartbot</code>, no provider
+            while staying a guest everywhere else — no <code>/botrestart</code>, no provider
             switch. Nobody approves their own request, so the prompt still means something and
             you stop being the bottleneck for a bot several people use.</p>
           </div>
@@ -2514,7 +2515,7 @@
           <div class="feature-card" data-category="sessions">
             <div class="feature-icon"><svg><use href="#i-thread"/></svg></div>
             <h3>Delete a thread cleanly</h3>
-            <p><code>/deletethread</code> deletes a thread and ends its session, even mid-turn;
+            <p><code>/threaddelete</code> deletes a thread and ends its session, even mid-turn;
             the conversation stays in <code>/resume</code>. A thread deleted from Telegram's own
             menu is noticed the first time anything is sent into it, and an idle PTY session's
             <code>claude</code> is ended after an hour, so deleted threads leave nothing running.</p>
@@ -2522,9 +2523,9 @@
           <div class="feature-card" data-category="sessions">
             <div class="feature-icon"><svg><use href="#i-thread"/></svg></div>
             <h3>Spring cleaning</h3>
-            <p><code>/cleanup</code> lists a chat's idle threads to tick and deletes them in one
+            <p><code>/threadcleanup</code> lists a chat's idle threads to tick and deletes them in one
             go. Threads with work still going are left off, Haiku leaves the ones with loose ends
-            unticked, and <code>/keep</code> keeps a thread off the list for good, with a 📌 on its
+            unticked, and <code>/threadkeep</code> keeps a thread off the list for good, with a 📌 on its
             name.</p>
           </div>
           <div class="feature-card" data-category="sessions">
@@ -2561,7 +2562,7 @@
             <code>/resume &lt;words&gt;</code> to search. A session still open somewhere else is
             resumed as a copy, and one the other backend wrote goes on with a recap. The list is
             written out in the message itself, keyed A/B/C, so no name is left to a clipped
-            button label. <code>/recap</code> re-reads the last few exchanges, and
+            button label. <code>/history</code> re-reads the last few exchanges, and
             <code>/prompts</code> lists only what you typed &mdash; usually the fastest way to
             remember what a conversation was about.</p>
           </div>
@@ -2597,21 +2598,21 @@
             the group buys a seat, not a shell: people talk to each other and watch the work, and
             only those an admin has <code>/allow</code>ed can send prompts. Set
             <code>GROUP_MEMBERS_DEFAULT=contributor</code> for a group of peers who all own the
-            box. Commands that reconfigure the bot — <code>/restartbot</code>,
-            <code>/project</code>, <code>/permissions</code> — stay with admins either way.</p>
+            box. Commands that reconfigure the bot — <code>/botrestart</code>,
+            <code>/dir</code>, <code>/gate</code> — stay with admins either way.</p>
           </div>
           <div class="feature-card" data-category="sessions">
             <div class="feature-icon"><svg><use href="#i-sidechat"/></svg></div>
             <h3>Speaks only when spoken to</h3>
             <p>In a group the bot answers an @mention or a slash command and ignores everything
             else — including plain replies, so you can quote what it said and talk it over with
-            the others. Answers to its own <code>/project</code>-style prompts still land, since
+            the others. Answers to its own <code>/dir</code>-style prompts still land, since
             Telegram leaves nowhere to put a mention in those.</p>
           </div>
           <div class="feature-card" data-category="sessions">
             <div class="feature-icon"><svg><use href="#i-star"/></svg></div>
             <h3>Projects and handoff</h3>
-            <p><code>/project</code> opens on your favorites for one-tap switching, or takes any
+            <p><code>/dir</code> opens on your favorites for one-tap switching, or takes any
             path on disk. <code>/terminal</code> hands the conversation to a terminal and
             continues in both.</p>
           </div>
@@ -2650,7 +2651,7 @@
           <div class="feature-card" data-category="background">
             <div class="feature-icon"><svg><use href="#i-clock"/></svg></div>
             <h3>Scheduled tasks</h3>
-            <p><code>/schedule</code> runs a prompt on a cadence — <code>every 5m</code>,
+            <p><code>/cron</code> runs a prompt on a cadence — <code>every 5m</code>,
             <code>weekdays 14:00</code>. Claude can set its own up too, with hard caps on spend.</p>
           </div>
           <div class="feature-card" data-category="background">
@@ -2749,7 +2750,7 @@
             checks Node and the <code>claude</code> CLI and its login, and the bot messages you
             when it's set up; <code>telecoder doctor</code> checks it all again later.</p>
             <p><code>telecoder service install</code> runs the bot in the background as a systemd user
-            unit (Linux) or a LaunchAgent (macOS), starts it at boot, and lets <code>/restartbot</code>
+            unit (Linux) or a LaunchAgent (macOS), starts it at boot, and lets <code>/botrestart</code>
             restart it from chat. <code>telecoder service logs</code> shows what it is doing.</p>
           <p>Every option, the service in detail and running from source are in
           <a href="https://github.com/telecoderbot/telecoder/blob/main/site/src/content/docs/start/install.md">the install guide</a>.</p>
@@ -2829,7 +2830,7 @@
                 <div class="step-content">
                   <h4>Say hello</h4>
                   <p>Open the bot in Telegram, send <code>/start</code>, and it should answer. From
-                  there <code>/project</code> points it at a folder to work in.</p>
+                  there <code>/dir</code> points it at a folder to work in.</p>
                 </div>
               </div>
             </div>
@@ -3093,7 +3094,7 @@ CCR_AUTOSTART=true</pre>
               <span class="command-desc">Welcome message and getting started guide</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/project &lt;name&gt;</code>
+              <code class="command-code">/dir &lt;name&gt;</code>
               <span class="command-desc">Open a project from your workspace directory</span>
             </div>
             <div class="command-row">
@@ -3105,7 +3106,7 @@ CCR_AUTOSTART=true</pre>
               <span class="command-desc">Clear conversation history (project stays selected); pass -y to skip the confirmation prompt</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/status</code>
+              <code class="command-code">/info</code>
               <span class="command-desc">Current session info: project, topic, the effort and model that served the last reply and whether you or Claude Code picked them, provider and context</span>
             </div>
             <div class="command-row">
@@ -3126,7 +3127,7 @@ CCR_AUTOSTART=true</pre>
               <span class="command-desc">Pick any conversation Claude Code has for this project (or all projects), search them by title, or open one by session id</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/recap [N]</code>
+              <code class="command-code">/history [N]</code>
               <span class="command-desc">Re-read the last N exchanges of the current session (default 3), ending with the same status message as a normal turn</span>
             </div>
             <div class="command-row">
@@ -3134,11 +3135,11 @@ CCR_AUTOSTART=true</pre>
               <span class="command-desc">List the last N prompts you sent, one line each, without the replies (default 15, max 25). Tap a prompt's letter to see its reply and branch from just after it</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/sync</code>
+              <code class="command-code">/resend</code>
               <span class="command-desc">Resend the latest assistant reply from the session log if Telegram missed any of it</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/fork</code>
+              <code class="command-code">/branch</code>
               <span class="command-desc">Fork the current conversation — straight into a new thread on a bot with threads; otherwise into a new branch on this same bot, or hand it off to a sibling bot (alternative to tapping the 🍴 Fork button on a past assistant message)</span>
             </div>
             <div class="command-row">
@@ -3146,40 +3147,40 @@ CCR_AUTOSTART=true</pre>
               <span class="command-desc">Split a task off into a new thread: the conversation is compacted there around the task, which then starts at once. Works mid-turn; this thread carries on unchanged. As a reply to one of the bot's messages, spins off from that point. Needs a bot with threads</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/deletethread</code>
+              <code class="command-code">/threaddelete</code>
               <span class="command-desc">Delete the thread it's sent in, with all its messages, and end its session — works mid-turn. The conversation stays in <code>/resume</code>. <code>-y</code> skips the confirmation</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/cleanup [7d]</code>
+              <code class="command-code">/threadcleanup [7d]</code>
               <span class="command-desc">List this chat's threads idle for 2 days or more (or the time given) to tick and delete in one go. Kept and busy threads are left off, and Haiku leaves the ones with loose ends unticked. Private chats only</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/keep [off]</code>
-              <span class="command-desc">Keep the thread it's sent in out of <code>/cleanup</code>, with a 📌 in front of its name. <code>off</code> undoes it</span>
+              <code class="command-code">/threadkeep [off]</code>
+              <span class="command-desc">Keep the thread it's sent in out of <code>/threadcleanup</code>, with a 📌 in front of its name. <code>off</code> undoes it</span>
             </div>
             <div class="command-row">
               <code class="command-code">/tree</code>
               <span class="command-desc">Draw the current conversation's fork tree in one message — every branch, where it split off, and which one you're on. Tap a point's letter to carry on that branch or start a new one from there. Also on the 🌳 button of every branch banner</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/accept</code>
+              <code class="command-code">/branchaccept</code>
               <span class="command-desc">Accept a pending fork from another bot — loads the forked transcript into this bot (your current conversation stays in /resume history)</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/decline</code>
+              <code class="command-code">/branchdecline</code>
               <span class="command-desc">Discard a pending fork from another bot without loading it</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/schedule &lt;when&gt; &lt;prompt&gt;</code>
+              <code class="command-code">/cron &lt;when&gt; &lt;prompt&gt;</code>
               <span class="command-desc">Schedule a recurring prompt — supports <code>every 5m</code>, <code>every 1h</code>, <code>daily 9am</code>, <code>weekdays 14:00</code>, <code>mon,wed,fri 10:30</code>, or a raw 5-field cron. Options: <code>--max-runs N</code>, <code>--label "..."</code>. Each fire posts a "🔔 Scheduled" header and runs through the current session.</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/schedules</code>
+              <code class="command-code">/cronlist</code>
               <span class="command-desc">List active scheduled tasks for this chat with id, next-fire time, run count, and the prompt preview</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/unschedule &lt;id&gt;</code>
-              <span class="command-desc">Remove a scheduled task by id (get the id from /schedules)</span>
+              <code class="command-code">/crondelete &lt;id&gt;</code>
+              <span class="command-desc">Remove a scheduled task by id (get the id from /cronlist)</span>
             </div>
             <div class="command-row">
               <code class="command-code">/terminal</code>
@@ -3200,7 +3201,7 @@ CCR_AUTOSTART=true</pre>
             </div>
             <div class="command-row">
               <code class="command-code">/model [new|chat|all]</code>
-              <span class="command-desc">Switch AI model (provider-aware). Offers every alias Claude Code's <code>--model</code> accepts — fable, opus, sonnet, haiku, opusplan, best and the fable/opus/sonnet 1M-context variants — filtered to what your installed CLI actually supports, so an alias your binary predates never reaches a turn. Pass a full model ID instead (<code>/model claude-opus-4-8</code>) to pin an exact release; unrecognised names are forwarded to the CLI as-is with a warning. Sets the thread you're in; add <code>new</code> for this thread and new ones, <code>chat</code> for every thread in the chat, or <code>all</code> for every chat on every bot (admins), or tap the matching button on the confirmation. A wider level clears the narrower picks under it, forks' included. Typed in the All view it sets just the thread that opens, so one thread can try a model while new threads keep the default. Idle threads restart on their next message and busy ones when their reply ends, keeping the conversation. The picker and /status say where the current model comes from. Fable, the premium tier, gets a 💎 on the live status and the status line for as long as it's on.</span>
+              <span class="command-desc">Switch AI model (provider-aware). Offers every alias Claude Code's <code>--model</code> accepts — fable, opus, sonnet, haiku, opusplan, best and the fable/opus/sonnet 1M-context variants — filtered to what your installed CLI actually supports, so an alias your binary predates never reaches a turn. Pass a full model ID instead (<code>/model claude-opus-4-8</code>) to pin an exact release; unrecognised names are forwarded to the CLI as-is with a warning. Sets the thread you're in; add <code>new</code> for this thread and new ones, <code>chat</code> for every thread in the chat, or <code>all</code> for every chat on every bot (admins), or tap the matching button on the confirmation. A wider level clears the narrower picks under it, forks' included. Typed in the All view it sets just the thread that opens, so one thread can try a model while new threads keep the default. Idle threads restart on their next message and busy ones when their reply ends, keeping the conversation. The picker and /info say where the current model comes from. Fable, the premium tier, gets a 💎 on the live status and the status line for as long as it's on.</span>
             </div>
             <div class="command-row">
               <code class="command-code">/effort &lt;level&gt; [new|chat|all]</code>
@@ -3243,7 +3244,7 @@ CCR_AUTOSTART=true</pre>
               <span class="command-desc">How much Claude asks before acting, per chat or thread. Same modes the desktop cycles with shift+tab; buttons if you pass no argument. The default is auto, Claude Code's own, and the menu says so. Admin-only.</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/statusline</code>
+              <code class="command-code">/footer</code>
               <span class="command-desc">Toggle the status line that closes every reply (project, effort, model, context %). On by default (<code>STATUS_LINE_DEFAULT</code>) and sent silently, with sub-toggles for topic, your last five prompts (a long one by its start and its end), and a copy-pasteable claude --resume command. It follows a typed message, a voice note, an upload, a command and the reply Claude writes on its own when a background task reports back; a scheduled fire gets the stats and the context bar alone</span>
             </div>
             <div class="command-row">
@@ -3298,7 +3299,7 @@ CCR_AUTOSTART=true</pre>
               <span class="command-desc">Claude Code's own <code>/context</code>: what fills the context window, by category, plus MCP tools and skills. It goes to the chat's Claude Code like a prompt, so it waits for a running turn.</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/cost</code>
+              <code class="command-code">/usage, /cost</code>
               <span class="command-desc">Show what Claude Code's own <code>/cost</code> reports, from two sources at once. A spawned probe gives the account-wide limits view — how much of the session and weekly windows is spent and when each resets, the same text <code>/usage</code> prints — which it can answer with no session, before a project is even open. Your chat's live session is asked too, and the Session block is read off the panel it draws: total cost, API and wall durations, code changes, per-model token counts and the prompt-cache line. Those are the numbers a probe can never have — the cost counter belongs to the process that spent it and no session log preserves it — so when they arrive the probe's own totals are dropped rather than printed beside them. Bypasses the queue to answer mid-turn; the Session block is the one part that waits, since reading it needs the TUI keyboard. Asks the same <code>claude</code> your chats run.</span>
             </div>
             <div class="command-row">
@@ -3311,11 +3312,11 @@ CCR_AUTOSTART=true</pre>
             </div>
             <div class="command-row">
               <code class="command-code">/cc &lt;command&gt;</code>
-              <span class="command-desc">Run Claude Code's own command of that name, where the bot has a command called the same: <code>/cc status</code> opens Claude Code's status dialog, <code>/cc permissions</code> its allow and deny rules. Arguments go along</span>
+              <span class="command-desc">Run Claude Code's own command of that name, where the bot has a command called the same: <code>/cc model</code> opens Claude Code's own model picker, <code>/cc usage</code> its usage dialog. Arguments go along</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/cancel, /stop</code>
-              <span class="command-desc">Stop the running turn, including one Claude started itself, and drop every message waiting behind it (alias: /stop). To recall one message and leave the turn running, tap Take back on its <code>⏳ Queued</code> notice instead. A message set aside with Ask me after or /later stays set aside.</span>
+              <code class="command-code">/cancel</code>
+              <span class="command-desc">Stop the running turn, including one Claude started itself, and drop every message waiting behind it. To recall one message and leave the turn running, tap Take back on its <code>⏳ Queued</code> notice instead. A message set aside with Ask me after or /later stays set aside.</span>
             </div>
             <div class="command-row">
               <code class="command-code">/commands [words]</code>
@@ -3323,22 +3324,22 @@ CCR_AUTOSTART=true</pre>
             </div>
             <div class="command-row">
               <code class="command-code">/botstatus</code>
-              <span class="command-desc">Show bot process status and the version it's running; answers mid-turn too, so it doubles as a health check (alias: /ping)</span>
+              <span class="command-desc">Show bot process status and the version it's running; answers mid-turn too, so it doubles as a health check</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/version</code>
+              <code class="command-code">/botversion</code>
               <span class="command-desc">Show the running version and whether it's the latest, against the code in the checkout and the branch it tracks (bypasses processing queue)</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/restartbot</code>
+              <code class="command-code">/botrestart</code>
               <span class="command-desc">Restart the bot — inline menu picks this instance, all instances, or cancel. <strong>Admin-only</strong> when the bot has non-admin users.</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/rebuildbot</code>
-              <span class="command-desc">Rebuild code and restart — inline menu picks this instance, all instances, all instances each once it is idle, or cancel. <code>/rebuildbot idle</code> picks the last directly. Source checkouts only — an npm install updates with <code>/update</code>. <strong>Admin-only</strong> when the bot has non-admin users.</span>
+              <code class="command-code">/botrebuild</code>
+              <span class="command-desc">Rebuild code and restart — inline menu picks this instance, all instances, all instances each once it is idle, or cancel. <code>/botrebuild idle</code> picks the last directly. Source checkouts only — an npm install updates with <code>/botupdate</code>. <strong>Admin-only</strong> when the bot has non-admin users.</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/permissions</code>
+              <code class="command-code">/gate</code>
               <span class="command-desc">Show the permission-gate state, the scope guard's in-bounds roots, which charter is in force, your role (admin or guest), and the patterns it enforces.</span>
             </div>
             <div class="command-row">
@@ -3354,7 +3355,7 @@ CCR_AUTOSTART=true</pre>
               <span class="command-desc">The mirror of <code>/allow</code>: in a group it makes someone a spectator there, in a DM it removes them from the bot. Ids that come from <code>ALLOWED_USER_IDS</code> are reported rather than silently ignored — those live in the <code>.env</code>. <strong>Admin-only</strong>.</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/update</code>
+              <code class="command-code">/botupdate</code>
               <span class="command-desc">Update the Claude Code CLI — confirms with current version, then runs claude update. On an npm install it also offers to update TeleCoder itself (<code>npm install -g telecoder@latest</code>). <strong>Admin-only</strong> when the bot has non-admin users.</span>
             </div>
           </div>
@@ -3397,7 +3398,7 @@ CCR_AUTOSTART=true</pre>
             </div>
             <div class="command-row">
               <code class="command-code">telecoder service install</code>
-              <span class="command-desc">Run it in the background and start it at boot: a systemd user unit on Linux (it asks before enabling lingering), a LaunchAgent on macOS. <code>/restartbot</code> then restarts it from chat. <code>--name</code> keeps several installs apart; <code>--dry-run</code> shows the file without writing it.</span>
+              <span class="command-desc">Run it in the background and start it at boot: a systemd user unit on Linux (it asks before enabling lingering), a LaunchAgent on macOS. <code>/botrestart</code> then restarts it from chat. <code>--name</code> keeps several installs apart; <code>--dry-run</code> shows the file without writing it.</span>
             </div>
             <div class="command-row">
               <code class="command-code">telecoder service status|logs</code>
@@ -3605,7 +3606,7 @@ CCR_AUTOSTART=true</pre>
     // Telegram chat conversation simulation with typing effect
     const chatContainer = document.getElementById('chat-messages');
     const conversation = [
-      { type: 'outgoing', text: '/project my-app', isCode: true },
+      { type: 'outgoing', text: '/dir my-app', isCode: true },
       { type: 'incoming', text: '✓ Project: my-app', subtext: 'You can now chat with Claude about this project!' },
       { type: 'outgoing', text: 'Add a dark mode toggle to the header' },
       { type: 'typing', duration: 800 },
@@ -3617,7 +3618,7 @@ CCR_AUTOSTART=true</pre>
       { type: 'incoming', text: '✓ Created useTheme.ts', subtext: '📄 New hook for theme management' },
       { type: 'typing', duration: 400 },
       { type: 'incoming', text: 'Done! The header now has a dark mode toggle. Click the 🌙 icon to switch themes.' },
-      { type: 'outgoing', text: '/fork', isCode: true },
+      { type: 'outgoing', text: '/branch', isCode: true },
       { type: 'incoming', text: '🍴 Forked into a new thread', subtext: 'Both branches carry on from here; /tree shows them' },
     ];
 

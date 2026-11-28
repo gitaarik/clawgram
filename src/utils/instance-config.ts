@@ -1,7 +1,7 @@
 /**
  * Shared parsing helpers for `instances.json`. Used by both the launcher
  * (resolving instances to spawn, and again whenever the file changes) and
- * worker-side enumeration (listing sibling bots for /fork). The two have
+ * worker-side enumeration (listing sibling bots for /branch). The two have
  * different output shapes so they each parse independently — only the tiny
  * utility functions are shared between them.
  */

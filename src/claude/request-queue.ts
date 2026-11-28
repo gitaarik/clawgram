@@ -11,7 +11,7 @@ const activeAbortControllers: Map<string, AbortController> = new Map();
 const pendingQueues: Map<string, Array<QueuedRequest<unknown>>> = new Map();
 const processingFlags: Map<string, boolean> = new Map();
 // Chats where a cancel was initiated — checked by the pty provider to tell a
-// /stop from a turn that failed on its own.
+// /cancel from a turn that failed on its own.
 const cancelledChats: Set<string> = new Set();
 
 export function getAbortController(sessionKey: string): AbortController | undefined {

@@ -32,7 +32,7 @@ lists exactly what goes where.
 ## What does it cost?
 
 TeleCoder is free and open source (MIT). Claude's usage counts against your Claude plan
-or API key, the same as when you use Claude Code in a terminal. `/cost` shows your
+or API key, the same as when you use Claude Code in a terminal. `/usage` shows your
 usage limits or spend, as Claude Code reports them.
 
 ## Subscription or API key?

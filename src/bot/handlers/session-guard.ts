@@ -20,7 +20,7 @@ import { homeProject } from '../../utils/home-project.js';
 /** Shown when a handler needs a working directory and no session supplies one. */
 export const NO_PROJECT_MESSAGE: EntityMessage = new EntityText()
   .add('⚠️ No project set.\n\nIf the bot restarted, use ').code('/resume')
-  .add(' to restore your last session.\nOr use ').code('/project').add(' to open a project first.')
+  .add(' to restore your last session.\nOr use ').code('/dir').add(' to open a project first.')
   .build();
 
 /**
@@ -67,7 +67,7 @@ export async function requireActiveSession(ctx: Context, sessionKey: string): Pr
  */
 export async function requireSession(ctx: Context, sessionKey: string): Promise<Session | null> {
   const { session: restoredSession, restored } = sessionManager.getOrRestoreSession(sessionKey);
-  // A bot made for one project starts there instead of asking for /project.
+  // A bot made for one project starts there instead of asking for /dir.
   const home = restoredSession ? undefined : homeProject();
   const session = restoredSession ?? (home ? sessionManager.createSession(sessionKey, home) : undefined);
   if (!session) {

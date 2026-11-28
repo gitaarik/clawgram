@@ -88,7 +88,7 @@ export function listSiblingBots(selfBotId: string): BotInstance[] {
   return listAllBots().filter((b) => b.botId !== selfBotId);
 }
 
-/** Resolve a name to its botId, case-insensitive. Used by /accept etc. */
+/** Resolve a name to its botId, case-insensitive. Used by /branchaccept etc. */
 export function findBotByName(name: string): BotInstance | undefined {
   const lower = name.toLowerCase();
   return listAllBots().find((b) => b.name.toLowerCase() === lower);

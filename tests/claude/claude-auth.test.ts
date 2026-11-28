@@ -52,8 +52,8 @@ describe('turnErrorReply', () => {
   });
 
   it('keeps every other error as it was', () => {
-    expect(turnErrorReply(new Error('No active session. Use /project to set working directory.')))
-      .toBe('❌ Error: No active session. Use /project to set working directory.');
+    expect(turnErrorReply(new Error('No active session. Use /dir to set working directory.')))
+      .toBe('❌ Error: No active session. Use /dir to set working directory.');
   });
 });
 

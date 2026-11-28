@@ -9,8 +9,8 @@
  *
  * Addressed means one of:
  *   - an @mention of this bot's username
- *   - a slash command meant for this bot (`/status` or `/status@this_bot`)
- *   - an answer to one of the bot's ForceReply prompts (/project), where Telegram attaches the reply itself and leaves nowhere to put a
+ *   - a slash command meant for this bot (`/info` or `/info@this_bot`)
+ *   - an answer to one of the bot's ForceReply prompts (/dir), where Telegram attaches the reply itself and leaves nowhere to put a
  *     mention
  *   - a reply to a question Claude is waiting on: an answer in the sender's
  *     own words (see claude/typed-answer.ts)
@@ -60,8 +60,8 @@ function mentionsBot({ text, entities }: TextAndEntities, me: UserFromGetMe): bo
 /**
  * True if the message opens with a slash command this bot should see.
  *
- * `/status@other_bot` in a group with several bots is not ours; a bare
- * `/status` is, and grammy's command handlers decide from there.
+ * `/info@other_bot` in a group with several bots is not ours; a bare
+ * `/info` is, and grammy's command handlers decide from there.
  *
  * Telegram also tags the first segment of an absolute path as a command —
  * `/home/me/projects` arrives with a bot_command entity on `/home` — so the

@@ -1,5 +1,5 @@
 /**
- * Whether the build this process loaded is the latest one, for /version.
+ * Whether the build this process loaded is the latest one, for /botversion.
  *
  * Same code or not comes from comparing hashes (scripts/source-hash.mjs), never
  * from commits. Git only describes a difference once there is one, and says how
@@ -164,16 +164,16 @@ export function describeCodeCheck(check: CodeCheck): string {
     case 'current':
       return '✅ This is the current code.';
     case 'not-loaded':
-      return '⚠️ A newer build is on disk but not loaded. /restartbot picks it up.';
+      return '⚠️ A newer build is on disk but not loaded. /botrestart picks it up.';
     case 'changed': {
       const { commits, uncommitted } = check;
       const parts = [
         ...(commits ? [plural(commits, 'newer commit')] : []),
         ...(uncommitted ? ['uncommitted changes'] : []),
       ];
-      if (parts.length === 0) return '⚠️ The code here has changed since this build. /rebuildbot picks it up.';
+      if (parts.length === 0) return '⚠️ The code here has changed since this build. /botrebuild picks it up.';
       const them = commits === 1 && !uncommitted ? 'it' : 'them';
-      return `⚠️ The code here has ${parts.join(' and ')}. /rebuildbot picks ${them} up.`;
+      return `⚠️ The code here has ${parts.join(' and ')}. /botrebuild picks ${them} up.`;
     }
   }
 }
@@ -190,7 +190,7 @@ export function describeRemoteCheck(check: RemoteCheck): string | null {
     case 'ahead':
       return `⬆️ This checkout is ${plural(check.commits, 'commit')} ahead of ${check.ref}.`;
     case 'behind':
-      return `⚠️ ${check.ref} has commits this checkout doesn't. git pull, then /rebuildbot.`;
+      return `⚠️ ${check.ref} has commits this checkout doesn't. git pull, then /botrebuild.`;
     case 'diverged':
       return `⚠️ This checkout and ${check.ref} have diverged.`;
   }

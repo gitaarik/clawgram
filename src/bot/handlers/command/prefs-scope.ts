@@ -289,7 +289,7 @@ export function formatBroadcastResult(result: PrefsBroadcastResult): EntityMessa
     return new EntityText()
       .add('\n\n⚠️ The launcher didn\'t answer, so the other bots were ')
       .bold('not')
-      .add(' changed. It may be running code from before fleet-wide settings existed — /restartbot all picks it up.')
+      .add(' changed. It may be running code from before fleet-wide settings existed — /botrestart all picks it up.')
       .build();
   }
 
@@ -342,7 +342,7 @@ export function hasSiblings(): boolean {
 }
 
 /**
- * Where a scope's model or effort comes from, as the pickers and /status say
+ * Where a scope's model or effort comes from, as the pickers and /info say
  * it: "pinned in this thread", "this chat's default", "the default
  * everywhere", or Claude Code's own default when nothing chose.
  */

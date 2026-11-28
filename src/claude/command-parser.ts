@@ -91,18 +91,18 @@ export function getAvailableCommands(): EntityMessage {
     {
       title: 'Session Commands',
       commands: [
-        '• `/project <path>` - Set working directory',
+        '• `/dir <path>` - Set working directory',
         '• `/newbot [project]` - Create a bot for a project, named after it and starting in it',
         '• `/resume` - Pick from recent sessions to resume',
         '• `/terminal` - Continue this session in a terminal, as a fork',
         '• `/clear` - Clear session and start fresh',
-        '• `/status` - Show current session info',
-        '• `/fork` - Fork current conversation to another bot',
+        '• `/info` - Show current session info',
+        '• `/branch` - Branch this conversation into a new thread or another bot',
         '• `/spinoff <task>` - Split a task off into a new thread, compacted around it (as a reply: from that message)',
-        '• `/deletethread` - Delete this thread and its messages, and end its session',
+        '• `/threaddelete` - Delete this thread and its messages, and end its session',
         '• `/tree` - Show where this conversation branched, and jump between branches',
-        '• `/accept` - Accept a pending fork from another bot',
-        '• `/decline` - Discard a pending fork',
+        '• `/branchaccept` - Accept a pending fork from another bot',
+        '• `/branchdecline` - Discard a pending fork',
       ],
     },
     {
@@ -117,15 +117,15 @@ export function getAvailableCommands(): EntityMessage {
     title: 'Bot Commands',
     commands: [
       '• `/context` - What fills the context window, as Claude Code reports it',
-      '• `/cost` - Show usage limits and cost from Claude Code',
+      '• `/usage` - Show usage limits and cost from Claude Code (alias: `/cost`)',
       '• `/compact` - Compact the context window (reports the token reduction)',
       '• `/rewind` - Go back to an earlier prompt: restore the conversation, the code, or both',
-      '• `/cc <command>` - Run Claude Code\'s own command of that name, where the bot has one too (`/cc status`)',
-      '• `/botstatus` - Show bot process status; answers mid-turn too (alias: `/ping`)',
-      '• `/version` - Show the running version and whether it\'s the latest',
-      `• \`/restartbot\` - Restart the bot process${adminTag}`,
+      '• `/cc <command>` - Run Claude Code\'s own command of that name, where the bot has one too (`/cc model`)',
+      '• `/botstatus` - Show bot process status; answers mid-turn too',
+      '• `/botversion` - Show the running version and whether it\'s the latest',
+      `• \`/botrestart\` - Restart the bot process${adminTag}`,
       ...(isCheckout()
-        ? [`• \`/rebuildbot\` - Rebuild and restart with auto-resume; \`/rebuildbot idle\` waits for each bot to finish first${adminTag}`]
+        ? [`• \`/botrebuild\` - Rebuild and restart with auto-resume; \`/botrebuild idle\` waits for each bot to finish first${adminTag}`]
         : []),
       '• `/cancel` - Stop the current request and drop anything queued',
       '• `/mode` - How much Claude asks before acting',
@@ -143,10 +143,11 @@ export function getAvailableCommands(): EntityMessage {
       '`/security-review`, `/simplify`, `/init`, `/run` and any `.claude/commands/`',
       'command all work by typing them here.',
       '',
-      '⚠️ Where a bot command shares the name, the bot wins — `/schedule` and',
-      '`/status` are TeleCoder\'s, not Claude Code\'s. `/cc` reaches the one',
-      'underneath: `/cc status`, `/cc permissions`. The overlap shifts with',
-      'each Claude Code release, so `/projectcommands` reports the current one.',
+      '⚠️ Where a bot command shares the name, the bot answers in its own way —',
+      '`/model` and `/usage` are TeleCoder\'s pickers and summaries, not Claude',
+      'Code\'s dialogs. `/cc` reaches the one underneath: `/cc model`, `/cc usage`.',
+      'The overlap shifts with each Claude Code release, so `/projectcommands`',
+      'reports the current one.',
       '',
       '• `/projectcommands` - List everything this project offers, shadowing included',
     ],
@@ -179,9 +180,10 @@ export function getAvailableCommands(): EntityMessage {
  * recorded as they register (see the `cmd()` wrapper in `bot.ts`).
  *
  * A bot command wins over the native Claude Code command of the same name:
- * grammY matches it first and the text never reaches the agent. `/schedule`
- * is TeleCoder's own feature rather than Claude Code's skill of that name, and
- * `/model` answers about the bot's state rather than the CLI's. Keeping the list live rather than hand-maintained means
+ * grammY matches it first and the text never reaches the agent. The bot takes
+ * a Claude Code name only for a command that does the same thing its own way:
+ * `/model` answers about the bot's state rather than the CLI's, and `/usage`
+ * is a summary rather than the dialog. Keeping the list live rather than hand-maintained means
  * `/projectcommands` names the shadowed commands accurately — the overlap
  * shifts with every Claude Code release.
  *
@@ -203,15 +205,14 @@ export function registerBotCommandName(name: string, forwardsToAgent = false): v
 }
 
 /**
- * What `/cc <command>` types at Claude Code: `/cc status` is `/status`, and
- * `/cc permissions` is `/permissions`, arguments and all. Null when no
- * command was named.
+ * What `/cc <command>` types at Claude Code: `/cc model` is `/model`, and
+ * `/cc usage` is `/usage`, arguments and all. Null when no command was named.
  *
  * It is the way to a Claude Code command that a bot command of the same name
- * stands in front of. grammY matches the bot's `/status` before the text can
+ * stands in front of. grammY matches the bot's `/model` before the text can
  * reach the agent, so the name alone can never get there; under `/cc` it is
  * an argument, and goes through as typed. The slash is optional, since
- * `/cc /status` is what half of people will write.
+ * `/cc /model` is what half of people will write.
  */
 export function nativeCommandIn(text: string): string | null {
   const match = /^\/cc(?:@\w+)?\s+\/?([\w:-]+)(\s[\s\S]*)?$/.exec(text.trim());

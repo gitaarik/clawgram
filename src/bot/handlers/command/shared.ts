@@ -73,7 +73,7 @@ export function buildVoiceNotSetUpMessage(): string {
     '',
     'To turn it on, get a key at https://console.groq.com/keys (Groq has a free tier), then either:',
     '• run `telecoder init` again — it keeps your other answers and asks for the key, or',
-    `• add GROQ_API_KEY=gsk_... to ${envFilePath} and /restartbot.`,
+    `• add GROQ_API_KEY=gsk_... to ${envFilePath} and /botrestart.`,
   ].join('\n');
 }
 

@@ -136,15 +136,15 @@ describe('isAddressedToBot', () => {
   });
 
   it('accepts a command aimed at this bot', () => {
-    expect(isAddressedToBot(makeCtx({ text: `/status@${BOT_USERNAME}` }))).toBe(true);
+    expect(isAddressedToBot(makeCtx({ text: `/info@${BOT_USERNAME}` }))).toBe(true);
   });
 
   it('ignores a command aimed at another bot in the same group', () => {
-    expect(isAddressedToBot(makeCtx({ text: '/status@some_other_bot' }))).toBe(false);
+    expect(isAddressedToBot(makeCtx({ text: '/info@some_other_bot' }))).toBe(false);
   });
 
   it('accepts a bare slash command', () => {
-    expect(isAddressedToBot(makeCtx({ text: '/project' }))).toBe(true);
+    expect(isAddressedToBot(makeCtx({ text: '/dir' }))).toBe(true);
   });
 
   it('accepts a photo whose caption mentions the bot', () => {
@@ -216,9 +216,9 @@ describe('groupMentionMiddleware', () => {
   });
 
   it('leaves a command untouched for the command handlers', async () => {
-    const ctx = makeCtx({ text: `/status@${BOT_USERNAME}` });
+    const ctx = makeCtx({ text: `/info@${BOT_USERNAME}` });
     await groupMentionMiddleware(ctx, next);
     expect(next).toHaveBeenCalledOnce();
-    expect(ctx.message?.text).toBe(`/status@${BOT_USERNAME}`);
+    expect(ctx.message?.text).toBe(`/info@${BOT_USERNAME}`);
   });
 });

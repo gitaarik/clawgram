@@ -244,7 +244,7 @@ const DIALOG_RESUME_POLL_MS = 250;
 function stillWorkingError(): string {
   const minutes = Math.round(BUSY_READY_CEILING_MS / 60_000);
   return `Claude is still working on an earlier message — it's been going for over ${minutes} minutes, `
-    + "so this one wasn't delivered. Send it again once that turn finishes, or /stop to cut it short.";
+    + "so this one wasn't delivered. Send it again once that turn finishes, or /cancel to cut it short.";
 }
 
 /**
@@ -343,7 +343,7 @@ const NO_JSONL_FALLBACK_MS = 5_000;
  * Thrown by sendToAgent when Claude Code wrote a synthetic API-error record to
  * the session log for the just-finished turn (socket dropped, rate limit, …).
  * Surfaced as a distinct class so message handlers can show an API-error
- * banner instead of the generic "⚠️ Request cancelled" used for user /stop.
+ * banner instead of the generic "⚠️ Request cancelled" used for user /cancel.
  */
 export class ClaudeApiError extends Error {
   constructor(public detail: string) {
@@ -355,7 +355,7 @@ export class ClaudeApiError extends Error {
 function resolveCwd(sessionKey: string): string {
   const session = sessionManager.getSession(sessionKey);
   if (!session) {
-    throw new Error('No active session. Use /project to set working directory.');
+    throw new Error('No active session. Use /dir to set working directory.');
   }
   const cwd = session.workingDirectory;
   if (cwd && fs.existsSync(cwd)) return cwd;
@@ -616,7 +616,7 @@ export class PtyProvider implements Provider {
 
   /**
    * Every live claude, with how long it has sat idle and whether its TUI shows
-   * it generating. For the memory guard and /status.
+   * it generating. For the memory guard and /info.
    */
   describeSessions(): { sessionKey: string; pid: number; idleMs: number; generating: boolean }[] {
     const now = Date.now();
@@ -755,7 +755,7 @@ export class PtyProvider implements Provider {
     try {
       finalScreenText = await this._runPtyTurn(sessionKey, promptToSend, options);
     } catch (err) {
-      // If the user cancelled (/stop or /cancel), the pty kill in the abort
+      // If the user cancelled (/cancel), the pty kill in the abort
       // path was deliberate. Return a graceful "cancelled" response instead
       // of bubbling the error up to handleMessage — handleCancel already
       // showed the user a "🛑 Cancelled" banner; we just need this promise
@@ -1100,7 +1100,7 @@ export class PtyProvider implements Provider {
       }, 2000);
     };
     if (abortSignal?.aborted) {
-      // Pre-aborted (e.g. user hit /stop before we even started writing). Skip
+      // Pre-aborted (e.g. user hit /cancel before we even started writing). Skip
       // the whole pty round-trip and return whatever's currently on screen.
       unregisterActiveTurn(session.claudeSessionId);
       return this._getScreenText(session);
@@ -1761,7 +1761,7 @@ export class PtyProvider implements Provider {
     const hardDeadline = Date.now() + BUSY_READY_CEILING_MS + ceilingMs;
 
     for (;;) {
-      // The wait can now outlast a turn, so /stop has to reach it. The abort
+      // The wait can now outlast a turn, so /cancel has to reach it. The abort
       // handler has already written Esc at the pty; there is no prompt to
       // deliver on the other side of that.
       if (abortSignal?.aborted) return 'aborted';
@@ -2514,7 +2514,7 @@ export class PtyProvider implements Provider {
    *
    * Nothing is cached before the first turn of this bot process, so after a
    * restart the log is read for the chat's own session; that is where the
-   * model is, and /status asked about this very chat.
+   * model is, and /info asked about this very chat.
    */
   getModel(scope: SettingsScope): string {
     const cached = this._findUsageForScope(scope) ?? this._refreshUsageFromJsonl(String(scope));
@@ -2552,7 +2552,7 @@ export class PtyProvider implements Provider {
   }
 
   /**
-   * The usage as the session log has it now, cached for /status and the status line.
+   * The usage as the session log has it now, cached for /info and the status line.
    * For after a turn claude started itself: no turn of ours ran to refresh the
    * cache, which still holds the figure from before that turn grew the context.
    * Falls back on the cached figure when the log has none to give.

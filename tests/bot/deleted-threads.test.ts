@@ -1,6 +1,6 @@
 /**
  * A deleted thread is let go of — its turn stopped, its claude ended, its
- * session, name and settings dropped — when /deletethread deletes it, or when
+ * session, name and settings dropped — when /threaddelete deletes it, or when
  * a send into it fails the way a send into a deleted thread does. The parts
  * that hold the state are stubbed, so these tests see what gets let go.
  */
@@ -124,12 +124,12 @@ describe('watchForDeletedThreads', () => {
   });
 });
 
-describe('/deletethread', () => {
+describe('/threaddelete', () => {
   function ctxFor(opts: { threadId?: number; text?: string; callback?: string; deleteForumTopic?: () => Promise<unknown> }) {
     const message = {
       message_id: 1,
       chat: { id: CHAT },
-      text: opts.text ?? '/deletethread',
+      text: opts.text ?? '/threaddelete',
       is_topic_message: opts.threadId !== undefined,
       message_thread_id: opts.threadId,
     };
@@ -165,7 +165,7 @@ describe('/deletethread', () => {
   });
 
   it('skips the question with -y', async () => {
-    const { ctx, deleteForumTopic } = ctxFor({ threadId: THREAD, text: '/deletethread -y' });
+    const { ctx, deleteForumTopic } = ctxFor({ threadId: THREAD, text: '/threaddelete -y' });
     await handleDeleteThread(ctx);
     expect(deleteForumTopic).toHaveBeenCalledWith(CHAT, THREAD);
     expect(letGo()).toBe(true);
@@ -195,7 +195,7 @@ describe('/deletethread', () => {
   });
 });
 
-describe('/keep', () => {
+describe('/threadkeep', () => {
   function keepCtx(text: string, threadId: number | null = THREAD) {
     const ctx = {
       chat: { id: CHAT },
@@ -207,7 +207,7 @@ describe('/keep', () => {
   const said = (ctx: ReturnType<typeof keepCtx>) => ctx.reply.mock.calls.at(-1)![0];
 
   it('keeps the thread and puts the mark on its name', async () => {
-    const ctx = keepCtx('/keep');
+    const ctx = keepCtx('/threadkeep');
     await handleKeep(ctx as unknown as Context);
     expect(isThreadKept(KEY)).toBe(true);
     expect(markThreadName).toHaveBeenCalledWith(KEY, '📌 ', true);
@@ -216,15 +216,15 @@ describe('/keep', () => {
 
   it('says so when the thread is already kept', async () => {
     setThreadKept(KEY, true);
-    const ctx = keepCtx('/keep');
+    const ctx = keepCtx('/threadkeep');
     await handleKeep(ctx as unknown as Context);
     expect(said(ctx)).toContain('already kept');
     expect(markThreadName).not.toHaveBeenCalled();
   });
 
-  it('takes the mark off with /keep off', async () => {
+  it('takes the mark off with /threadkeep off', async () => {
     setThreadKept(KEY, true);
-    const ctx = keepCtx('/keep off');
+    const ctx = keepCtx('/threadkeep off');
     await handleKeep(ctx as unknown as Context);
     expect(isThreadKept(KEY)).toBe(false);
     expect(markThreadName).toHaveBeenCalledWith(KEY, '📌 ', false);
@@ -232,13 +232,13 @@ describe('/keep', () => {
 
   it('tells a user-named thread its name stays as it is', async () => {
     markThreadName.mockResolvedValueOnce('user-named');
-    const ctx = keepCtx('/keep');
+    const ctx = keepCtx('/threadkeep');
     await handleKeep(ctx as unknown as Context);
     expect(said(ctx)).toContain('stays as it is');
   });
 
   it('asks to be sent inside a thread', async () => {
-    const ctx = keepCtx('/keep', null);
+    const ctx = keepCtx('/threadkeep', null);
     await handleKeep(ctx as unknown as Context);
     expect(said(ctx)).toContain('inside the thread');
     expect(isThreadKept(String(CHAT))).toBe(false);
