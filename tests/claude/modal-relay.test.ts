@@ -2,11 +2,12 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { Context } from 'grammy';
 import type { MessageEntity } from 'grammy/types';
 import {
-  blockingModal, buildChoices, buildModalMessage, openDialogError, relayDialog, relayModal, type ModalPty,
-  type OpenDialog,
+  blockingModal, buildChoices, buildModalMessage, openDialogError, relayDialog, relayModal, typedInput,
+  type ModalPty, type OpenDialog,
 } from '../../src/claude/modal-relay.js';
 import { parseModal } from '../../src/claude/tui-modal.js';
 import { resolvePendingQuestion } from '../../src/claude/ask-user.js';
+import { _resetTypedAnswersForTests, pickTaker } from '../../src/claude/typed-answer.js';
 
 const SEP = '─'.repeat(120);
 
@@ -589,7 +590,7 @@ describe('relayDialog', () => {
     await tap(sent, 2, 'Esc — back');
     await tap(sent, 3, 'Esc — cancel');
 
-    expect(await pending).toEqual({ kind: 'closed', label: 'Esc — cancel' });
+    expect(await pending).toMatchObject({ kind: 'closed', label: 'Esc — cancel' });
     expect(sent[1].text).toContain('Sjs-dev MCP Server');
     expect(sent[2].text).toContain('Manage MCP servers');
     expect(pty.written).toEqual(['\x1b[B', '\x1b[B', '\r', '\x1b', '\x1b']);
@@ -603,7 +604,7 @@ describe('relayDialog', () => {
     await tap(sent, 1, '✔ sjs-dev 111 tools');
     await tap(sent, 2, '2. Reconnect');
 
-    expect(await pending).toEqual({ kind: 'closed', label: '2. Reconnect' });
+    expect(await pending).toMatchObject({ kind: 'closed', label: '2. Reconnect' });
     expect(sent).toHaveLength(2);
   });
 
@@ -722,6 +723,7 @@ describe('buildModalMessage', () => {
       '2. No',
       '',
       "Tap your answer and I'll press it in Claude Code so it can carry on.",
+      '✏️ Or send a message saying what Claude should do instead. That answers No, with your note.',
     ].join('\n'));
     expect(styled(message)).toEqual([
       ['bold', 'Claude Code needs an answer'],
@@ -729,7 +731,8 @@ describe('buildModalMessage', () => {
       ['bold', 'Bash command'],
       ['pre', command],
       ['bold', 'Do you want to proceed?'],
-      ['italic', "Tap your answer and I'll press it in Claude Code so it can carry on."],
+      ['italic', "Tap your answer and I'll press it in Claude Code so it can carry on.\n"
+        + '✏️ Or send a message saying what Claude should do instead. That answers No, with your note.'],
     ]);
   });
 
@@ -769,5 +772,305 @@ describe('buildModalMessage', () => {
     const { text } = buildModalMessage(modal, '/tmp/x', 'before-prompt');
     expect(text).toMatch(/needs someone at the terminal\.$/);
     expect(text).not.toContain('Tap');
+  });
+});
+
+/**
+ * `/rewind`'s second screen in a pty, as measured on claude 2.1.326: six
+ * choices in a window of five that moves when the cursor steps past its edge,
+ * a bare arrow on the edge row the list goes on past, and a cursor that wraps.
+ * A Summarize row reads longer with the cursor on it.
+ */
+function fakeRewindChoices(): ModalPty & { written: string[]; cursor: () => number; closedOn: () => number | null } {
+  const rows = [
+    'Restore code and conversation', 'Restore conversation', 'Restore code',
+    'Summarize from here', 'Summarize up to here', 'Never mind',
+  ];
+  let cursor = 0;
+  let first = 0;
+  let closedOn: number | null = null;
+  const written: string[] = [];
+  return {
+    written,
+    cursor: () => cursor,
+    closedOn: () => closedOn,
+    write(data: string) {
+      written.push(data);
+      if (data === '\x1b[B') cursor = (cursor + 1) % rows.length;
+      if (data === '\x1b[A') cursor = (cursor + rows.length - 1) % rows.length;
+      if (data === '\r') closedOn = cursor;
+      if (cursor < first) first = cursor;
+      if (cursor > first + 4) first = cursor - 4;
+    },
+    screen() {
+      if (closedOn !== null) return inputBox;
+      const shown = rows.slice(first, first + 5).map((text, i) => {
+        const n = first + i;
+        const mark = n === cursor ? '❯' : i === 0 && first > 0 ? '↑' : i === 4 && n < rows.length - 1 ? '↓' : ' ';
+        const suffix = n === cursor && /^Summarize/.test(text) ? ': add context (optional)' : '';
+        return `  ${mark} ${n + 1}. ${text}${suffix}`;
+      });
+      return [
+        SEP, '  Rewind', '  Restore to the point before you sent this message:',
+        '  │ reply with just the number 5', '  The conversation goes back to before this message.',
+        ...shown,
+        '  ⚠ Restored files go back whole, losing later changes by anyone.',
+      ].join('\n');
+    },
+  };
+}
+
+/** `/export`'s file-name screen in a pty: Ctrl+U empties the field, text goes in at its end. */
+function fakeExport(): ModalPty & { written: string[]; value: () => string } {
+  const box = '─'.repeat(114);
+  let value = '2026-11-28-conversation.txt';
+  let saved = false;
+  const written: string[] = [];
+  return {
+    written,
+    value: () => value,
+    write(data: string) {
+      written.push(data);
+      if (data === '\x15') value = '';
+      else if (data === '\r') saved = true;
+      else if (data !== '\x1b') value += data;
+    },
+    screen: () => (saved ? inputBox : [
+      '❯ /export', SEP, '  Export conversation', '  File name',
+      `  ╭${box}╮`, `  │ ${value.padEnd(113)}│`, `  ╰${box}╯`,
+      '  Enter to save · Esc to go back',
+    ].join('\n')),
+  };
+}
+
+/**
+ * The permission prompt in a pty, as measured: Tab turns the row under the
+ * cursor into a note, on Yes and on No alike, and what is typed then replaces
+ * the row's invitation. `deaf` makes it ignore Tab.
+ */
+function fakePermission({ deaf = false } = {}): ModalPty & { written: string[]; answer: () => string | null } {
+  const rows = ['Yes', 'Yes, and always allow access to /tmp/x from this project', 'Yes, and switch to auto mode', 'No'];
+  const invites: Record<number, string> = { 0: 'and tell Claude what to do next', 3: 'and tell Claude what to do differently' };
+  let cursor = 0;
+  let amending = false;
+  let note = '';
+  let answer: string | null = null;
+  const written: string[] = [];
+  return {
+    written,
+    answer: () => answer,
+    write(data: string) {
+      written.push(data);
+      if (data === '\x1b[B') cursor = Math.min(3, cursor + 1);
+      else if (data === '\x1b[A') cursor = Math.max(0, cursor - 1);
+      else if (data === '\t') amending = !deaf && cursor in invites;
+      else if (data === '\r') answer = amending ? `${rows[cursor]}, ${note}` : rows[cursor];
+      else if (amending) note += data;
+    },
+    screen() {
+      if (answer !== null) return working;
+      const drawn = rows.map((text, i) => {
+        const amended = amending && i === cursor ? `${text}, ${note || invites[i]}` : text;
+        return ` ${i === cursor ? '❯' : ' '} ${i + 1}. ${amended}`;
+      });
+      return [
+        SEP, ' Bash command', '   touch probe.txt', '   Create an empty probe.txt file', ' Do you want to proceed?',
+        ...drawn,
+        amending ? ' Esc to cancel' : ' Esc to cancel · Tab to amend',
+      ].join('\n');
+    },
+  };
+}
+
+/** Send `text` to the dialog on message `n`, the way captureTypedAnswers hands a message over. */
+async function type(sent: Sent[], n: number, text: string): Promise<void> {
+  // The dialog opens to messages a moment after its own message has gone out.
+  await vi.waitFor(() => {
+    expect(sent).toHaveLength(n);
+    expect(pickTaker('42'), 'a dialog open to typed text').toBeDefined();
+  }, { timeout: 3000 });
+  const taker = pickTaker('42');
+  const msgCtx = { from: { id: 1 }, react: vi.fn(async () => true) } as unknown as Context;
+  expect(await taker!.take(msgCtx, text)).toBe(true);
+}
+
+describe('a windowed list', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('offers the row on the window\'s edge, and a way past it that names no count', () => {
+    const choices = buildChoices(parseModal(fakeRewindChoices().screen())!);
+    expect(choices.map((c) => c.label)).toEqual([
+      '1. Restore code and conversation', '2. Restore conversation', '3. Restore code',
+      '4. Summarize from here', '5. Summarize up to here', '↓ Scroll down',
+    ]);
+    expect(buildModalMessage(parseModal(fakeRewindChoices().screen())!, '/tmp/x', 'mid-turn').text)
+      .toContain('5. Summarize up to here\n↓ more');
+  });
+
+  it('picks a row that reads longer once the cursor is on it', async () => {
+    const pty = fakeRewindChoices();
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await tap(sent, 1, '4. Summarize from here');
+
+    expect(await pending).toMatchObject({ kind: 'answered', option: { number: 4, text: 'Summarize from here' } });
+    expect(pty.closedOn()).toBe(3);
+  });
+
+  it('brings the next row into view, and steps back so the edge can show what lies past it', async () => {
+    const pty = fakeRewindChoices();
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayDialog(pty, '42', ctx, '/tmp/x', 'mid-turn', QUICK);
+    await tap(sent, 1, '↓ Scroll down');
+    // Four steps to the edge, one past it, one back. Nothing committed.
+    await vi.waitFor(() => expect(sent).toHaveLength(2), { timeout: 3000 });
+    expect(pty.written).toEqual([...Array<string>(5).fill('\x1b[B'), '\x1b[A']);
+    expect(sent[1].buttons).toEqual([
+      '↑ Scroll up', '2. Restore conversation', '3. Restore code', '4. Summarize from here',
+      '5. Summarize up to here: add context (optional)', '6. Never mind', '✋ Leave it alone',
+    ]);
+
+    await tap(sent, 2, '6. Never mind');
+    expect(await pending).toMatchObject({ kind: 'closed', label: '6. Never mind' });
+    expect(pty.closedOn()).toBe(5);
+  });
+
+  it('hands back the answers that closed a dialog, in order', async () => {
+    const pty = fakeMcp();
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayDialog(pty, '42', ctx, '/tmp/x', 'mid-turn', QUICK);
+    await tap(sent, 1, '✔ sjs-dev 111 tools');
+    await tap(sent, 2, '2. Reconnect');
+
+    const outcome = await pending;
+    expect(outcome.kind).toBe('closed');
+    const steps = outcome.kind === 'closed' ? outcome.steps : [];
+    expect(steps.map((step) => [step.dialog.title, step.option?.text])).toEqual([
+      ['Manage MCP servers', '✔ sjs-dev'],
+      ['Sjs-dev MCP Server', 'Reconnect'],
+    ]);
+  });
+});
+
+describe('typing into a dialog', () => {
+  afterEach(() => {
+    _resetTypedAnswersForTests();
+    vi.restoreAllMocks();
+  });
+
+  it('says where a message would go, and only for a dialog that has a place for one', () => {
+    expect(typedInput(parseModal(fakeExport().screen())!)).toBe('field');
+    expect(typedInput(parseModal(permissionPrompt)!)).toBe('note');
+    // No `Tab to amend`, or no row that says No and nothing else.
+    expect(typedInput(parseModal(trustDialog)!)).toBeNull();
+    expect(typedInput(parseModal(fetchDialogAt(0))!)).toBeNull();
+    expect(typedInput(parseModal(permissionPrompt.replace('   4. No', '   4. No, exit'))!)).toBeNull();
+  });
+
+  it('takes no message for a dialog with no place for one', async () => {
+    const pty = fakePty([trustDialog]);
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(pickTaker('42')).toBeUndefined();
+    expect(sent[0].text).not.toContain('✏️');
+
+    resolvePendingQuestion(questionId(sent), 2);
+    await pending;
+  });
+
+  it('types a message into the field in place of what it held, and commits nothing', async () => {
+    const pty = fakeExport();
+    const { ctx, sent, edits } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].text).toContain("✏️ Send a message and I'll type it into the field");
+    await type(sent, 1, 'notes for\nmonday.txt');
+
+    expect(await pending).toMatchObject({ kind: 'answered', label: 'typed “notes for monday.txt”' });
+    expect(pty.value()).toBe('notes for monday.txt');
+    expect(pty.written).toEqual(['\x15', 'notes for monday.txt']);
+    // The question closes on what was typed, and stops taking messages.
+    expect(edits.at(-1)!.text).toContain('✏️ notes for monday.txt');
+    expect(pickTaker('42')).toBeUndefined();
+  });
+
+  it('shows the dialog again once it holds the text, for a tap to commit', async () => {
+    const pty = fakeExport();
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayDialog(pty, '42', ctx, '/tmp/x', 'mid-turn', QUICK);
+    await type(sent, 1, 'monday.txt');
+    await tap(sent, 2, 'Enter — save');
+
+    expect(await pending).toMatchObject({ kind: 'closed', label: 'Enter — save' });
+    expect(sent[1].text).toContain('monday.txt');
+    expect(pty.written).toEqual(['\x15', 'monday.txt', '\r']);
+  });
+
+  it('keeps anything a terminal would act on out of what it types', async () => {
+    const pty = fakeExport();
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await type(sent, 1, 'a\x1b[Ab\r\nc\td');
+
+    await pending;
+    expect(pty.written).toEqual(['\x15', 'a [Ab c d']);
+  });
+
+  it('reports a field that did not take the text', async () => {
+    const pty = fakeExport();
+    const write = pty.write.bind(pty);
+    pty.write = (data) => { if (data === '\x15' || data === '\x1b') write(data); else pty.written.push(data); };
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await type(sent, 1, 'monday.txt');
+
+    expect(await pending).toEqual({ kind: 'failed', why: "the dialog's field didn't take the text" });
+  });
+
+  it('answers a permission prompt No with the message as its note', async () => {
+    const pty = fakePermission();
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await type(sent, 1, 'use the staging database instead');
+
+    expect(await pending).toMatchObject({ kind: 'answered', label: 'No — use the staging database instead' });
+    // To No, never to the Yes the cursor starts on.
+    expect(pty.answer()).toBe('No, use the staging database instead');
+    expect(pty.written).toEqual(['\x1b[B', '\x1b[B', '\x1b[B', '\t', 'use the staging database instead', '\r']);
+  });
+
+  it('presses Enter on no note the row did not open for', async () => {
+    const pty = fakePermission({ deaf: true });
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await type(sent, 1, '1');
+
+    expect(await pending).toEqual({ kind: 'failed', why: "the dialog didn't open a note on its No row" });
+    // Nothing typed at the list, where a digit picks a row, and nothing committed.
+    expect(pty.written).toEqual(['\x1b[B', '\x1b[B', '\x1b[B', '\t']);
+    expect(pty.answer()).toBeNull();
+  });
+
+  it('still takes a tap on a dialog that also takes a message', async () => {
+    const pty = fakePermission();
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await tap(sent, 1, '1. Yes');
+
+    expect(await pending).toMatchObject({ kind: 'answered', label: '1. Yes' });
+    expect(pty.answer()).toBe('Yes');
+    expect(pickTaker('42')).toBeUndefined();
   });
 });

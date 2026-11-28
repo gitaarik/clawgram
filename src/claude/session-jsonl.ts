@@ -43,6 +43,8 @@ export interface JsonlRecord {
   message?: JsonlMessage;
   /** Claude Code's per-record id. Used to tell one turn's prompt from the next. */
   uuid?: string;
+  /** The record this one follows in the conversation, which after a `/rewind` is not the one above it in the file. */
+  parentUuid?: string | null;
   timestamp?: string;
   /**
    * Top-level flag Claude Code sets on a synthetic assistant record it writes
@@ -715,9 +717,14 @@ function turnsIn(raw: string): Turn[] {
   return turns;
 }
 
+/** What a record that follows nothing is filed under, among the ids of the records others follow. */
+const NO_PARENT = '';
+
 /** A record that carries prose, and where it sits in the file. */
 interface ProseRecord extends Turn {
   uuid?: string;
+  /** For something the user sent: the record it follows. Two that follow the same one are a rewind. */
+  parentUuid?: string;
   /** Its line in the file, counting from 1. */
   line: number;
   /**
@@ -733,6 +740,16 @@ interface ProseRecord extends Turn {
  * what the user sent and what the assistant wrote back, in order. With them,
  * the line of the file's last record that has an id: where its conversation
  * stands.
+ *
+ * Turns a `/rewind` took back are left out. Claude Code doesn't delete them:
+ * the log is append-only, so they stay in the file and the next prompt is
+ * written after them, following the record the rewound prompt followed. Two
+ * things the user sent that follow the same record are therefore one that
+ * replaced the other, and everything from the first up to the second is no
+ * longer the conversation. Read in file order, /recap and /prompts showed
+ * turns Claude no longer has. A prompt stopped before it got any reply is
+ * replaced the same way, and for the same reason: Claude Code takes it back
+ * out of the conversation and hands it to the input box.
  */
 function proseRecordsIn(raw: string): { records: ProseRecord[]; lastRecordLine: number } {
   const records: ProseRecord[] = [];
@@ -766,7 +783,22 @@ function proseRecordsIn(raw: string): { records: ProseRecord[]; lastRecordLine: 
     // something the user said either.
     if (role === 'user' && userTextKind(text) === 'note') continue;
 
-    records.push({ role, text, timestamp: rec.timestamp, uuid, line: i + 1, cutBefore });
+    // A conversation's first prompt follows nothing, and says so with a null.
+    // One sent after a rewind to before it follows nothing either.
+    const parentUuid = role !== 'user' ? undefined
+      : typeof rec.parentUuid === 'string' ? rec.parentUuid
+        : rec.parentUuid === null ? NO_PARENT : undefined;
+    const replaced = parentUuid === undefined ? -1 : records.findIndex((r) => r.parentUuid === parentUuid);
+    if (replaced === -1) {
+      records.push({ role, text, timestamp: rec.timestamp, uuid, parentUuid, line: i + 1, cutBefore });
+      continue;
+    }
+    // The exchange before the rewound stretch ends where that stretch began,
+    // not at the record above this one, which is the last of what was taken
+    // back. A branch cut there would end on it, and carry on from it.
+    const endsBefore = records[replaced]!.cutBefore;
+    records.length = replaced;
+    records.push({ role, text, timestamp: rec.timestamp, uuid, parentUuid, line: i + 1, cutBefore: endsBefore });
   }
 
   return { records, lastRecordLine };

@@ -35,8 +35,8 @@ TeleCoder puts Claude Code inside them.
   them.
 - **The full CLI, not a subset.** TeleCoder drives the real `claude` TUI, so a project's
   `CLAUDE.md`, settings, skills and slash commands work as they do in your terminal, and its
-  permission dialogs arrive as buttons. `/model`, `/effort`, `/compact`, `/context`, `/cost`
-  and `/resume` are there too.
+  permission dialogs arrive as buttons. `/model`, `/effort`, `/compact`, `/context`, `/cost`,
+  `/rewind` and `/resume` are there too.
 - **Claude can reach you.** It can ask with buttons, send you files, ask for an API key
   (your message is deleted the moment it arrives), schedule prompts, and report background
   tasks as they finish.

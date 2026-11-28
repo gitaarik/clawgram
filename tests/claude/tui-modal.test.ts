@@ -639,3 +639,187 @@ describe('keystrokeFor', () => {
     expect(keystrokeFor('Tab')).toBeNull();
   });
 });
+
+/**
+ * `/rewind`'s list of prompts, copied off a live 120x40 pty running claude
+ * 2.1.326 after scrolling up it. Every prompt takes two lines, both in the
+ * rows' column.
+ */
+const rewindPrompts = [
+  '❯ /rewind',
+  SEP,
+  '  Rewind',
+  '  Restore the code and/or conversation to the point before…',
+  "    Use the Edit tool (not Bash) to change 'hello' to 'HELLO' in a.txt, then reply with just: ok",
+  '    a.txt +1 -1',
+  '    reply with just the number 1',
+  '    No code changes',
+  '    reply with just the number 2',
+  '    No code changes',
+  '  ❯ reply with just the number 3',
+  '    No code changes',
+  '    reply with just the number 4',
+  '    Code changes unknown',
+  '    ↓ 3 more',
+  '  Enter to continue · Esc to cancel',
+].join('\n');
+
+/** The end of that list: the row for where the conversation is now has one line. */
+const rewindPromptsAtEnd = [
+  '❯ /rewind',
+  SEP,
+  '  Rewind',
+  '  Restore the code and/or conversation to the point before…',
+  '    ↑ 3 more',
+  '    reply with just the number 9',
+  '    No code changes',
+  "    Use the Edit tool to append the line 'tail' to a.txt and reply with just: ok2",
+  '    a.txt +1',
+  '  ❯ (current)',
+  '  Enter to continue · Esc to cancel',
+].join('\n');
+
+/**
+ * `/rewind`'s second screen, same pty. Six choices, five drawn: the last one
+ * drawn carries a bare arrow where the cursor would be. No footer.
+ */
+function rewindChoices(cursor: number): string {
+  const rows = [
+    'Restore code and conversation', 'Restore conversation', 'Restore code',
+    'Summarize from here', 'Summarize up to here', 'Never mind',
+  ];
+  const first = Math.max(0, Math.min(cursor - 4, rows.length - 5));
+  const shown = rows.slice(first, first + 5).map((text, i) => {
+    const n = first + i;
+    const mark = n === cursor ? '❯' : i === 0 && first > 0 ? '↑' : i === 4 && n < rows.length - 1 ? '↓' : ' ';
+    const suffix = n === cursor && /^Summarize/.test(text) ? ': add context (optional)' : '';
+    return `  ${mark} ${n + 1}. ${text}${suffix}`;
+  });
+  return [
+    SEP,
+    '  Rewind',
+    '  Restore to the point before you sent this message:',
+    '  │ reply with just the number 5',
+    '  │ (58s ago)',
+    '  The conversation goes back to before this message.',
+    '  The code will be restored -1 in a.txt.',
+    ...shown,
+    '  ⚠ Restored files go back whole, losing later changes by anyone. Bash changes to other files are not undone.',
+  ].join('\n');
+}
+
+describe('/rewind', () => {
+  it('reads each prompt as one row, with what it would do to the code as its detail', () => {
+    const modal = parseModal(rewindPrompts)!;
+    expect(modal.title).toBe('Rewind');
+    expect(modal.options.map((o) => [o.text, o.detail])).toEqual([
+      ["Use the Edit tool (not Bash) to change 'hello' to 'HELLO' in a.txt, then reply with just: ok", 'a.txt +1 -1'],
+      ['reply with just the number 1', 'No code changes'],
+      ['reply with just the number 2', 'No code changes'],
+      ['reply with just the number 3', 'No code changes'],
+      ['reply with just the number 4', 'Code changes unknown'],
+    ]);
+    // Counted in prompts, not screen lines: the cursor is three presses from the top.
+    expect(modal.highlighted).toBe(3);
+    expect(modal.more).toEqual({ above: 0, below: 3 });
+    expect(arrowsTo(modal, 0)).toEqual(['\x1b[A', '\x1b[A', '\x1b[A']);
+  });
+
+  it('gives the row for the present its one line', () => {
+    const modal = parseModal(rewindPromptsAtEnd)!;
+    expect(modal.options.map((o) => o.text)).toEqual([
+      'reply with just the number 9',
+      "Use the Edit tool to append the line 'tail' to a.txt and reply with just: ok2",
+      '(current)',
+    ]);
+    expect(modal.options[2].detail).toBeUndefined();
+    expect(modal.highlighted).toBe(2);
+    expect(modal.more).toEqual({ above: 3, below: 0 });
+  });
+
+  it('never joins a prompt cut at the edge of the screen to the line under it', () => {
+    const long = `    ${'word '.repeat(23).trim()}…`;
+    const modal = parseModal(rewindPrompts.replace('    reply with just the number 1', long))!;
+    expect(modal.options[1]).toMatchObject({ text: long.trim(), detail: 'No code changes' });
+  });
+
+  it('refuses a list that puts the cursor on a second line', () => {
+    // One line too few above the cursor: the pairs no longer line up, so
+    // nothing here is safe to press.
+    const shifted = rewindPrompts.replace('    reply with just the number 1\n', '');
+    expect(parseModal(shifted)).toBeNull();
+  });
+
+  it('counts the row a windowed list marks with an arrow, and says the list goes on', () => {
+    const modal = parseModal(rewindChoices(0))!;
+    expect(modal.options.map((o) => `${o.number}. ${o.text}`)).toEqual([
+      '1. Restore code and conversation', '2. Restore conversation', '3. Restore code',
+      '4. Summarize from here', '5. Summarize up to here',
+    ]);
+    expect(modal.highlighted).toBe(0);
+    expect(modal.more).toEqual({ above: 0, below: 1, uncounted: true });
+    expect(modal.hints).toEqual([]);
+  });
+
+  it('reads the marker at the top of the window the same way', () => {
+    const modal = parseModal(rewindChoices(5))!;
+    expect(modal.options.map((o) => o.number)).toEqual([2, 3, 4, 5, 6]);
+    expect(modal.highlighted).toBe(4);
+    expect(modal.more).toEqual({ above: 1, below: 0, uncounted: true });
+  });
+
+  it('sees no marker on the row the cursor is on, which hides it', () => {
+    expect(parseModal(rewindChoices(4))!.more).toEqual({ above: 0, below: 0 });
+  });
+});
+
+/** `/add-dir` with a path typed, `/export`'s file name and `/config`'s search, off the same pty. */
+const BOX = '─'.repeat(114);
+const addDirDialog = [
+  '❯ /add-dir',
+  SEP,
+  '  Add directory to workspace',
+  '  Claude Code will be able to read files in this directory and make edits when auto-accept edits is on.',
+  '  Directory path',
+  `  ╭${BOX}╮`,
+  `  │ ${'Enter the path to the directory'.padEnd(113)}│`,
+  `  ╰${BOX}╯`,
+  '  Tab to complete · Enter to add · Esc to cancel',
+].join('\n');
+
+const configSearch = [
+  '❯ /config',
+  SEP,
+  '  Settings  Status   Config   Usage   Stats',
+  `  ╭${BOX}╮`,
+  `  │ ${'⌕ verb'.padEnd(113)}│`,
+  `  ╰${BOX}╯`,
+  '  ❯ Verbose output  off',
+  '  Type to filter · Enter/↓ to select · ↑ to tabs · Esc to clear',
+].join('\n');
+
+describe('a dialog with a text field', () => {
+  it('reads the field and what it shows', () => {
+    const modal = parseModal(addDirDialog)!;
+    expect(modal.field).toEqual({ value: 'Enter the path to the directory' });
+    expect(modal.options).toEqual([]);
+    expect(modal.hints.map((h) => h.key)).toEqual(['Tab', 'Enter', 'Esc']);
+  });
+
+  it('reads it beside a list, whose rows are still rows', () => {
+    const modal = parseModal(configSearch)!;
+    expect(modal.field).toEqual({ value: '⌕ verb' });
+    expect(modal.options.map((o) => o.text)).toEqual(['Verbose output']);
+  });
+
+  it('shows what the field holds without the box drawn round it', () => {
+    const parts = parseModal(addDirDialog)!.parts;
+    expect(parts).toContainEqual({ kind: 'verbatim', gapBefore: false, lines: ['Enter the path to the directory'] });
+    expect(JSON.stringify(parts)).not.toMatch(/[╭╰│]/u);
+  });
+
+  it('finds none in a dialog that draws no box', () => {
+    expect(parseModal(modelDialog)!.field).toBeUndefined();
+    expect(parseModal(trustDialog)!.field).toBeUndefined();
+  });
+});

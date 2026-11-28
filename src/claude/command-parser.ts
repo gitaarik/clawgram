@@ -118,6 +118,7 @@ export function getAvailableCommands(): EntityMessage {
       '• `/context` - What fills the context window, as Claude Code reports it',
       '• `/cost` - Show usage limits and cost from Claude Code',
       '• `/compact` - Compact the context window (reports the token reduction)',
+      '• `/rewind` - Go back to an earlier prompt: restore the conversation, the code, or both',
       '• `/botstatus` - Show bot process status; answers mid-turn too (alias: `/ping`)',
       '• `/version` - Show the running version and whether it\'s the latest',
       `• \`/restartbot\` - Restart the bot process${adminTag}`,

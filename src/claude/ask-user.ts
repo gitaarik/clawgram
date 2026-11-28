@@ -215,8 +215,9 @@ export async function closeAnsweredQuestion(
   message: { chat: { id: number }; message_id: number },
   text: string,
   label: string,
+  entities?: MessageEntity[],
 ): Promise<void> {
-  await closeQuestion(api, message, appendAnsweredFooter(text, label));
+  await closeQuestion(api, message, appendAnsweredFooter(text, label), entities);
 }
 
 /** Close a question claude stopped waiting on (see {@link answerOrHangUp}). Same fallbacks. */

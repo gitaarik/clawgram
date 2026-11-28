@@ -283,6 +283,76 @@ describe('readUserPrompts', () => {
   });
 });
 
+/**
+ * A conversation after `/rewind`, in the shape measured on claude 2.1.326: the
+ * log is append-only, so the turns taken back stay in the file, and the prompt
+ * sent next follows the record the rewound prompt followed.
+ */
+describe('a rewound conversation', () => {
+  const follows = <T extends object>(parentUuid: string, record: T): T & { parentUuid: string } => ({ ...record, parentUuid });
+  const rewound = [
+    follows('root', userPrompt('u1', 'first')),
+    follows('u1', assistant('a1', 'one')),
+    follows('a1', userPrompt('u2', 'second')), // gone back to before this
+    follows('u2', assistant('a2', 'two')),
+    follows('a2', userPrompt('u3', 'third')),
+    follows('u3', assistant('a3', 'three')),
+    follows('a1', userPrompt('u4', 'second, done differently')),
+    follows('u4', assistant('a4', 'two again')),
+  ];
+
+  it('leaves the turns that were taken back out of /recap', () => {
+    writeLog(rewound);
+    expect(readRecentExchanges(CWD, SESSION, 5)).toEqual([
+      { user: 'first', assistant: 'one' },
+      { user: 'second, done differently', assistant: 'two again' },
+    ]);
+  });
+
+  it('leaves them out of /prompts, and ends the exchange before them where they began', () => {
+    writeLog(rewound);
+    // "first" ends at its reply on line 2. Ending it on line 6, the record
+    // above the new prompt, would cut a branch that carries on from "three".
+    expect(readUserPrompts(CWD, SESSION).map((p) => [p.text, p.line, p.endLine])).toEqual([
+      ['first', 1, 2],
+      ['second, done differently', 7, 8],
+    ]);
+  });
+
+  it('follows a rewind made after a rewind', () => {
+    writeLog([
+      ...rewound,
+      follows('root', userPrompt('u5', 'start over')),
+    ]);
+    expect(readUserPrompts(CWD, SESSION).map((p) => [p.text, p.pending])).toEqual([['start over', true]]);
+  });
+
+  it('drops a prompt stopped before any reply once another takes its place', () => {
+    writeLog([
+      follows('root', userPrompt('u1', 'first')),
+      follows('u1', assistant('a1', 'one')),
+      follows('a1', userPrompt('u2', 'stopped at once')),
+      follows('a1', userPrompt('u3', 'sent instead')),
+    ]);
+    expect(readUserPrompts(CWD, SESSION).map((p) => p.text)).toEqual(['first', 'sent instead']);
+  });
+
+  it('follows a rewind to before the first prompt, which follows nothing', () => {
+    writeLog([
+      { ...userPrompt('u1', 'first'), parentUuid: null },
+      follows('u1', assistant('a1', 'one')),
+      follows('a1', userPrompt('u2', 'second')),
+      { ...userPrompt('u3', 'first, again'), parentUuid: null },
+    ]);
+    expect(readUserPrompts(CWD, SESSION).map((p) => p.text)).toEqual(['first, again']);
+  });
+
+  it('keeps every prompt of a log that records no parents', () => {
+    writeLog([userPrompt('u1', 'first'), assistant('a1', 'one'), userPrompt('u2', 'second')]);
+    expect(readUserPrompts(CWD, SESSION).map((p) => p.text)).toEqual(['first', 'second']);
+  });
+});
+
 describe('readCommandReply', () => {
   /** Write `before` as the log, then append `after`; returns the byte offset `after` starts at. */
   function logAround(before: unknown[], after: unknown[]): number {

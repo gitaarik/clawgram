@@ -19,6 +19,7 @@ Every command TeleCoder registers. `/commands` lists them in Telegram, and Teleg
 | `/resume [words\|id]` | Pick, search or open any Claude Code session, like Claude Code's own `/resume` |
 | `/recap [N]` | Re-read the last N exchanges of the current session (default 3), ending with the same status message as a normal turn |
 | `/prompts [N]` | List just the last N prompts you sent, without the replies (default 15, max 25) |
+| `/rewind` | Claude Code's own `/rewind`: pick an earlier prompt, then restore the conversation, the files Claude edited since, or both, or summarize from there. Both screens arrive as buttons. The prompt you went back to isn't sent again, and files changed by shell commands are not undone. [Going back](../guides/threads-and-forks.md#going-back-in-the-same-thread) |
 | `/sync` | Resend the latest assistant reply from the session log if Telegram missed any of it |
 | `/fork` | Fork the conversation — into a new thread on a bot with threads, otherwise a new branch on this bot or a hand-off to a sibling bot |
 | `/spinoff <task>` | Split a task off into a new thread, with the context compacted around it and the task as its first prompt. As a reply, it forks from that message. Needs threads |

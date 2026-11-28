@@ -52,6 +52,26 @@ of several questions, it answers the question on screen and moves on to the next
 several questions open, reply to the one you mean. In a group, reply to the question
 rather than @mentioning the bot.
 
+## Answering Claude Code's dialogs
+
+Claude Code's own dialogs arrive as buttons too: a permission prompt, a menu like `/mcp`
+or `/config`. Two kinds also take a message.
+
+At a permission prompt, send what Claude should do instead:
+
+```
+don't drop the table, rename it
+```
+
+That answers **No** with your note, like *No, and tell Claude what to do differently* in
+the terminal, and Claude carries on with it. A message never answers Yes. To approve and
+add something, tap Yes and send the rest as a message.
+
+A dialog with a text field (`/add-dir`'s path, `/export`'s file name, the search in
+`/config`) takes a message as what to type there, in place of what the field holds. The
+dialog then comes back as it stands, with the path's completions or the settings that
+matched, and nothing is added or saved until you tap.
+
 ## Messages that have to wait
 
 A message you send while Claude is busy, and not waiting on an answer from you, waits for

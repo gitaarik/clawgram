@@ -27,15 +27,25 @@
  * dialog, it has moved it on. So the relay follows it ({@link relayDialog})
  * until claude is back at its input box, offering each screen as it offered
  * the first.
+ *
+ * And some of it is answered in words. A dialog with a text field (`/add-dir`,
+ * `/export`'s file name, `/config`'s search) takes a message typed into it,
+ * and a permission prompt takes one as the note that goes with No. Both are
+ * ordinary messages sent while the dialog is open, as a typed answer to
+ * telecoder_ask_user is (typed-answer.ts). See {@link typedInput}.
  */
 
 import * as path from 'path';
 import type { Context } from 'grammy';
 import type { Message, MessageEntity } from 'grammy/types';
-import { closeExpiredQuestion, createPendingQuestion, questionTimeoutMinutes } from './ask-user.js';
+import {
+  closeAnsweredQuestion, closeExpiredQuestion, createPendingQuestion, questionTimeoutMinutes,
+  resolvePendingQuestionWithText,
+} from './ask-user.js';
 import { arrowsTo, keystrokeFor, parseModal, type ModalOption, type TuiModal } from './tui-modal.js';
 import { hasInputBox, screenSignature } from './tui-state.js';
-import { EntityText, type EntityMessage } from '../telegram/entities.js';
+import { acceptTypedAnswers, acknowledgeTypedAnswer, shownTypedAnswer } from './typed-answer.js';
+import { clip, EntityText, type EntityMessage } from '../telegram/entities.js';
 import { parseSessionKey } from '../utils/session-key.js';
 import { sanitizeError } from '../utils/sanitize.js';
 
@@ -66,7 +76,7 @@ export type ModalOutcome =
    * A key was written. `dialog` is the dialog it went into, read just before —
    * what the screen has to move on from for the press to have done anything.
    */
-  | { kind: 'answered'; label: string; dialog: TuiModal }
+  | { kind: 'answered'; label: string; dialog: TuiModal; option?: ModalOption }
   /** Nobody tapped in time. The dialog is untouched and still on screen. */
   | { kind: 'timeout' }
   /** The user chose to leave it alone, or we could offer nothing to press. */
@@ -108,11 +118,13 @@ export function buildChoices(modal: TuiModal): ModalChoice[] {
       const prefix = option.number === undefined ? '' : `${option.number}. `;
       rows.push({ kind: 'row', label: `${prefix}${option.label}`, index: option.index });
     }
+    // A list that only marks its edge doesn't say how much lies past it.
+    const count = (n: number): string => (modal.more.uncounted ? '' : ` (${n} more)`);
     if (modal.more.above > 0) {
-      rows.unshift({ kind: 'page', label: `↑ Scroll up (${modal.more.above} more)`, direction: 'up' });
+      rows.unshift({ kind: 'page', label: `↑ Scroll up${count(modal.more.above)}`, direction: 'up' });
     }
     if (modal.more.below > 0) {
-      rows.push({ kind: 'page', label: `↓ Scroll down (${modal.more.below} more)`, direction: 'down' });
+      rows.push({ kind: 'page', label: `↓ Scroll down${count(modal.more.below)}`, direction: 'down' });
     }
   }
 
@@ -166,14 +178,15 @@ function appendDialog(b: EntityText, modal: TuiModal): void {
     if (part.kind === 'verbatim') {
       b.pre(part.lines.join('\n'));
     } else if (part.kind === 'options') {
-      const { above, below } = modal.more;
+      const { above, below, uncounted } = modal.more;
+      const count = (n: number): string => (uncounted ? 'more' : `${n} more`);
       [
-        ...(above > 0 ? [`↑ ${above} more`] : []),
+        ...(above > 0 ? [`↑ ${count(above)}`] : []),
         ...modal.options.map((o) => {
           const key = o.number === undefined ? '•' : `${o.number}.`;
           return `${key} ${o.text}${o.detail ? ` — ${o.detail}` : ''}`;
         }),
-        ...(below > 0 ? [`↓ ${below} more`] : []),
+        ...(below > 0 ? [`↓ ${count(below)}`] : []),
       ].forEach((row, n) => b.newline(n > 0 ? 1 : 0).add(row));
     } else {
       part.lines.forEach((line, n) => {
@@ -231,14 +244,52 @@ export function openDialogError(dialog: OpenDialog, stage: RelayStage): string {
   }
 }
 
-/** What a tap does, and what happens once it has. */
+/**
+ * What a message typed while `modal` is open does there, or null when the
+ * dialog has no place for words.
+ *
+ * Keys typed at a dialog with no such place are keystrokes: at a permission
+ * prompt a digit picks a row. So a message is only ever typed where the
+ * dialog shows it takes text, and there are two such places.
+ *
+ * `field`: the dialog draws a text field. The message replaces what the field
+ * holds, and the dialog is relayed again as it then stands, with the path's
+ * completions or the settings the search left, for a tap to commit. Nothing is
+ * committed by typing.
+ *
+ * `note`: a permission prompt whose footer says `Tab to amend`. Tab turns the
+ * row under the cursor into `…, and tell Claude what to do next`, on Yes as
+ * much as on No. A message goes to No, never to the row the cursor starts on,
+ * which is Yes: someone who writes "don't, use the staging database" at a
+ * prompt has not approved the command it asks about. Yes with a note stays a
+ * tap on Yes and a message after it.
+ */
+export function typedInput(modal: TuiModal): 'field' | 'note' | null {
+  if (modal.field) return 'field';
+  const amends = modal.hints.some((hint) => hint.key === 'Tab' && /^amend\b/.test(hint.action));
+  return amends && refusalRow(modal) ? 'note' : null;
+}
+
+/** The row that says No and nothing else. */
+function refusalRow(modal: TuiModal): ModalOption | undefined {
+  return modal.options.find((option) => option.text === 'No');
+}
+
+/** What a tap does, what a message does, and what happens once either has. */
 function closingLine(modal: TuiModal, stage: RelayStage): string {
+  const typing = typedInput(modal);
+  const typed = typing === 'field'
+    ? "✏️ Send a message and I'll type it into the field, then show you the dialog again."
+    : typing === 'note'
+      ? '✏️ Or send a message saying what Claude should do instead. That answers No, with your note.'
+      : null;
   if (buildChoices(modal).length === 0) {
-    return 'It offers no key I can press from here, so it needs someone at the terminal.';
+    return typed ?? 'It offers no key I can press from here, so it needs someone at the terminal.';
   }
-  return stage === 'before-prompt'
+  const tap = stage === 'before-prompt'
     ? "Tap your answer and I'll press it in Claude Code, then send your message."
     : "Tap your answer and I'll press it in Claude Code so it can carry on.";
+  return typed ? `${tap}\n${typed}` : tap;
 }
 
 /**
@@ -261,9 +312,10 @@ export async function relayModal(
   if (!modal) return { kind: 'declined', why: 'the screen could not be read as a dialog' };
 
   const choices = buildChoices(modal);
+  const typing = typedInput(modal);
   const labels = [...choices.map((c) => c.label), '✋ Leave it alone'];
   const message = buildModalMessage(modal, cwd, stage);
-  if (choices.length === 0) {
+  if (choices.length === 0 && !typing) {
     await send(ctx, sessionKey, message, undefined);
     return { kind: 'declined', why: 'the dialog offers no keys this bot can press' };
   }
@@ -273,7 +325,21 @@ export async function relayModal(
   const keyboard = labels.map((label, idx) => [{ text: label, callback_data: `q:${id}:${idx}` }]);
   const { sent, entities } = await send(ctx, sessionKey, message, keyboard);
 
+  // A message sent now is for the dialog, when it has a place for one.
+  const stopTyped = typing
+    ? acceptTypedAnswers({
+      sessionKey,
+      chatId: parseSessionKey(sessionKey).chatId,
+      messageId: sent.message_id,
+      take: async (msgCtx, text) => {
+        if (resolvePendingQuestionWithText(id, text, msgCtx.from?.id) !== 'resolved') return false;
+        await acknowledgeTypedAnswer(msgCtx);
+        return true;
+      },
+    })
+    : undefined;
   const answer = await promise;
+  stopTyped?.();
   if (!answer) {
     await closeExpiredQuestion(
       ctx.api, sent, message.text,
@@ -282,8 +348,12 @@ export async function relayModal(
     );
     return { kind: 'timeout' };
   }
-  const choice = choices[answer.index];
-  if (!choice) return { kind: 'declined', why: 'you chose to leave it alone' };
+  // A tap closes its question in bot.ts; a typed answer has no tap to do it.
+  if (answer.typed) {
+    await closeAnsweredQuestion(ctx.api, sent, message.text, shownTypedAnswer(answer.label), entities);
+  }
+  const choice = answer.typed ? undefined : choices[answer.index];
+  if (!answer.typed && !choice) return { kind: 'declined', why: 'you chose to leave it alone' };
 
   // The tap can come minutes after the message went out. A key meant for this
   // dialog means something else anywhere else — at the input box, `s` is a
@@ -294,11 +364,20 @@ export async function relayModal(
     return { kind: 'failed', why: 'the dialog changed before your answer reached it' };
   }
 
+  if (!choice) {
+    return typedInput(current) === 'field'
+      ? typeIntoField(pty, current, answer.label)
+      : refuseWithNote(pty, current, answer.label);
+  }
   if (choice.kind === 'key') {
     pty.write(choice.key);
     return { kind: 'answered', label: choice.label, dialog: current };
   }
-  if (choice.kind === 'page') return scroll(pty, current, choice.direction, choice.label);
+  if (choice.kind === 'page') {
+    return current.more.uncounted
+      ? reveal(pty, current, choice.direction, choice.label)
+      : scroll(pty, current, choice.direction, choice.label);
+  }
   return pressOption(pty, current, choice.index, choice.label);
 }
 
@@ -333,6 +412,16 @@ function sameHints(a: TuiModal, b: TuiModal): boolean {
 async function pressOption(
   pty: ModalPty, modal: TuiModal, index: number, label: string,
 ): Promise<ModalOutcome> {
+  const landed = await walkTo(pty, modal, index);
+  if ('kind' in landed) return landed;
+  pty.write('\r');
+  return { kind: 'answered', label, dialog: landed, option: modal.options[index] };
+}
+
+/** Walk the cursor to `index` and read the dialog back with it there, or say why it isn't. */
+async function walkTo(
+  pty: ModalPty, modal: TuiModal, index: number,
+): Promise<TuiModal | Extract<ModalOutcome, { kind: 'failed' }>> {
   const arrows = arrowsTo(modal, index);
   if (arrows === null) return { kind: 'failed', why: 'the dialog\'s cursor position could not be read' };
 
@@ -360,13 +449,121 @@ async function pressOption(
       why: `the cursor stopped on "${reached?.label ?? 'no row'}", not "${wanted.label}"`,
     };
   }
-
-  pty.write('\r');
-  return { kind: 'answered', label, dialog: landed };
+  return landed;
 }
 
+/**
+ * True when two reads are of the same row. A numbered row can say more with
+ * the cursor on it than without: `/rewind` draws `4. Summarize from here`, and
+ * `4. Summarize from here: add context (optional)` once the cursor arrives. It
+ * is still row 4, so a row with a number matches when one text opens the other.
+ */
 function sameRow(a: ModalOption, b: ModalOption): boolean {
-  return a.number === b.number && a.text === b.text;
+  if (a.number !== b.number) return false;
+  if (a.text === b.text) return true;
+  return a.number !== undefined && (a.text.startsWith(b.text) || b.text.startsWith(a.text));
+}
+
+/** What a message comes to as keys: one line, with nothing in it a terminal would act on. */
+function keyable(text: string): string {
+  return text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** How much of a typed message has to show up on screen to count as typed. */
+const TYPED_NEEDLE = 16;
+
+/**
+ * Type a message into the dialog's text field, in place of what it holds.
+ *
+ * Ctrl+U first: `/export` opens with a file name already in its field, and a
+ * name typed after it would be appended to it. On an empty field the press
+ * does nothing. Then the field is read back, because text that didn't arrive
+ * is a dialog about to be confirmed with something else in it. A field
+ * narrower than the text shows the end of it, so either end counts.
+ */
+async function typeIntoField(pty: ModalPty, modal: TuiModal, text: string): Promise<ModalOutcome> {
+  const line = keyable(text);
+  if (!line) return { kind: 'failed', why: 'the message had no text to type' };
+
+  pty.write('\x15');
+  await delay(KEY_SETTLE_MS);
+  pty.write(line);
+  await delay(KEY_SETTLE_MS);
+
+  const shown = parseModal(pty.screen())?.field?.value.replace(/\s+/g, ' ');
+  if (!shown || !(shown.includes(line.slice(0, TYPED_NEEDLE)) || shown.includes(line.slice(-TYPED_NEEDLE)))) {
+    return { kind: 'failed', why: 'the dialog\'s field didn\'t take the text' };
+  }
+  return { kind: 'answered', label: `typed “${clip(line, 40)}”`, dialog: modal };
+}
+
+/**
+ * Answer a permission prompt No, with a note: walk to No, Tab, type, Enter.
+ *
+ * Each step is read back before the next. Tab has to have turned the row into
+ * `No, and tell Claude what to do differently`, or the note would be typed at
+ * a list, where its letters and digits are keys. And the note has to be in the
+ * row before Enter, or Enter sends a bare No and the note is lost.
+ */
+async function refuseWithNote(pty: ModalPty, modal: TuiModal, text: string): Promise<ModalOutcome> {
+  const line = keyable(text);
+  const no = refusalRow(modal);
+  if (!line || !no) return { kind: 'failed', why: 'this dialog has no place for a note' };
+
+  const landed = await walkTo(pty, modal, no.index);
+  if ('kind' in landed) return landed;
+
+  pty.write('\t');
+  await delay(KEY_SETTLE_MS);
+  const amended = parseModal(pty.screen());
+  const field = amended?.options[amended.highlighted];
+  if (!amended || !field || field.number !== no.number || field.text === no.text || !/^No\b/.test(field.text)) {
+    return { kind: 'failed', why: 'the dialog didn\'t open a note on its No row' };
+  }
+
+  pty.write(line);
+  await delay(KEY_SETTLE_MS);
+  const typed = parseModal(pty.screen());
+  const row = typed?.options[typed.highlighted];
+  if (!typed || !row || row.number !== no.number || !row.text.includes(line.slice(0, TYPED_NEEDLE))) {
+    return { kind: 'failed', why: 'the dialog didn\'t take the note' };
+  }
+
+  pty.write('\r');
+  return { kind: 'answered', label: `No — ${clip(line, 40)}`, dialog: typed, option: no };
+}
+
+/**
+ * Bring one more row of a windowed list into view.
+ *
+ * A list that marks its edge with a bare arrow says only that it goes on, so
+ * there is no count to scroll by ({@link scroll}). Its window moves when the
+ * cursor steps past the edge row, one row a step. So: walk to the edge row,
+ * step once more, which the marker says is there to step to, and check the
+ * cursor is still on the edge with a new row under it. Then one step back.
+ * The cursor hides the marker of the row it is on, so with it left on the edge
+ * the next screen could not say whether the list goes on further.
+ */
+async function reveal(
+  pty: ModalPty, modal: TuiModal, direction: 'up' | 'down', label: string,
+): Promise<ModalOutcome> {
+  const [on, back] = direction === 'down' ? ['\x1b[B', '\x1b[A'] : ['\x1b[A', '\x1b[B'];
+  const edgeOf = (m: TuiModal): number => (direction === 'down' ? m.options.length - 1 : 0);
+
+  const atEdge = await walkTo(pty, modal, edgeOf(modal));
+  if ('kind' in atEdge) return atEdge;
+
+  pty.write(on);
+  const shifted = await redrawn(pty, atEdge);
+  const was = atEdge.options[atEdge.highlighted];
+  const now = shifted?.options[shifted.highlighted];
+  if (!shifted || !now || !was || shifted.highlighted !== edgeOf(shifted) || sameRow(now, was)) {
+    return { kind: 'failed', why: 'the list didn\'t move on the way it said it would' };
+  }
+
+  pty.write(back);
+  await redrawn(pty, shifted);
+  return { kind: 'answered', label, dialog: modal };
 }
 
 /**
@@ -434,8 +631,20 @@ export function blockingModal(screenText: string): TuiModal | null {
   return parseModal(screenText);
 }
 
-/** How a dialog the relay followed ended: closed, or left open for one of the reasons in {@link OpenDialog}. */
-export type DialogOutcome = { kind: 'closed'; label: string } | OpenDialog;
+/** One answer given to a dialog on the way through it: the screen it went into, and what was pressed there. */
+export interface DialogStep {
+  dialog: TuiModal;
+  label: string;
+  /** The row picked, when the answer was a row. */
+  option?: ModalOption;
+}
+
+/**
+ * How a dialog the relay followed ended: closed, or left open for one of the
+ * reasons in {@link OpenDialog}. A closed one carries the answers that closed
+ * it, in order, for a caller that needs to know what was just done (rewind.ts).
+ */
+export type DialogOutcome = { kind: 'closed'; label: string; steps: DialogStep[] } | OpenDialog;
 
 export interface DialogTiming {
   /** How long a press gets to close the dialog or move it on before it counts as still open. */
@@ -469,11 +678,13 @@ export async function relayDialog(
   stage: RelayStage,
   timing: DialogTiming,
 ): Promise<DialogOutcome> {
+  const steps: DialogStep[] = [];
   for (;;) {
     const outcome = await relayModal(pty, sessionKey, ctx, cwd, stage);
     if (outcome.kind !== 'answered') return outcome;
+    steps.push({ dialog: outcome.dialog, label: outcome.label, ...(outcome.option ? { option: outcome.option } : {}) });
     const next = await afterPress(pty, outcome.dialog, timing);
-    if (next === 'closed') return { kind: 'closed', label: outcome.label };
+    if (next === 'closed') return { kind: 'closed', label: outcome.label, steps };
     if (next === 'unchanged') return { kind: 'still-open', label: outcome.label };
   }
 }

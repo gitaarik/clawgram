@@ -119,6 +119,30 @@ Only `🍴 Fork`, `/fork` and `/spinoff` open new threads.
   the chat keeps going too.
 - **`/clear`** starts fresh in the same project. The old conversation stays in `/resume`.
 
+## Going back in the same thread
+
+`/rewind` is Claude Code's own command, and the only one here that can undo file changes.
+It lists your prompts, each with what going back to it would do to the code. Tap one, and
+choose what to restore:
+
+- **Restore code and conversation**: the thread carries on from before that prompt, and
+  the files Claude edited since are put back as they were.
+- **Restore conversation**: the same, with the files left alone.
+- **Restore code**: only the files go back.
+- **Summarize from here** or **up to here**: keep a summary in place of those turns.
+
+The bot then says what was restored. In a terminal the prompt you went back to is put in
+the input box to edit and send again. Here it isn't sent: send it yourself, changed or not.
+
+Only edits Claude made with its file tools are restored. Files changed by a shell command
+(`sed`, `git`, a build) stay as they are, and a restored file goes back whole, so anything
+else that changed it since is lost. The turns taken back stay in the session log, but
+`/recap` and `/prompts` no longer show them. `/tree` still counts them in the stretch they
+were in.
+
+To try another direction and keep this one, use `/prompts` or `/tree` instead: they branch
+into a copy and never touch files.
+
 ## Deleting a thread
 
 `/deletethread`, sent inside a thread, deletes it with all its messages and ends its

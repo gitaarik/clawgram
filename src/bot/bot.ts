@@ -331,7 +331,8 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   bot.use(captureSecretMessages);
 
   // A message sent while telecoder_ask_user waits on a tap is the answer in
-  // the user's own words, and leaves the stream here for the same reason.
+  // the user's own words, and leaves the stream here for the same reason. So
+  // does one sent at a Claude Code dialog that takes text.
   bot.use(captureTypedAnswers);
 
   // Register through `cmd` rather than `bot.command` directly so the set of
@@ -524,6 +525,11 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // and the reply is the markdown copy of that report it logs (see
   // commandReplyIn). Like any prompt, it waits for a running turn.
   cmd('context', handleMessage, { forwardsToAgent: true });
+  // /rewind is Claude Code's own as well. Its two screens, the prompt to go
+  // back to and what to restore, come to the chat through the dialog relay,
+  // and rewind.ts reports what was restored, since the command itself prints
+  // nothing.
+  cmd('rewind', handleMessage, { forwardsToAgent: true });
   cmd('update', adminOnly(handleUpdate));
 
   cmd('model', handleModelCommand);

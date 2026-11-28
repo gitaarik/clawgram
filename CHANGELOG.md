@@ -7,6 +7,29 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Added
 
+- **`/rewind` works from the chat.** Claude Code's own command to go back to
+  an earlier prompt and restore the conversation, the files Claude edited
+  since, or both. Its dialog reached the chat before, but could not be used:
+  each prompt in its list takes two lines and was read as two rows, so the
+  walk to a prompt ended on another one and was refused, and its fifth choice
+  was never offered. Both screens are read as drawn now. The bot says what was
+  restored, since the command prints nothing, and takes the prompt Claude Code
+  hands back out of the input box, where the next message would have been
+  typed onto the end of it. Turns taken back no longer show in `/recap` and
+  `/prompts`. `/rewind` is in the `/` menu.
+
+- **A dialog that takes text takes a message.** The relay only had buttons,
+  so `/add-dir` without a path, `/export`'s file name and the search in
+  `/config` could be opened and not used. A message sent while such a dialog
+  is open is typed into its field, in place of what the field holds, and the
+  dialog comes back as it then stands for a tap to commit. At a permission
+  prompt a message is the note that goes with No, Claude Code's *No, and tell
+  Claude what to do differently*. It never goes to Yes.
+
+- **A list that shows a window of its rows can be scrolled.** `/rewind` draws
+  five of its six choices and marks the edge with a bare arrow. Such a list
+  now gets its edge row and a scroll button that brings in the next one.
+
 - **Files sent together reach Claude as one message.** Telegram delivers
   files picked together one message each, with the caption on just one, so
   each became a turn of its own: an answer per file, none knowing about the

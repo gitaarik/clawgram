@@ -86,9 +86,24 @@ export interface TuiModal {
    * Rows the list holds beyond the ones it draws, zero when it fits. `/mcp`
    * shows 19 of a server's 111 tools and says `↓ 92 more` under them.
    */
-  more: { above: number; below: number };
+  more: {
+    above: number;
+    below: number;
+    /**
+     * Set when the list says only *that* it goes on, not how far. `/rewind`'s
+     * six choices show five at a time, with a bare `↓` in the cursor's column
+     * on the last row drawn. `above` and `below` are then 1 for "some".
+     */
+    uncounted?: true;
+  };
   /** Affordances parsed from the footer, in the order claude listed them. */
   hints: ModalKeyHint[];
+  /**
+   * The dialog's text field, when it draws one: `/add-dir`'s path, `/export`'s
+   * file name, `/config`'s search. `value` is what the field shows, which for
+   * an empty one is its placeholder — the two look the same in plain text.
+   */
+  field?: { value: string };
   /** The body as rendered, for relaying a dialog we could not fully parse. */
   body: string;
   /** The body read into prose, drawn blocks and the option list, in screen order. */
@@ -124,6 +139,26 @@ const ROW_NUMBER = /^(\d{1,2})\.\s+(\S.*)$/u;
  * this the walk out from the cursor took it for one more row.
  */
 const MORE_ROWS = /^\s*([↑↓])\s+(\d+)\s+more\s*$/u;
+/**
+ * A text field: a rounded box one row high, drawn the dialog's full width.
+ *
+ *     ╭──────────────────────────────╮
+ *     │ Enter the path to the directory │
+ *     ╰──────────────────────────────╯
+ *
+ * Measured on `/add-dir`, `/export` → Save to file and `/config`, Claude Code
+ * 2.1.326. A box with more than one row inside is drawn content, not a field.
+ */
+const FIELD_TOP = /^\s*╭─{10,}/u;
+const FIELD_BOTTOM = /^\s*╰─{10,}/u;
+const FIELD_ROW = /^\s*│ ?(.*?)\s*│?\s*$/u;
+/**
+ * The heading of `/rewind`'s first screen, the list of prompts to go back to.
+ * Its rows come in pairs, see {@link foldRewindRows}.
+ */
+const REWIND_TITLE = /^\s*Rewind\s*$/u;
+/** The row that stands for "where the conversation is now". It has no second line. */
+const REWIND_CURRENT = /^\(current\)$/u;
 /**
  * The group headings `/mcp` draws between its servers, in the rows' own
  * column: `Built-in MCPs (always available)`, `User MCPs (~/.claude.json)`,
@@ -308,6 +343,7 @@ export function parseModal(screenText: string): TuiModal | null {
   // The title is the first body row that isn't an option — dialogs lead with
   // their heading, and one that opens straight onto its list has none.
   const title = body.find((_, i) => !rows.has(i));
+  const field = readField(body);
 
   return {
     title: title ? clip(title, 120) : clip(body[0], 120),
@@ -315,6 +351,7 @@ export function parseModal(screenText: string): TuiModal | null {
     highlighted,
     more,
     hints,
+    ...(field ? { field } : {}),
     body: body.join('\n'),
     parts: readParts(body, gaps.slice(seam + 1, footerIndex), list, width),
   };
@@ -341,14 +378,63 @@ function lastRuleBefore(lines: string[], before: number): number {
  * things are drawn in the rows' column without being rows, and are told
  * apart by what they say: the `↓ 92 more` of a list that scrolls, and the
  * headings of one in groups.
+ *
+ * One shape starts shallower and is a row all the same: a list that shows a
+ * window of its rows marks the window's edge with a bare arrow where the
+ * cursor would be. `/rewind` draws five of its six choices, the last as
+ * `↓ 5. Summarize up to here`. Taken for the end of the list, that row was
+ * never offered, and the one hidden past it could not be reached at all.
  */
-function rowRole(line: string, col: number): 'row' | 'more' | 'skip' | 'end' {
+function rowRole(line: string, col: number, glyphCol: number): 'row' | 'edge' | 'more' | 'skip' | 'end' {
   if (RULE.test(line)) return 'skip';
   const at = line.search(/\S/);
   if (at < 0) return 'skip';
   if (MORE_ROWS.test(line)) return 'more';
   if (at === col) return LIST_HEADING.test(line) ? 'skip' : 'row';
+  if (at === glyphCol && /[↑↓]/u.test(line[at]!) && line.slice(at + 1).search(/\S/) === col - at - 1) {
+    return 'edge';
+  }
   return at > col ? 'skip' : 'end';
+}
+
+/** Note the window edge a row marks: the list goes on past it, by an amount it doesn't give. */
+function noteEdge(more: TuiModal['more'], line: string, glyphCol: number): void {
+  if (line[glyphCol] === '↑') more.above = Math.max(more.above, 1);
+  else more.below = Math.max(more.below, 1);
+  more.uncounted = true;
+}
+
+/**
+ * The rows of `/rewind`'s list of prompts that are entries, out of every line
+ * drawn in the rows' column.
+ *
+ * Each prompt there takes two lines, both in that column: the prompt, and
+ * under it what going back would do to the code.
+ *
+ *       reply with just the number 4
+ *       No code changes
+ *     ❯ Use the Edit tool to append the line 'tail' to a.txt
+ *       a.txt +1
+ *       (current)
+ *
+ * Read as five rows, every second button was a line nothing can select, and
+ * the cursor was counted twice as far from each prompt as it is, so the walk
+ * to a prompt ended on another one. The second lines say too many things to
+ * tell by their text (`a.txt +1 -1`, `3 files changed +10 -2`, `Code changes
+ * unknown`, `No code restore`), so they are told by position: the list draws
+ * whole entries, the first line of one is its prompt, and only `(current)`,
+ * which is always last, has no second line.
+ *
+ * Null when that puts the cursor on a second line, which means the list was
+ * not drawn the way this reads it.
+ */
+function foldRewindRows(body: string[], indexes: number[], cursor: number, col: number): number[] | null {
+  const entries: number[] = [];
+  for (let k = 0; k < indexes.length; k++) {
+    entries.push(indexes[k]!);
+    if (!REWIND_CURRENT.test(body[indexes[k]!]!.slice(col).trim())) k++;
+  }
+  return entries.includes(cursor) ? entries : null;
 }
 
 /**
@@ -372,38 +458,51 @@ function extractOptions(
   rows: Set<number>;
   list: BodySpan | null;
 } {
-  const more = { above: 0, below: 0 };
+  const more: TuiModal['more'] = { above: 0, below: 0 };
   const none = { options: [], highlighted: -1, more, rows: new Set<number>(), list: null };
 
   const cursor = body.findIndex((l) => CURSOR_ROW.test(l));
   if (cursor < 0) return none;
   const match = CURSOR_ROW.exec(body[cursor])!;
-  const labelCol = match[1].length + 1 + match[2].length;
+  const glyphCol = match[1].length;
+  const labelCol = glyphCol + 1 + match[2].length;
 
-  const indexes: number[] = [];
+  let indexes: number[] = [];
   // The list's first line, which is its `↑ 2 more` when it has one.
   let start = cursor;
   for (let i = cursor - 1; i >= 0; i--) {
-    const role = rowRole(body[i], labelCol);
+    const role = rowRole(body[i], labelCol, glyphCol);
     if (role === 'end') break;
-    if (role === 'row') indexes.unshift(i);
+    if (role === 'row' || role === 'edge') indexes.unshift(i);
+    if (role === 'edge') noteEdge(more, body[i], glyphCol);
     if (role === 'more') more.above = Number(MORE_ROWS.exec(body[i])![2]);
     if (role !== 'skip') start = i;
   }
-  // However many rows sit above it is where the cursor is — the arrow walk
-  // counts rows, not screen lines, and the two differ wherever a description
-  // or a rule sits between them.
-  const highlighted = indexes.length;
   indexes.push(cursor);
   // Where this walk stops is where the list ends: what hangs under its last
   // row still belongs to that row.
   let stop = cursor + 1;
   for (; stop < body.length; stop++) {
-    const role = rowRole(body[stop], labelCol);
+    const role = rowRole(body[stop], labelCol, glyphCol);
     if (role === 'end') break;
-    if (role === 'row') indexes.push(stop);
+    if (role === 'row' || role === 'edge') indexes.push(stop);
+    if (role === 'edge') noteEdge(more, body[stop], glyphCol);
     if (role === 'more') more.below = Number(MORE_ROWS.exec(body[stop])![2]);
   }
+
+  // `/rewind` numbers its second screen, the choices, and not its first, the
+  // prompts — and only the first draws two lines to a row.
+  const paired = REWIND_TITLE.test(body[0] ?? '')
+    && !indexes.some((i) => ROW_NUMBER.test(body[i].slice(labelCol)));
+  if (paired) {
+    const entries = foldRewindRows(body, indexes, cursor, labelCol);
+    if (!entries) return none;
+    indexes = entries;
+  }
+  // However many rows sit above it is where the cursor is — the arrow walk
+  // counts rows, not screen lines, and the two differ wherever a description
+  // or a rule sits between them.
+  const highlighted = indexes.indexOf(cursor);
 
   const options: ModalOption[] = [];
   const rows = new Set<number>();
@@ -414,10 +513,15 @@ function extractOptions(
     const own = numbered ? numbered[2] : text;
     const under = body.slice(i + 1, indexes[k + 1] ?? stop)
       .filter((l) => !RULE.test(l) && !MORE_ROWS.test(l) && !LIST_HEADING.test(l));
+    const detail = collapse(under.join(' '));
     options.push({
       ...(numbered ? { number: Number(numbered[1]) } : {}),
       label: clip(own, MAX_LABEL),
-      ...readRow(body[i], own, under, width),
+      // A rewind entry's second line is never the rest of its first, however
+      // close to the edge a long prompt was cut.
+      ...(paired
+        ? { text: collapse(own), ...(detail ? { detail } : {}) }
+        : readRow(body[i], own, under, width)),
       index: options.length,
     });
   });
@@ -453,6 +557,16 @@ function readRow(
   return { text: collapse(label), ...(detail ? { detail } : {}) };
 }
 
+/** The dialog's text field and what it shows, when it draws one. See {@link FIELD_TOP}. */
+function readField(body: string[]): TuiModal['field'] {
+  for (let i = 0; i + 2 < body.length; i++) {
+    if (!FIELD_TOP.test(body[i]) || !FIELD_BOTTOM.test(body[i + 2])) continue;
+    const row = FIELD_ROW.exec(body[i + 1]);
+    if (row) return { value: row[1].trim() };
+  }
+  return undefined;
+}
+
 /**
  * Read the body into what a chat can show, in the order claude drew it.
  *
@@ -477,7 +591,9 @@ function readParts(body: string[], gaps: boolean[], list: BodySpan | null, width
       open = null;
       continue;
     }
-    if (RULE.test(line)) {
+    // A box's borders are drawing. What's inside it reads as quoted, like a
+    // command in its gutter: the box's sides are that same bar.
+    if (RULE.test(line) || FIELD_TOP.test(line) || FIELD_BOTTOM.test(line)) {
       open = null;
       continue;
     }
@@ -491,7 +607,7 @@ function readParts(body: string[], gaps: boolean[], list: BodySpan | null, width
       open = { kind, lines: [], gapBefore: gaps[i] };
       parts.push(open);
     }
-    open.lines.push(gutter ? gutter[1] : line);
+    open.lines.push(gutter ? gutter[1].replace(/\s*│$/u, '') : line);
   }
 
   // The dialog's own prose sits at one indent; what it quotes — a one-line

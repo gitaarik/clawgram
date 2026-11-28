@@ -25,6 +25,13 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - `/mode` sets how much Claude asks before acting, from manual to bypass
 - `/compact`, `/context` and `/cost`, as in the CLI, and `/projectcommands` lists every slash
   command a project has
+- `/rewind`, as in the CLI: go back to an earlier prompt and restore the conversation, the
+  files Claude edited since, or both
+  ([Going back](threads-and-forks.md#going-back-in-the-same-thread))
+- A dialog that takes text takes a message: a path for `/add-dir`, a file name for
+  `/export`, a search in `/config`. At a permission prompt, a message saying what Claude
+  should do instead answers No with that note
+  ([how](working-while-claude-works.md#answering-claude-codes-dialogs))
 - `/commands <words>` searches the bot's commands by name and description, where Telegram's
   own `/` menu only matches the start of a name, and a mistyped command gets the likely ones
   as buttons instead of reaching Claude
@@ -39,6 +46,7 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - Session resume across messages, and `/resume` and `/recap` to get back to earlier
   work, including sessions started in your terminal
 - `/prompts` lists the prompts you sent, and branches from any of them
+- `/rewind` goes back to one of them in the same thread, and can put the files back too
 - `/terminal` continues a session in your terminal
 - Chats carry on by themselves after a restart
 - Project-based working directories, picked with `/project`

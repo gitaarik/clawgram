@@ -71,6 +71,7 @@ import {
   type ModePty,
 } from './permission-mode.js';
 import { parseModal } from './tui-modal.js';
+import { restoredPromptNeedle, restoresConversation, rewindFailure, rewindIn, rewindReport, type Rewind } from './rewind.js';
 import { claudeSetupScreen, ClaudeNotLoggedInError } from './claude-auth.js';
 import { dialogResumeState, turnHold } from './turn-end.js';
 import { isSuggestionsEnabled } from '../telegram/suggestions-settings.js';
@@ -111,6 +112,10 @@ const INPUT_BOX_COLS = COLS - 5;
 const CLEAR_PRESS_GAP_MS = 20;
 /** How long the TUI gets to redraw an emptied box before it's read or typed into. */
 const CLEAR_SETTLE_MS = 150;
+/** How long a prompt `/rewind` hands back gets to show up in the input box. */
+const REWIND_PROMPT_WAIT_MS = 2_000;
+/** Rows of input box a restored prompt nobody saw is assumed to fill, for the clear before the next message. */
+const MAX_RESTORED_PROMPT_ROWS = 16;
 const IDLE_MS = 1200;
 
 /**
@@ -511,6 +516,12 @@ interface PtySession {
    * claude working with nobody listening.
    */
   dialogAnsweredAt: number | null;
+  /**
+   * The `/rewind` this turn carried out, and whether the prompt it handed
+   * back has been taken out of the input box yet. The turn's reply is made
+   * from it, in place of the one the command never writes. See rewind.ts.
+   */
+  rewound: { rewind: Rewind; promptCleared: boolean } | null;
 }
 
 function transcriptSavingDisabled(screenText: string): boolean {
@@ -813,6 +824,13 @@ export class PtyProvider implements Provider {
     const isManualCompact = isNativeCompactCommand(message);
 
     let text = assistantResponse;
+    // `/rewind` writes nothing to the log. What it did is known from the
+    // dialog the relay answered for it, and that is the reply.
+    if (turnSession?.rewound) {
+      const report = await this._rewindReport(turnSession, turnSession.rewound);
+      turnSession.rewound = null;
+      text = text ? `${report}\n\n${text}` : report;
+    }
     let compaction: { trigger: 'manual' | 'auto'; preTokens: number } | undefined;
     if (compactedThisTurn && postCompact) {
       compaction = { trigger: postCompact.trigger, preTokens: postCompact.preTokens };
@@ -1048,6 +1066,7 @@ export class PtyProvider implements Provider {
       // prompt actually landed rather than trusting a bumped mtime.
       session.promptMarkerAtSubmit = this._currentPromptMarker(sessionKey);
       session.submittedSlashCommand = prompt.trimStart().startsWith('/');
+      session.rewound = null;
 
       // Submit handling for claude's TUI input editor:
       //
@@ -1390,6 +1409,7 @@ export class PtyProvider implements Provider {
       turnRelay: null,
       relayingModal: false,
       dialogAnsweredAt: null,
+      rewound: null,
     };
 
     term.onData((chunk: string) => this._onData(session, chunk));
@@ -1457,6 +1477,14 @@ export class PtyProvider implements Provider {
     // dialogs this catches, and checking after it would never see one.
     if (isIdle && !session.relayingModal && blockingModal(this._getScreenText(session))) {
       this._relayMidTurn(session);
+      session.idleTimer = setTimeout(() => this._checkEndOfTurn(session), idleMs);
+      return;
+    }
+    // The relay still has the dialog in hand. That holds for a moment after
+    // the dialog has gone from the screen too: a `/rewind` leaves a prompt in
+    // the input box for the relay to take out, and a turn handed back before
+    // then would have the next message typed onto the end of it.
+    if (session.relayingModal) {
       session.idleTimer = setTimeout(() => this._checkEndOfTurn(session), idleMs);
       return;
     }
@@ -1923,6 +1951,85 @@ export class PtyProvider implements Provider {
     // finished turn until claude resumes, and _checkEndOfTurn needs to know
     // not to believe it.
     session.dialogAnsweredAt = Date.now();
+
+    const rewind = rewindIn(outcome.steps);
+    if (rewind) await this._afterRewind(session, sessionKey, ctx, stage, rewind);
+  }
+
+  /**
+   * Finish a `/rewind` the relay just answered: take the prompt Claude Code
+   * handed back out of the input box, and see that the chat is told what was
+   * restored.
+   *
+   * The report is the turn's reply when `/rewind` was the turn, and is made
+   * when the turn ends (see {@link _rewindReport}). A rewind answered from a
+   * dialog an earlier turn left open has no reply to be, so it goes out on
+   * its own, ahead of the message that was waiting behind it.
+   */
+  private async _afterRewind(
+    session: PtySession, sessionKey: string, ctx: Context, stage: RelayStage, rewind: Rewind,
+  ): Promise<void> {
+    const promptCleared = await this._clearRestoredPrompt(session, rewind, REWIND_PROMPT_WAIT_MS);
+    if (stage === 'mid-turn' && session.submittedSlashCommand) {
+      session.rewound = { rewind, promptCleared };
+      return;
+    }
+    const report = await this._rewindReport(session, { rewind, promptCleared });
+    const { chatId, threadId } = parseSessionKey(sessionKey);
+    await ctx.api.sendMessage(chatId, report, threadId !== undefined ? { message_thread_id: threadId } : {})
+      .catch((err: unknown) => {
+        console.warn(`[PtyProvider] ${sessionKey}: couldn't post the rewind report:`, sanitizeError(err));
+      });
+  }
+
+  /**
+   * Take the prompt a rewind handed back out of the input box, looking for
+   * up to `waitMs`. True once it was seen there and is gone.
+   *
+   * The prompt is looked for by its opening words, as the list showed them,
+   * since a box can't be read for "is anything in it" (see `boxMayHold`). It
+   * is drawn a moment after the dialog goes, and after the summary when the
+   * rewind makes one, which can take a while. So a rewind that takes the
+   * conversation back and whose prompt hasn't shown up yet sets `boxMayHold`
+   * all the same: the next message then clears before it types, which costs a
+   * second and can't be wrong.
+   */
+  private async _clearRestoredPrompt(session: PtySession, rewind: Rewind, waitMs: number): Promise<boolean> {
+    const needle = restoredPromptNeedle(rewind);
+    if (!restoresConversation(rewind) || !needle) return false;
+
+    const deadline = Date.now() + waitMs;
+    for (;;) {
+      const screenText = this._getScreenText(session);
+      if (inputBoxHolds(screenText, needle)) {
+        await this._clearInputBox(session, inputBoxText(screenText) ?? rewind.prompt);
+        await new Promise((r) => setTimeout(r, CLEAR_SETTLE_MS));
+        if (!inputBoxHolds(this._getScreenText(session), needle)) {
+          session.boxMayHold = undefined;
+          return true;
+        }
+      }
+      if (Date.now() >= deadline) break;
+      await new Promise((r) => setTimeout(r, READY_POLL_MS));
+    }
+    session.boxMayHold = ' '.repeat(INPUT_BOX_COLS * MAX_RESTORED_PROMPT_ROWS);
+    return false;
+  }
+
+  /**
+   * What the chat is told about a rewind, read off the screen as it stands
+   * now: a line saying it failed, and one more look for the prompt, which a
+   * summary puts back only once it is done.
+   */
+  private async _rewindReport(
+    session: PtySession, rewound: { rewind: Rewind; promptCleared: boolean },
+  ): Promise<string> {
+    const promptCleared = rewound.promptCleared || await this._clearRestoredPrompt(session, rewound.rewind, 0);
+    console.log(
+      `[PtyProvider] ${session.claudeSessionId}: /rewind (${rewound.rewind.choice})`
+      + ` — restored prompt ${promptCleared ? 'cleared from the input box' : 'not seen in the input box'}`,
+    );
+    return rewindReport(rewound.rewind, { promptCleared, failure: rewindFailure(this._getScreenText(session)) });
   }
 
   /**

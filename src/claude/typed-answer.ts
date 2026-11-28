@@ -1,5 +1,5 @@
 /**
- * Typed answers to telecoder_ask_user: Claude Code's "Type something" row.
+ * Typed answers to a question: Claude Code's "Type something" row.
  *
  * Claude Code's own question dialog ends on a row where you type an answer of
  * your own instead of picking one. A Telegram keyboard has no text field, so
@@ -17,9 +17,11 @@
  * gives: an answer waiting behind the turn that asked would never arrive.
  * Commands pass, so /cancel, /steer and /later still work.
  *
- * Only telecoder_ask_user opens a question to typed answers. TeleCoder's own
- * questions (the permission gate, the memory guard, a held message) have fixed
- * outcomes and take a tap.
+ * telecoder_ask_user opens a question to typed answers, and so does one of
+ * Claude Code's own dialogs when it has a place for words: a text field, or a
+ * permission prompt's note (modal-relay.ts). TeleCoder's own questions (the
+ * permission gate, the memory guard, a held message) have fixed outcomes and
+ * take a tap.
  */
 
 import type { Context, MiddlewareFn } from 'grammy';
