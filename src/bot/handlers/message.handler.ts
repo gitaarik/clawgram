@@ -3,7 +3,7 @@
  * surface of the message-handling domain.
  *
  * `handleMessage` decides what a message *is* — a reply to a ForceReply
- * prompt, a pending fork to offer, or a prompt for the agent — and hands off to the module that owns that flow. The domains
+ * prompt, a pending branch to offer, or a prompt for the agent — and hands off to the module that owns that flow. The domains
  * live in `./message/`:
  *
  *   shared.ts      helpers every entry point needs (session, topic, queueing)
@@ -19,12 +19,12 @@ import { Context } from 'grammy';
 import { isDuplicate, markProcessed } from '../../telegram/deduplication.js';
 import { isStaleMessage } from '../middleware/stale-filter.js';
 import { isClaudeCommand, nativeCommandIn, stripCommandBotMention } from '../../claude/command-parser.js';
-import { offerPendingForkIfAny } from './fork.handler.js';
+import { offerPendingBranchIfAny } from './branch.handler.js';
 import { offerCommandFix } from './command-fallback.js';
 import { getSessionKeyFromCtx } from '../../utils/session-key.js';
 import { fireAutoTopic, requireSession, runQueuedTurn } from './message/shared.js';
 import { runTurn } from './message/turn-runner.js';
-import { handleProjectReply } from './message/replies.js';
+import { handleDirReply } from './message/replies.js';
 import { repliedForceReplyFlow } from '../../telegram/force-reply-tracker.js';
 
 export { closeTurn, relayCatchUpIfMissed } from './message/turn-notify.js';
@@ -94,8 +94,8 @@ async function deliver(ctx: Context, text: string, native: boolean): Promise<voi
 
   // An answer to one of the bot's ForceReply prompts goes to the flow that asked.
   const flow = repliedForceReplyFlow(ctx);
-  if (flow === 'project') {
-    await handleProjectReply(ctx, sessionKey, text);
+  if (flow === 'dir') {
+    await handleDirReply(ctx, sessionKey, text);
     return;
   }
 
@@ -111,11 +111,11 @@ async function deliver(ctx: Context, text: string, native: boolean): Promise<voi
     return;
   }
 
-  // If a /branch from another bot is sitting in our pending-forks file, the
+  // If a /branch from another bot is sitting in our pending-branches file, the
   // user's first non-command message triggers the accept/decline prompt and
   // gets held back. /branchaccept and /branchdecline (handled above as commands) bypass
   // this — slash commands route to the command handler, not handleMessage.
-  if (await offerPendingForkIfAny(ctx)) {
+  if (await offerPendingBranchIfAny(ctx)) {
     return;
   }
 

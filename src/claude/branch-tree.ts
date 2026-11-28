@@ -1,13 +1,13 @@
 /**
- * The fork tree: every transcript that grew out of one conversation, arranged
+ * The branch tree: every transcript that grew out of one conversation, arranged
  * by where each one split off.
  *
- * Nothing records that tree, and nothing has to. A fork is a copy of its
- * source's transcript up to the fork point with every record id intact —
- * loadFork rewrites only the session id — so transcripts that start with the
+ * Nothing records that tree, and nothing has to. A branch is a copy of its
+ * source's transcript up to the branch point with every record id intact —
+ * loadBranch rewrites only the session id — so transcripts that start with the
  * same record grew out of the same conversation, and the last record two of
  * them share is where they split. Reading the tree off the transcripts covers
- * forks made before this module existed, forks handed between bots (they all
+ * branches made before this module existed, branches handed between bots (they all
  * write under the one ~/.claude/projects), and branches that fell out of every
  * /resume list long ago but are still on disk.
  *
@@ -25,8 +25,8 @@ interface ChainRecord {
   uuid: string;
   /**
    * Lines of the file up to and including this record — what to keep to cut
-   * the transcript here. Counted the way countJsonlLines and the fork slicer
-   * count them, so a cut made here matches one made from a fork button.
+   * the transcript here. Counted the way countJsonlLines and the branch slicer
+   * count them, so a cut made here matches one made from a branch button.
    */
   lineCount: number;
   timestamp?: string;
@@ -40,7 +40,7 @@ interface Transcript {
   mtimeMs: number;
 }
 
-export interface ForkNode {
+export interface BranchNode {
   /** uuid of the last record in this node's stretch: the point it stands for, and its id. */
   id: string;
   /** Its stretch of records, as indexes into the records of any transcript through it: [start, end). */
@@ -55,22 +55,22 @@ export interface ForkNode {
   endsHere: string[];
   /** The user's prompts in this stretch, raw and in order. */
   prompts: string[];
-  children: ForkNode[];
-  parent?: ForkNode;
+  children: BranchNode[];
+  parent?: BranchNode;
 }
 
-export interface ForkTree {
+export interface BranchTree {
   projectPath: string;
   /** uuid of the first record, the one every transcript in the tree starts with. */
   rootId: string;
-  root: ForkNode;
+  root: BranchNode;
   /** Most recent modification of any transcript in the tree, in ms. */
   lastActiveMs: number;
   transcripts: Map<string, Transcript>;
 }
 
-/** A conversation that has been forked at least once, before its tree is built. */
-export interface ForkedConversation {
+/** A conversation that has been branched at least once, before its tree is built. */
+export interface BranchedConversation {
   rootId: string;
   sessionIds: string[];
   lastActiveMs: number;
@@ -214,12 +214,12 @@ function mtimeMsOf(file: string): number {
 }
 
 /**
- * Conversations in the project that have been forked — more than one
+ * Conversations in the project that have been branched — more than one
  * transcript starting from the same record — most recently active first.
  */
-export function forkedConversations(projectPath: string): ForkedConversation[] {
+export function branchedConversations(projectPath: string): BranchedConversation[] {
   const dir = transcriptDir(projectPath);
-  const out: ForkedConversation[] = [];
+  const out: BranchedConversation[] = [];
   for (const [rootId, sessionIds] of conversationsIn(projectPath)) {
     if (sessionIds.length < 2) continue;
     const lastActiveMs = Math.max(...sessionIds.map((id) => mtimeMsOf(path.join(dir, `${id}.jsonl`))));
@@ -304,8 +304,8 @@ function buildNode(
   sessionIds: string[],
   transcripts: Map<string, Transcript>,
   start: number,
-  parent?: ForkNode,
-): ForkNode {
+  parent?: BranchNode,
+): BranchNode {
   const recordsOf = (id: string) => transcripts.get(id)!.records;
   const base = recordsOf(sessionIds[0]!);
 
@@ -318,7 +318,7 @@ function buildNode(
     end = i;
   }
 
-  const node: ForkNode = {
+  const node: BranchNode = {
     id: base[end - 1]!.uuid,
     start,
     end,
@@ -354,7 +354,7 @@ function buildNode(
   return node;
 }
 
-function buildTree(projectPath: string, rootId: string, sessionIds: string[]): ForkTree | undefined {
+function buildTree(projectPath: string, rootId: string, sessionIds: string[]): BranchTree | undefined {
   const transcripts = new Map<string, Transcript>();
   for (const id of sessionIds) {
     const transcript = readTranscript(projectPath, id);
@@ -377,8 +377,8 @@ function buildTree(projectPath: string, rootId: string, sessionIds: string[]): F
   };
 }
 
-/** The tree the transcript `sessionId` belongs to — just itself, if it was never forked. */
-export function treeOf(projectPath: string, sessionId: string): ForkTree | undefined {
+/** The tree the transcript `sessionId` belongs to — just itself, if it was never branched. */
+export function treeOf(projectPath: string, sessionId: string): BranchTree | undefined {
   const rootId = rootOf(sessionJsonlPath(projectPath, sessionId));
   if (!rootId) return undefined;
   const members = conversationsIn(projectPath).get(rootId) ?? [sessionId];
@@ -391,8 +391,8 @@ export function treeOf(projectPath: string, sessionId: string): ForkTree | undef
  * roots can share a prefix, so given the point a button is for, it is the
  * tree holding that point that comes back.
  */
-export function treeByRoot(projectPath: string, rootId: string, nodeId?: string): ForkTree | undefined {
-  let first: ForkTree | undefined;
+export function treeByRoot(projectPath: string, rootId: string, nodeId?: string): BranchTree | undefined {
+  let first: BranchTree | undefined;
   for (const [id, members] of conversationsIn(projectPath)) {
     if (!id.startsWith(rootId)) continue;
     const tree = buildTree(projectPath, id, members);
@@ -406,9 +406,9 @@ export function treeByRoot(projectPath: string, rootId: string, nodeId?: string)
 // ── Walking it ───────────────────────────────────────────────────────────
 
 /** Every node, parents before children: the order a tree is read and lettered in. */
-export function preorder(tree: ForkTree): ForkNode[] {
-  const out: ForkNode[] = [];
-  const walk = (node: ForkNode) => {
+export function preorder(tree: BranchTree): BranchNode[] {
+  const out: BranchNode[] = [];
+  const walk = (node: BranchNode) => {
     out.push(node);
     node.children.forEach(walk);
   };
@@ -416,12 +416,12 @@ export function preorder(tree: ForkTree): ForkNode[] {
   return out;
 }
 
-export function nodeById(tree: ForkTree, id: string): ForkNode | undefined {
+export function nodeById(tree: BranchTree, id: string): BranchNode | undefined {
   return preorder(tree).find((node) => node.id === id);
 }
 
 /** Where `sessionId`'s transcript ends: the node it is carried on from. */
-export function nodeWhereEnds(tree: ForkTree, sessionId: string): ForkNode | undefined {
+export function nodeWhereEnds(tree: BranchTree, sessionId: string): BranchNode | undefined {
   return preorder(tree).find((node) => node.endsHere.includes(sessionId));
 }
 
@@ -430,7 +430,7 @@ export function nodeWhereEnds(tree: ForkTree, sessionId: string): ForkNode | und
  * goes its own way from there, or was copied there and ends — in the order the
  * transcript reaches them, each with the line of the transcript it falls on.
  */
-export function splitsAlong(tree: ForkTree, sessionId: string): { node: ForkNode; line: number }[] {
+export function splitsAlong(tree: BranchTree, sessionId: string): { node: BranchNode; line: number }[] {
   const records = tree.transcripts.get(sessionId)?.records;
   if (!records) return [];
   return preorder(tree)
@@ -445,7 +445,7 @@ export function splitsAlong(tree: ForkTree, sessionId: string): { node: ForkNode
  * record, read from one of the transcripts running through it. That is what a
  * branch from this point starts with. Undefined if the file has gone.
  */
-export function transcriptUpTo(tree: ForkTree, node: ForkNode): string | undefined {
+export function transcriptUpTo(tree: BranchTree, node: BranchNode): string | undefined {
   for (const sessionId of node.sessionIds) {
     const record = tree.transcripts.get(sessionId)?.records[node.end - 1];
     if (!record || record.uuid !== node.id) continue;

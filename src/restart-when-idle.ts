@@ -105,11 +105,11 @@ interface LauncherMessage {
   buttons?: boolean;
 }
 
-/** The status message's buttons: route back through handleRebuildCallback. */
+/** The status message's buttons: route back through handleBotRebuildCallback. */
 export const IDLE_RESTART_BUTTONS = [
   [
-    { text: '⚡ Restart the rest now', callback_data: 'rebuild:idle_force' },
-    { text: '✖️ Cancel', callback_data: 'rebuild:idle_cancel' },
+    { text: '⚡ Restart the rest now', callback_data: 'botrebuild:idle_force' },
+    { text: '✖️ Cancel', callback_data: 'botrebuild:idle_cancel' },
   ],
 ];
 

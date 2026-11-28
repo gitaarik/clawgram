@@ -157,7 +157,7 @@ function makeBot(): Bot {
   b.on('edited_message', handleEditedMessage);
   initParkedMessages(b);
   b.use(trackQueuedMessage);
-  // Per thread, as in src/bot/bot.ts, so a fork's thread doesn't wait behind this one.
+  // Per thread, as in src/bot/bot.ts, so a branch's thread doesn't wait behind this one.
   b.use(sequentialize((ctx: Context) => (ctx.chat ? `${ctx.chat.id}:${ctx.message?.message_thread_id ?? ''}` : undefined)));
   b.use(holdQueuedMessage);
   registerBotCommandName('clear');
@@ -1909,17 +1909,17 @@ describe('/later', () => {
 
 describe('asking a waiting message some other way', () => {
   let btwAsked: string[];
-  let forkFor: string[];
-  /** What the fork resolves to. Replace with a pending promise to hold it open. */
-  let forkResult: Promise<{ threadId: number; name: string; link?: string } | { error: string }>;
+  let branchFor: string[];
+  /** What the branch resolves to. Replace with a pending promise to hold it open. */
+  let branchResult: Promise<{ threadId: number; name: string; link?: string } | { error: string }>;
 
   beforeEach(() => {
     btwAsked = [];
-    forkFor = [];
-    forkResult = Promise.resolve({ threadId: 77, name: '🌱 topic', link: 'https://t.me/probe_bot/77' });
+    branchFor = [];
+    branchResult = Promise.resolve({ threadId: 77, name: '🌱 topic', link: 'https://t.me/probe_bot/77' });
     setQueuedDiverters({
       btw: async (_ctx, _key, question) => { btwAsked.push(question); },
-      fork: (_ctx, _key, message) => { forkFor.push(message.text ?? ''); return forkResult; },
+      branch: (_ctx, _key, message) => { branchFor.push(message.text ?? ''); return branchResult; },
     });
     (bot.botInfo as { has_topics_enabled?: boolean }).has_topics_enabled = true;
   });
@@ -1933,7 +1933,7 @@ describe('asking a waiting message some other way', () => {
     return id;
   }
 
-  it('offers /btw and a fork on a row of their own', async () => {
+  it('offers /btw and a branch on a row of their own', async () => {
     const id = await waiting();
 
     expect(acksFor(id)[0]?.payload.reply_markup).toEqual({
@@ -1944,14 +1944,14 @@ describe('asking a waiting message some other way', () => {
         ],
         [
           { text: '💬 Ask as /btw', callback_data: `queued:btw:${id}` },
-          { text: '🌱 Ask in a branch', callback_data: `queued:fork:${id}` },
+          { text: '🌱 Ask in a branch', callback_data: `queued:branch:${id}` },
         ],
         [{ text: '⚡ Interrupt & send', callback_data: `queued:steer:${id}` }],
       ],
     });
   });
 
-  it("offers no fork where threads are off, since that's where a fork goes", async () => {
+  it("offers no branch where threads are off, since that's where a branch goes", async () => {
     (bot.botInfo as { has_topics_enabled?: boolean }).has_topics_enabled = false;
     const id = await waiting();
 
@@ -1986,12 +1986,12 @@ describe('asking a waiting message some other way', () => {
     expect(turns.get('first')!.cancelled).toBe(false);
   });
 
-  it('sends it into the fork, and not into the conversation it was waiting in', async () => {
+  it('sends it into the branch, and not into the conversation it was waiting in', async () => {
     const id = await waiting();
-    await tapButton(`queued:fork:${id}`, { ackId: 5000 });
+    await tapButton(`queued:branch:${id}`, { ackId: 5000 });
     await advance();
 
-    expect(forkFor).toEqual(['second']);
+    expect(branchFor).toEqual(['second']);
     expect(arrivedIn).toEqual([{ text: 'first', thread: undefined }, { text: 'second', thread: 77 }]);
     expect(callsTo('editMessageText').at(-1)?.payload).toMatchObject({
       message_id: 5000,
@@ -2005,11 +2005,11 @@ describe('asking a waiting message some other way', () => {
     expect(arrivedIn.filter((a) => a.thread === undefined).map((a) => a.text)).toEqual(['first']);
   });
 
-  it("doesn't slip through to the running conversation while the fork is opening", async () => {
+  it("doesn't slip through to the running conversation while the branch is opening", async () => {
     let finish!: (v: { threadId: number; name: string }) => void;
-    forkResult = new Promise((resolve) => { finish = resolve; });
+    branchResult = new Promise((resolve) => { finish = resolve; });
     const id = await waiting();
-    const tap = tapButton(`queued:fork:${id}`, { ackId: 5000 });
+    const tap = tapButton(`queued:branch:${id}`, { ackId: 5000 });
     await advance();
 
     turns.get('first')!.release();
@@ -2023,10 +2023,10 @@ describe('asking a waiting message some other way', () => {
     expect(arrivedIn.at(-1)).toEqual({ text: 'second', thread: 77 });
   });
 
-  it('goes back in line when the fork fails, and says why', async () => {
-    forkResult = Promise.resolve({ error: 'Could not open a new thread.' });
+  it('goes back in line when the branch fails, and says why', async () => {
+    branchResult = Promise.resolve({ error: 'Could not open a new thread.' });
     const id = await waiting();
-    await tapButton(`queued:fork:${id}`, { ackId: 5000 });
+    await tapButton(`queued:branch:${id}`, { ackId: 5000 });
 
     expect(callsTo('editMessageText').at(-1)?.payload).toMatchObject({
       text: '⏳ Queued behind the running turn.\n🌱 Could not open a new thread.',
@@ -2039,16 +2039,16 @@ describe('asking a waiting message some other way', () => {
     expect(started).toEqual(['first', 'second']);
   });
 
-  it('answers a second tap while the fork is opening without opening another', async () => {
+  it('answers a second tap while the branch is opening without opening another', async () => {
     let finish!: (v: { threadId: number; name: string }) => void;
-    forkResult = new Promise((resolve) => { finish = resolve; });
+    branchResult = new Promise((resolve) => { finish = resolve; });
     const id = await waiting();
-    const tap = tapButton(`queued:fork:${id}`, { ackId: 5000 });
+    const tap = tapButton(`queued:branch:${id}`, { ackId: 5000 });
     await advance();
-    await tapButton(`queued:fork:${id}`, { ackId: 5000 });
+    await tapButton(`queued:branch:${id}`, { ackId: 5000 });
     await tapButton(`queued:btw:${id}`, { ackId: 5000 });
 
-    expect(forkFor).toEqual(['second']);
+    expect(branchFor).toEqual(['second']);
     expect(btwAsked).toEqual([]);
     expect(answers().slice(1)).toEqual(['Already opening a branch.', 'Already opening a branch.']);
     finish({ threadId: 77, name: '🌱 topic' });
@@ -2058,10 +2058,10 @@ describe('asking a waiting message some other way', () => {
   it('is refused to someone else in the chat', async () => {
     const id = await waiting();
     await tapButton(`queued:btw:${id}`, { from: STRANGER, ackId: 5000 });
-    await tapButton(`queued:fork:${id}`, { from: STRANGER, ackId: 5000 });
+    await tapButton(`queued:branch:${id}`, { from: STRANGER, ackId: 5000 });
 
     expect(btwAsked).toEqual([]);
-    expect(forkFor).toEqual([]);
+    expect(branchFor).toEqual([]);
     turns.get('first')!.release();
     await advance();
     expect(started).toEqual(['first', 'second']);

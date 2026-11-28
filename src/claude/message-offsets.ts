@@ -8,10 +8,10 @@
  * transcript that gets handed off to the target bot.
  *
  * File-backed (~/.telecoder/message-offsets-<botId>.json) so a restart
- * doesn't invalidate fork buttons that were posted before the restart.
+ * doesn't invalidate branch buttons that were posted before the restart.
  * Bounded per sessionKey to keep the file from growing forever — old
- * entries simply lose their fork button (the button still exists in chat
- * history; on tap we report "fork point no longer available").
+ * entries simply lose their branch button (the button still exists in chat
+ * history; on tap we report "branch point no longer available").
  */
 
 import * as fs from 'fs';
@@ -87,7 +87,7 @@ export const messageOffsets = new MessageOffsetStore();
 
 /**
  * Count current JSONL lines for a session. Used at "turn finished" time to
- * record the truncation boundary for the Fork button.
+ * record the truncation boundary for the Branch button.
  */
 export function countJsonlLines(filePath: string): number {
   try {

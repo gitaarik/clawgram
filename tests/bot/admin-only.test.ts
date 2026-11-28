@@ -24,7 +24,7 @@ function makeCallbackCtx(userId: number) {
   const ctx = {
     from: { id: userId },
     chat: { id: -100, type: 'supergroup' },
-    callbackQuery: { data: 'restartbot:go' },
+    callbackQuery: { data: 'botrestart:go' },
     answerCallbackQuery,
   } as unknown as Context;
   return { ctx, answerCallbackQuery };

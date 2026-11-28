@@ -59,7 +59,7 @@ export type SpawnSetting = 'model' | 'effort';
 
 /**
  * How far a /model or /effort choice reaches, narrowest first:
- * - `thread`: this thread only, as a pin its forks inherit.
+ * - `thread`: this thread only, as a pin its branches inherit.
  * - `default`: the chat's default, which new threads and every thread without
  *   a pin of its own follow; this thread drops its pin to follow it too.
  * - `chat`: the chat's default, with every thread's pin in the chat dropped.
@@ -356,7 +356,7 @@ class UserPreferencesManager {
   }
 
   /**
-   * Start `to` with the settings `from` chose for itself — for a thread forked
+   * Start `to` with the settings `from` chose for itself — for a thread branched
    * off another, which should carry on with the same model and transport. A
    * chat-wide `from` copies nothing: `to` falls back to it anyway.
    */

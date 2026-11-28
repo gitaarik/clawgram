@@ -40,15 +40,15 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { isClaudeAuthError } from '../claude/claude-auth.js';
 
-export const FORK_KEYBOARD = { inline_keyboard: [[{ text: '🌱 Branch', callback_data: 'fork:pick' }]] };
+export const BRANCH_KEYBOARD = { inline_keyboard: [[{ text: '🌱 Branch', callback_data: 'branch:pick' }]] };
 
 /**
- * The buttons on the banner where a chat switched conversations: fork that
+ * The buttons on the banner where a chat switched conversations: branch that
  * point again, or open the tree of branches it belongs to.
  */
 export const BRANCH_MARKER_KEYBOARD = {
   inline_keyboard: [[
-    { text: '🌱 Branch', callback_data: 'fork:pick' },
+    { text: '🌱 Branch', callback_data: 'branch:pick' },
     { text: '🌳 Tree', callback_data: 'tree:show' },
   ]],
 };
@@ -96,7 +96,7 @@ interface PlannedSuggestion {
  * Register a suggestion in the pending-suggestions store and decide how it
  * reaches the user: on a button when it fits there whole, otherwise on a card
  * of its own. Returns null when there is no suggestion for this turn (the
- * caller still gets its fork button).
+ * caller still gets its branch button).
  */
 function planSuggestion(
   sessionKey: string,
@@ -141,7 +141,7 @@ interface StreamState {
   /**
    * The last message this sender posted under the bubble during the turn —
    * prose flushed ahead of a question, mostly. A turn that writes nothing
-   * after that puts its fork button here, not on the bubble above it.
+   * after that puts its branch button here, not on the bubble above it.
    */
   lastPostId: number | null;
   /** A refresh held back by the edit throttle, due when the throttle allows. */
@@ -361,7 +361,7 @@ export class MessageSender {
       }
     }
     // Posted during a turn, this is the lowest message of the turn so far:
-    // finishStreaming anchors the fork button here when nothing follows it.
+    // finishStreaming anchors the branch button here when nothing follows it.
     const sessionKey = getSessionKeyFromCtx(ctx)?.sessionKey;
     const state = sessionKey ? this.streamStates.get(sessionKey) : undefined;
     if (state && lastMessageId !== null) state.lastPostId = lastMessageId;
@@ -376,9 +376,9 @@ export class MessageSender {
    *
    * Safe to call when there's no active claudeSessionId or JSONL yet — we
    * silently skip in that case so the assistant turn isn't blocked by a
-   * fork-tracking edge case.
+   * branch-tracking edge case.
    */
-  async attachForkButton(
+  async attachBranchButton(
     ctx: Context,
     sessionKey: string,
     messageId: number | null | undefined,
@@ -400,7 +400,7 @@ export class MessageSender {
     });
 
     // A suggestion short enough to read on a button goes on a row above the
-    // fork button, so it is the primary call-to-action and fork stays as the
+    // branch button, so it is the primary call-to-action and branch stays as the
     // secondary affordance. A longer one is not put here at all — it would
     // arrive clipped — and {@link sendSuggestionCard} gives it its own
     // message instead.
@@ -411,8 +411,8 @@ export class MessageSender {
         callback_data: `sgt:${suggestion.id}`,
       }]);
     }
-    rows.push([{ text: '🌱 Branch', callback_data: 'fork:pick' }]);
-    const replyMarkup = rows.length === 1 ? FORK_KEYBOARD : { inline_keyboard: rows };
+    rows.push([{ text: '🌱 Branch', callback_data: 'branch:pick' }]);
+    const replyMarkup = rows.length === 1 ? BRANCH_KEYBOARD : { inline_keyboard: rows };
 
     try {
       await ctx.api.editMessageReplyMarkup(
@@ -424,7 +424,7 @@ export class MessageSender {
       // "message is not modified" or "message to edit not found" — non-fatal.
       const msg = err instanceof Error ? err.message.toLowerCase() : '';
       if (!msg.includes('not modified') && !msg.includes('not found') && !msg.includes('message_id_invalid')) {
-        console.debug('[Fork] attachForkButton edit failed:', err instanceof Error ? err.message : err);
+        console.debug('[Branch] attachBranchButton edit failed:', err instanceof Error ? err.message : err);
       }
     }
   }
@@ -1051,7 +1051,7 @@ export class MessageSender {
 
     // Track the last Telegram message we posted in this turn so the /branch
     // button can be anchored to the final user-visible message (so a tap
-    // forks AT that point, not at some earlier chunk).
+    // branches AT that point, not at some earlier chunk).
     let lastMessageId: number | null = state.messageId;
 
     // Registered once, past the early returns above: an entry planned for a
@@ -1107,12 +1107,12 @@ export class MessageSender {
     }
 
     // Everything the turn had to say went out before a question was asked,
-    // and the answer ended it: the final text is empty, and the fork button
+    // and the answer ended it: the final text is empty, and the branch button
     // belongs under that prose, not on the "Done" bubble above it and the
     // question.
     if (!finalContent.trim() && state.lastPostId !== null) lastMessageId = state.lastPostId;
 
-    await this.attachForkButton(ctx, sessionKey, lastMessageId, suggestion);
+    await this.attachBranchButton(ctx, sessionKey, lastMessageId, suggestion);
     await this.sendSuggestionCard(ctx, suggestion);
 
     this.streamStates.delete(sessionKey);

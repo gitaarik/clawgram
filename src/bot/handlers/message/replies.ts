@@ -22,7 +22,7 @@ import {
 } from '../command.handler.js';
 
 // Handle reply to project ForceReply prompt
-export async function handleProjectReply(ctx: Context, sessionKey: string, projectPath: string): Promise<void> {
+export async function handleDirReply(ctx: Context, sessionKey: string, projectPath: string): Promise<void> {
   let resolvedPath = projectPath.trim();
 
   // Handle ~ expansion

@@ -351,7 +351,7 @@ describe('the card buttons', () => {
   });
 
   it('ignores callback data for another feature', async () => {
-    const { ctx, answerCallbackQuery } = makeCallbackCtx('rebuild:1');
+    const { ctx, answerCallbackQuery } = makeCallbackCtx('botrebuild:1');
     await handleAccessCallback(ctx);
     expect(answerCallbackQuery).not.toHaveBeenCalled();
   });

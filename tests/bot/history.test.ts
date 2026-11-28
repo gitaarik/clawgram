@@ -23,7 +23,7 @@ vi.mock('os', async (importOriginal) => {
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'telecoder-recap-'));
 process.env.TELECODER_TEST_HOME = home;
 
-const { handleRecap } = await import('../../src/bot/handlers/command/session.js');
+const { handleHistory } = await import('../../src/bot/handlers/command/session.js');
 const { sessionManager } = await import('../../src/claude/session-manager.js');
 const { sessionJsonlPath } = await import('../../src/claude/session-jsonl.js');
 const { userPreferences } = await import('../../src/providers/user-preferences.js');
@@ -92,7 +92,7 @@ function chatWithTranscript(command: string, lines: string[] = TRANSCRIPT) {
 describe('/history', () => {
   it('shows each exchange with only what you sent', async () => {
     const { ctx, reply } = chatWithTranscript('/history');
-    await handleRecap(ctx);
+    await handleHistory(ctx);
     const yours = reply.mock.calls.filter(([text]) => text.startsWith('You:'));
     expect(yours.map(([text]) => text)).toEqual([
       'You: Plan the parser',
@@ -111,7 +111,7 @@ describe('/history', () => {
     const { ctx, reply } = chatWithTranscript('/history', [
       rec('user', 'Where is it?'), rec('assistant', 'In **src/parser.ts**, see `parse()`.'),
     ]);
-    await handleRecap(ctx);
+    await handleHistory(ctx);
     const answer = reply.mock.calls.find(([text]) => text.startsWith('In src/parser.ts'));
     expect(answer?.[0]).toBe('In src/parser.ts, see parse().');
     expect(answer?.[1]).toEqual({
@@ -138,7 +138,7 @@ describe('/history', () => {
     it('with the status line and the context in it, after the last reply', async () => {
       const { ctx, reply, chat } = chatWithTranscript('/history', CONVERSATION);
       showAll(chat);
-      await handleRecap(ctx);
+      await handleHistory(ctx);
 
       const sent = reply.mock.calls.map(([text]) => text);
       const lastReply = sent.findIndex((text) => text.includes('Shipped'));
@@ -151,14 +151,14 @@ describe('/history', () => {
     it('with the figure of the point a jump landed on, not the one last shown', async () => {
       const { ctx, reply, chat, project } = chatWithTranscript('/history', CONVERSATION);
       showAll(chat);
-      await handleRecap(ctx);
+      await handleHistory(ctx);
 
-      // What a fork or a /tree jump does: a log of its own, and the provider's state dropped.
+      // What a branch or a /tree jump does: a log of its own, and the provider's state dropped.
       writeLog(project, `branch-${chat}`, CONVERSATION.slice(0, 2));
       sessionManager.setClaudeSessionId(String(chat), `branch-${chat}`);
       clearConversation(String(chat));
       reply.mockClear();
-      await handleRecap(ctx);
+      await handleHistory(ctx);
 
       const sent = reply.mock.calls.map(([text]) => text);
       expect(sent.at(-1)).toContain('▸ Plan the parser');
@@ -170,7 +170,7 @@ describe('/history', () => {
       const { ctx, reply, chat } = chatWithTranscript('/history', CONVERSATION);
       userPreferences.setVerbosity(chat, 'quiet');
       userPreferences.setShowStatusLine(chat, false);
-      await handleRecap(ctx);
+      await handleHistory(ctx);
 
       expect(reply.mock.calls.at(-1)![0]).toContain('Shipped');
     });

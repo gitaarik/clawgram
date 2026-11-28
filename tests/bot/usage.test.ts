@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseCostOutput, explainMissingTotals } from '../../src/bot/handlers/command/cost.js';
+import { parseCostOutput, explainMissingTotals } from '../../src/bot/handlers/command/usage.js';
 import type { CostSession } from '../../src/claude/cost-overlay-scraper.js';
 
 /** Real `claude -p /cost` output on a subscription account (2.1.251). */

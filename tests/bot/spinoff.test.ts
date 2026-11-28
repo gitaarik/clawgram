@@ -43,7 +43,7 @@ process.env.TELECODER_TEST_HOME = home;
 const PROJECT = path.join(home, 'project');
 fs.mkdirSync(PROJECT);
 
-const { handleSpinoffCommand, spinoffCompactFocus } = await import('../../src/bot/handlers/fork.handler.js');
+const { handleSpinoffCommand, spinoffCompactFocus } = await import('../../src/bot/handlers/branch.handler.js');
 const { sessionManager } = await import('../../src/claude/session-manager.js');
 const { sessionJsonlPath } = await import('../../src/claude/session-jsonl.js');
 const { messageOffsets } = await import('../../src/claude/message-offsets.js');
@@ -110,7 +110,7 @@ const asCtx = (fake: object) => fake as unknown as Context;
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 describe('/spinoff', () => {
-  it('forks into a new thread, compacts it around the task, then sends the task', async () => {
+  it('branches into a new thread, compacts it around the task, then sends the task', async () => {
     const chatId = 701;
     sourceChat(chatId);
     const before = sessionManager.getSession(String(chatId))?.claudeSessionId;
@@ -194,7 +194,7 @@ describe('/spinoff', () => {
     expect(uuidsIn(sessionJsonlPath(PROJECT, thread.claudeSessionId!))).toEqual(['u1']);
   });
 
-  it("says so when the reply is to a message that isn't a fork point", async () => {
+  it("says so when the reply is to a message that isn't a branch point", async () => {
     const chatId = 706;
     sourceChat(chatId);
     const ctx = command(chatId, '/spinoff Z', { replyTo: { message_id: 71 } });

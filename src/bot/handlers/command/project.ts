@@ -87,8 +87,8 @@ function projectOpenedMessage(lead: string, name: string, sessionKey: string): E
     .build();
 }
 
-export async function handleProjectCallback(ctx: Context): Promise<void> {
-  const cb = parseCallback(ctx, 'project:');
+export async function handleDirCallback(ctx: Context): Promise<void> {
+  const cb = parseCallback(ctx, 'dir:');
   if (!cb) return;
   const { sessionKey, data } = cb;
 
@@ -297,45 +297,45 @@ function buildProjectBrowserKeyboard(state: ProjectBrowserState, entries: string
 
     if (first) {
       const index = pageOffset + i;
-      row.push({ text: `📁 ${shortenName(first)}`, callback_data: `project:open:${index}` });
+      row.push({ text: `📁 ${shortenName(first)}`, callback_data: `dir:open:${index}` });
     }
     if (second) {
       const index = pageOffset + i + 1;
-      row.push({ text: `📁 ${shortenName(second)}`, callback_data: `project:open:${index}` });
+      row.push({ text: `📁 ${shortenName(second)}`, callback_data: `dir:open:${index}` });
     }
     if (row.length > 0) rows.push(row);
   }
 
   const navRow: { text: string; callback_data: string }[] = [];
   if (state.current !== state.root) {
-    navRow.push({ text: '⬆️ Up', callback_data: 'project:up' });
+    navRow.push({ text: '⬆️ Up', callback_data: 'dir:up' });
   }
-  navRow.push({ text: '✅ Use this folder', callback_data: 'project:use' });
+  navRow.push({ text: '✅ Use this folder', callback_data: 'dir:use' });
   const isFav = projectFavorites.has(sessionKey, state.current);
   navRow.push({
     text: isFav ? '★ Unfavorite' : '⭐ Favorite',
-    callback_data: isFav ? 'project:fav-del-here' : 'project:fav-add-here',
+    callback_data: isFav ? 'dir:fav-del-here' : 'dir:fav-add-here',
   });
   rows.push(navRow);
 
   const utilRow: { text: string; callback_data: string }[] = [
-    { text: '⭐ Favorites', callback_data: 'project:favorites' },
-    { text: '✍️ Enter path', callback_data: 'project:manual' },
+    { text: '⭐ Favorites', callback_data: 'dir:favorites' },
+    { text: '✍️ Enter path', callback_data: 'dir:manual' },
   ];
   rows.push(utilRow);
 
   const pageRow: { text: string; callback_data: string }[] = [];
   if (state.page > 0) {
-    pageRow.push({ text: '◀️ Prev', callback_data: 'project:page:prev' });
+    pageRow.push({ text: '◀️ Prev', callback_data: 'dir:page:prev' });
   }
   if (state.page < totalPages - 1) {
-    pageRow.push({ text: 'Next ▶️', callback_data: 'project:page:next' });
+    pageRow.push({ text: 'Next ▶️', callback_data: 'dir:page:next' });
   }
   if (pageRow.length > 0) {
     rows.push(pageRow);
   }
 
-  rows.push([{ text: '🔄 Refresh', callback_data: 'project:refresh' }]);
+  rows.push([{ text: '🔄 Refresh', callback_data: 'dir:refresh' }]);
 
   return { inline_keyboard: rows };
 }
@@ -385,17 +385,17 @@ function buildFavoritesScreen(sessionKey: string): { text: EntityMessage; reply_
     const fav = favorites[i];
     const name = path.basename(fav.path) || fav.path;
     rows.push([
-      { text: `📁 ${shortenName(name, 28)}`, callback_data: `project:fav-use:${i}` },
-      { text: '🗑️', callback_data: `project:fav-del:${i}` },
+      { text: `📁 ${shortenName(name, 28)}`, callback_data: `dir:fav-use:${i}` },
+      { text: '🗑️', callback_data: `dir:fav-del:${i}` },
     ]);
   }
 
   const actionRow: { text: string; callback_data: string }[] = [];
   if (currentPath && !currentIsFav) {
-    actionRow.push({ text: '⭐ Add current', callback_data: 'project:fav-add-current' });
+    actionRow.push({ text: '⭐ Add current', callback_data: 'dir:fav-add-current' });
   }
-  actionRow.push({ text: '🗂️ Browse', callback_data: 'project:browse' });
-  actionRow.push({ text: '✍️ Enter path', callback_data: 'project:manual' });
+  actionRow.push({ text: '🗂️ Browse', callback_data: 'dir:browse' });
+  actionRow.push({ text: '✍️ Enter path', callback_data: 'dir:manual' });
   rows.push(actionRow);
 
   return { text: text.build(), reply_markup: { inline_keyboard: rows } };
@@ -425,7 +425,7 @@ async function sendProjectManualPrompt(ctx: Context): Promise<void> {
   }
   prompt.add('\n\n👇 ').italic('Enter the path below:');
 
-  await sendForceReplyPrompt(ctx, 'project', prompt.build(), '/home/user/projects/myapp');
+  await sendForceReplyPrompt(ctx, 'dir', prompt.build(), '/home/user/projects/myapp');
 }
 
 function getProjectState(sessionKey: string): ProjectBrowserState {
@@ -472,7 +472,7 @@ function syncProjectStateToSession(sessionKey: string): void {
   }
 }
 
-export async function handleProject(ctx: Context): Promise<void> {
+export async function handleDir(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) return;
   const { sessionKey } = keyInfo;

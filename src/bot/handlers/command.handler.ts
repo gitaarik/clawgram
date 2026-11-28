@@ -45,30 +45,30 @@ export {
 } from './command/topic.js';
 export { handleBotName } from './command/botname.js';
 export { handleAllow, handleDeny, handleMembers } from './command/access.js';
-export { handleCost, parseCostOutput } from './command/cost.js';
+export { handleUsage, parseCostOutput } from './command/usage.js';
 export { handleTasks, handleTasksCallback, handleShells, handleShellsCallback } from './command/tasks.js';
 export { handleBtw, btwLabel, formatSideAnswer } from './command/btw.js';
 export {
-  handleProject,
-  handleProjectCallback,
+  handleDir,
+  handleDirCallback,
 } from './command/project.js';
 export {
-  handleUpdate,
-  handleUpdateCallback,
+  handleBotUpdate,
+  handleBotUpdateCallback,
   handleBotStatus,
-  handleVersion,
-  handleRestartBot,
-  handleRestartBotCallback,
+  handleBotVersion,
+  handleBotRestart,
+  handleBotRestartCallback,
   handleRestartCallback,
   handleStartupCallback,
-  handleRebuild,
-  handleRebuildCallback,
+  handleBotRebuild,
+  handleBotRebuildCallback,
 } from './command/admin.js';
 export {
   handleClear,
   handleClearCallback,
-  handleRecap,
-  handleSync,
+  handleHistory,
+  handleResend,
   handleTerminal,
 } from './command/session.js';
 export { handleResume, handleResumeCallback } from './command/resume.js';
@@ -81,8 +81,8 @@ export {
   handleVerbosityCallback,
   handleSuggestions,
   handleSuggestionsCallback,
-  handleStatusLine,
-  handleStatusLineCallback,
+  handleFooter,
+  handleFooterCallback,
   sendStatusLine,
 } from './command/settings.js';
 export {
@@ -118,7 +118,7 @@ export async function handleStart(ctx: Context): Promise<void> {
   await replyFormatted(ctx, back.text, back.options);
 }
 
-export async function handleStatus(ctx: Context): Promise<void> {
+export async function handleInfo(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) {
     await ctx.reply('❌ Could not determine chat context for /info.');
@@ -211,7 +211,7 @@ export async function handleStatus(ctx: Context): Promise<void> {
 
     await replyFormatted(ctx, status.build());
   } catch (err) {
-    console.error('[Status] Error:', err);
+    console.error('[Info] Error:', err);
     const msg = err instanceof Error ? err.message : String(err);
     await ctx.reply(`❌ /info failed: ${msg}`).catch(() => {});
   }
@@ -248,7 +248,7 @@ export async function handleCommands(ctx: Context): Promise<void> {
 }
 
 /** Show the current permission-gate state and the patterns it enforces. */
-export async function handlePermissions(ctx: Context): Promise<void> {
+export async function handleGate(ctx: Context): Promise<void> {
   const { isPermissionGateEnabled, isPermissionGateImplicit, listDangerousPatterns } =
     await import('../../claude/permission-gate.js');
   const { getAdminIds, getApproverIds, getGuestIds, hasGuestUsers, isAdmin, isApprover } =

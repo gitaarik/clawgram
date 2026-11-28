@@ -211,25 +211,25 @@ export function renderView(view: CleanupView): { text: EntityMessage; keyboard: 
 
   const keyboard: InlineKeyboardButton[][] = view.rows.map((row, i) => [{
     text: `${view.ticked.has(i) ? '☑️' : '⬜'} ${row.verdict === 'open' ? '⚠️ ' : ''}${cutLabel(row.name, MAX_LABEL_CHARS)} · ${formatSpan(row.idleMs)}`,
-    callback_data: `cleanup:${view.id}:t:${i}`,
+    callback_data: `threadcleanup:${view.id}:t:${i}`,
   }]);
   if (view.rows.length > 1) {
     keyboard.push([
-      { text: '☑️ All', callback_data: `cleanup:${view.id}:all` },
-      { text: '⬜ None', callback_data: `cleanup:${view.id}:none` },
+      { text: '☑️ All', callback_data: `threadcleanup:${view.id}:all` },
+      { text: '⬜ None', callback_data: `threadcleanup:${view.id}:none` },
     ]);
   }
   const count = view.ticked.size;
   keyboard.push([
-    ...(count > 0 ? [{ text: `🗑️ Delete ${count}`, callback_data: `cleanup:${view.id}:go` }] : []),
-    { text: '✗ Cancel', callback_data: `cleanup:${view.id}:x` },
+    ...(count > 0 ? [{ text: `🗑️ Delete ${count}`, callback_data: `threadcleanup:${view.id}:go` }] : []),
+    { text: '✗ Cancel', callback_data: `threadcleanup:${view.id}:x` },
   ]);
   return { text: text.build(), keyboard };
 }
 
 // ── /threadcleanup ─────────────────────────────────────────────────────────────
 
-export async function handleCleanup(ctx: Context): Promise<void> {
+export async function handleThreadCleanup(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) return;
   const { chatId, sessionKey } = keyInfo;
@@ -318,10 +318,10 @@ export async function deleteTicked(api: Api, view: CleanupView): Promise<EntityM
   return text.build();
 }
 
-export async function handleCleanupCallback(ctx: Context): Promise<void> {
-  const cb = parseCallback(ctx, 'cleanup:');
+export async function handleThreadCleanupCallback(ctx: Context): Promise<void> {
+  const cb = parseCallback(ctx, 'threadcleanup:');
   if (!cb) return;
-  const m = /^cleanup:([0-9a-f]+):(t|all|none|go|x)(?::(\d+))?$/.exec(cb.data);
+  const m = /^threadcleanup:([0-9a-f]+):(t|all|none|go|x)(?::(\d+))?$/.exec(cb.data);
   const view = m ? views.get(m[1]!) : undefined;
   if (!m || !view || view.chatId !== cb.chatId || view.expiresAt <= Date.now()) {
     await ctx.answerCallbackQuery({ text: 'This list has expired. Send /threadcleanup again.' }).catch(() => {});
@@ -344,7 +344,7 @@ export async function handleCleanupCallback(ctx: Context): Promise<void> {
     await editCallbackMessage(ctx, `🧹 Deleting ${view.ticked.size} thread${view.ticked.size === 1 ? '' : 's'}…`).catch(() => {});
     const report = await deleteTicked(ctx.api, view);
     await editCallbackMessage(ctx, report).catch((err: unknown) => {
-      console.error('[Cleanup] Could not post the report:', sanitizeError(err));
+      console.error('[ThreadCleanup] Could not post the report:', sanitizeError(err));
     });
     return;
   }

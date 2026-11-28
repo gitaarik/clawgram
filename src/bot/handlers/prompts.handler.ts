@@ -42,8 +42,8 @@ import {
   userPromptsIn,
   type UserPrompt,
 } from '../../claude/session-jsonl.js';
-import { splitsAlong, transcriptDir, treeOf, type ForkTree } from '../../claude/fork-tree.js';
-import type { PendingFork } from '../../claude/pending-forks.js';
+import { splitsAlong, transcriptDir, treeOf, type BranchTree } from '../../claude/branch-tree.js';
+import type { PendingBranch } from '../../claude/pending-branches.js';
 import { EntityText, joinMessages, plain, type EntityMessage } from '../../telegram/entities.js';
 import { replyFormatted } from '../../telegram/send.js';
 import { buildLetterKeyboard, optionLetter } from '../../telegram/lettered-options.js';
@@ -51,7 +51,7 @@ import { cutLabel, promptLabel } from '../../telegram/prompt-label.js';
 import { getSessionTopic } from './command.handler.js';
 import { formatTimeAgo } from './command/shared.js';
 import { NO_PROJECT_MESSAGE, whereChatIs } from './session-guard.js';
-import { LEFT_ABOVE, loadFork, replyQuote, youLine } from './fork.handler.js';
+import { LEFT_ABOVE, loadBranch, replyQuote, youLine } from './branch.handler.js';
 import { showTreeButton } from './tree.handler.js';
 import { refuseWhileBusy, sendView, type Keyboard, type View } from './view.js';
 
@@ -91,8 +91,8 @@ export interface Conversation {
   raw: string;
   /** Its prompts, oldest first. */
   prompts: Prompt[];
-  /** The tree it's part of, once it has been forked. */
-  tree?: ForkTree;
+  /** The tree it's part of, once it has been branched. */
+  tree?: BranchTree;
 }
 
 /** The first 8 characters of a session id: enough to find it among one project's transcripts. */
@@ -118,14 +118,14 @@ function readConversation(projectPath: string, sessionId: string): Conversation 
   // A branch splitting off anywhere between one prompt and the next splits off
   // during the first one's exchange.
   const tree = treeOf(projectPath, sessionId);
-  const forked = tree && tree.transcripts.size > 1 ? tree : undefined;
-  const splits = forked ? splitsAlong(forked, sessionId) : [];
+  const branched = tree && tree.transcripts.size > 1 ? tree : undefined;
+  const splits = branched ? splitsAlong(branched, sessionId) : [];
   const prompts = turns.map((p, i) => {
     const next = turns[i + 1]?.line ?? Infinity;
     return { ...p, branched: splits.some((s) => s.line >= p.line && s.line < next) };
   });
 
-  return { projectPath, sessionId, raw, prompts, tree: forked };
+  return { projectPath, sessionId, raw, prompts, tree: branched };
 }
 
 /**
@@ -383,7 +383,7 @@ async function onBranch(
   if (await refuseWhileBusy(ctx, sessionKey)) return;
 
   const jsonl = cutAfter(conversation, prompt);
-  const fork: PendingFork = {
+  const branch: PendingBranch = {
     fromBotName: config.BOT_NAME,
     fromBotId: BOT_ID,
     fromChatId: ctx.chat?.id,
@@ -395,6 +395,6 @@ async function onBranch(
   };
   // Above the banner is the conversation branched from, unless the chat had
   // moved on from it before the tap.
-  await loadFork(ctx, sessionKey, fork, onIt ? {} : { above: LEFT_ABOVE });
+  await loadBranch(ctx, sessionKey, branch, onIt ? {} : { above: LEFT_ABOVE });
   await ctx.answerCallbackQuery({ text: 'Branched.' });
 }

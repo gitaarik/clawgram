@@ -71,7 +71,7 @@
  * new reply, without a buzz the second time.
  *
  * A message doesn't have to wait for the turn at all. "Ask as /btw" answers it
- * on the side straight away, and "Ask in a fork" sends it to a new thread whose
+ * on the side straight away, and "Ask in a branch" sends it to a new thread whose
  * conversation is this one as it stood before the running turn, so the two carry
  * on side by side. Either way it leaves the line, as a taken-back message does.
  * What does the asking lives with the handlers, which hand it in through
@@ -121,8 +121,8 @@ const OWN_TURN_CEILING_MS = 30 * 60_000;
 const REMIND_POLL_MS = 1_000;
 
 const CALLBACK_PREFIX = 'queued:';
-/** A bare message id is Take back, which is what acks already in chats carry. */
-const CALLBACK_PATTERN = /^queued:(?:(park|send|drop|btw|fork|steer):)?(\d+)$/;
+/** A bare message id is Take back. */
+const CALLBACK_PATTERN = /^queued:(?:(park|send|drop|btw|branch|steer):)?(\d+)$/;
 
 const BEHIND_TURN = '⏳ Queued behind the running turn.';
 const BEHIND_OWN_TURN = '⏳ Queued behind a turn Claude started itself.';
@@ -148,7 +148,7 @@ const SENT_IN_PLACE = '⚡ Sent in place of the turn.';
 const DROPPED = '🗑 Dropped before it reached Claude.';
 const NOT_YOURS = 'Only the person who sent this, or an admin, can do that.';
 const ASKED_AS_BTW = '💬 Asked as /btw instead. The answer is below.';
-const ASKED_IN_FORK = '🌱 Asked in a branch instead:';
+const ASKED_IN_BRANCH = '🌱 Asked in a branch instead:';
 
 /** An update carrying a message, the only kind this file holds on to. */
 type MessageUpdate = Update & { message: NonNullable<Update['message']> };
@@ -167,9 +167,9 @@ interface QueuedMessage {
   parked: boolean;
   /** Plain text, which is all /btw takes. */
   canBtw: boolean;
-  /** In a chat where a fork gets a thread of its own. */
-  canFork: boolean;
-  /** A fork is being opened for it: it keeps its place until that works out. */
+  /** In a chat where a branch gets a thread of its own. */
+  canBranch: boolean;
+  /** A branch is being opened for it: it keeps its place until that works out. */
   diverting: boolean;
   /** Going in place of the turn, which is being stopped for it. */
   steering: boolean;
@@ -223,7 +223,7 @@ const inFlight = new Map<SessionKey, number>();
 /** Replays a message on Send, and posts the questions. */
 let botRef: Bot | undefined;
 
-/** Where "Ask as /btw" and "Ask in a fork" send a message. */
+/** Where "Ask as /btw" and "Ask in a branch" send a message. */
 export interface QueuedDiverters {
   /** Answer it on the side, alongside the running turn. */
   btw(ctx: Context, sessionKey: SessionKey, question: string): Promise<void>;
@@ -231,7 +231,7 @@ export interface QueuedDiverters {
    * Open a thread with the conversation as it stood before the running turn,
    * ready for the message, which is sent there once this resolves.
    */
-  fork(ctx: Context, sessionKey: SessionKey, message: Message):
+  branch(ctx: Context, sessionKey: SessionKey, message: Message):
     Promise<{ threadId: number; name: string; link?: string } | { error: string }>;
 }
 
@@ -287,8 +287,8 @@ function ackKeyboard(entry: QueuedMessage) {
   if (entry.canBtw && diverters) {
     second.push({ text: '💬 Ask as /btw', callback_data: `${CALLBACK_PREFIX}btw:${entry.messageId}` });
   }
-  if (entry.canFork && diverters) {
-    second.push({ text: '🌱 Ask in a branch', callback_data: `${CALLBACK_PREFIX}fork:${entry.messageId}` });
+  if (entry.canBranch && diverters) {
+    second.push({ text: '🌱 Ask in a branch', callback_data: `${CALLBACK_PREFIX}branch:${entry.messageId}` });
   }
   // Last, as the one that stops something.
   const steer = [{ text: '⚡ Interrupt & send', callback_data: `${CALLBACK_PREFIX}steer:${entry.messageId}` }];
@@ -350,7 +350,7 @@ function noteArrival(ctx: Context): QueuedMessage | null {
     takenBack: false,
     parked: false,
     canBtw: forClaude && msg.text !== undefined && msg.text.trim() !== '' && !command,
-    canFork: forClaude && !command && ctx.chat?.type === 'private' && ctx.me?.has_topics_enabled === true,
+    canBranch: forClaude && !command && ctx.chat?.type === 'private' && ctx.me?.has_topics_enabled === true,
     diverting: false,
     steering,
     ackTimer: null,
@@ -799,7 +799,7 @@ export const holdQueuedMessage: MiddlewareFn<Context> = async (ctx, next) => {
   const msg = ctx.message;
   const chatId = ctx.chat?.id;
   const found = msg && chatId !== undefined ? queued.get(entryKey(chatId, msg.message_id)) : undefined;
-  // A message asked in a fork arrives again under its own id, in the fork's
+  // A message asked in a branch arrives again under its own id, in the branch's
   // thread, while the original is still being dropped here.
   const entry = found?.sessionKey === getSessionKeyFromCtx(ctx)?.sessionKey ? found : undefined;
   if (!entry) return next();
@@ -1035,7 +1035,7 @@ async function steerSetAside(ctx: Context, key: string, message: ParkedMessage):
  */
 function sendIntoThread(update: MessageUpdate, threadId: number): void {
   void replayIntoThread(update, threadId).catch((err: unknown) => {
-    console.error(`[Queued] Sending message ${update.message.message_id} into the fork failed:`, sanitizeError(err));
+    console.error(`[Queued] Sending message ${update.message.message_id} into the branch failed:`, sanitizeError(err));
   });
 }
 
@@ -1058,7 +1058,7 @@ export async function replayIntoThread(update: Update, threadId: number, changes
   await botRef.handleUpdate(copy);
 }
 
-async function handleForkTap(ctx: Context, key: string): Promise<void> {
+async function handleBranchTap(ctx: Context, key: string): Promise<void> {
   const entry = await claimWaiting(ctx, key);
   if (!entry || !diverters) return;
 
@@ -1066,11 +1066,11 @@ async function handleForkTap(ctx: Context, key: string): Promise<void> {
   // that fails, and doesn't slip through to the running conversation meanwhile.
   entry.diverting = true;
   await ctx.answerCallbackQuery({ text: 'Opening a branch…' });
-  let opened: Awaited<ReturnType<QueuedDiverters['fork']>>;
+  let opened: Awaited<ReturnType<QueuedDiverters['branch']>>;
   try {
-    opened = await diverters.fork(ctx, entry.sessionKey, entry.update.message);
+    opened = await diverters.branch(ctx, entry.sessionKey, entry.update.message);
   } catch (err) {
-    console.error(`[Queued] Fork for message ${entry.messageId} failed:`, sanitizeError(err));
+    console.error(`[Queued] Branch for message ${entry.messageId} failed:`, sanitizeError(err));
     opened = { error: 'Could not open a branch.' };
   }
 
@@ -1089,10 +1089,10 @@ async function handleForkTap(ctx: Context, key: string): Promise<void> {
   entry.diverting = false;
   entry.takenBack = true;
   stopAckTimer(entry);
-  console.log(`[Queued] Asked message ${entry.messageId} in ${entry.sessionKey} in a fork, thread ${opened.threadId}`);
+  console.log(`[Queued] Asked message ${entry.messageId} in ${entry.sessionKey} in a branch, thread ${opened.threadId}`);
   sendIntoThread(entry.update, opened.threadId);
   try {
-    await ctx.editMessageText(`${ASKED_IN_FORK} ${opened.name}`, {
+    await ctx.editMessageText(`${ASKED_IN_BRANCH} ${opened.name}`, {
       reply_markup: {
         inline_keyboard: opened.link ? [[{ text: `Open ${opened.name}`, url: opened.link }]] : [],
       },
@@ -1142,7 +1142,7 @@ export async function handleQueuedCallback(ctx: Context): Promise<void> {
   if (action === 'park') return handleParkTap(ctx, key);
   if (action === 'send' || action === 'drop') return handleReminderTap(ctx, key, action);
   if (action === 'btw') return handleBtwTap(ctx, key);
-  if (action === 'fork') return handleForkTap(ctx, key);
+  if (action === 'branch') return handleBranchTap(ctx, key);
   if (action === 'steer') return handleSteerTap(ctx, key);
   return handleTakeBackTap(ctx, key);
 }

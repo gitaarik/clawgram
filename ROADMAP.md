@@ -36,9 +36,9 @@ Behaviour stays the same, and tests come first where coverage is thin:
 
 | File | Lines |
 |------|-------|
-| `src/claude/pty-provider.ts` | 2,654 |
-| `src/telegram/message-sender.ts` | 1,354 |
-| `src/bot/handlers/fork.handler.ts` | 1,234 |
+| `src/claude/pty-provider.ts` | 2,886 |
+| `src/telegram/message-sender.ts` | 1,206 |
+| `src/bot/handlers/branch.handler.ts` | 1,199 |
 
 ### 4. Codex alongside Claude Code (25–35 h)
 

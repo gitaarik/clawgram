@@ -10,7 +10,7 @@
  * whatever is typed: the bare command pins that new thread (see all-view.ts).
  *
  * A wider level drops the narrower pins it covers, so one "everywhere" brings
- * every thread back in line, forks of pinned threads included. "New threads"
+ * every thread back in line, branches of pinned threads included. "New threads"
  * is the exception: it leaves threads that chose their own model alone.
  */
 
@@ -42,8 +42,6 @@ export type { SettingLevel };
 
 /** Callback-data prefix for the widen-the-scope buttons. */
 export const PREFS_SCOPE_PREFIX = 'pscope:';
-/** The single "apply to all bots" button of earlier builds, still on old messages. */
-export const LEGACY_PREFS_ALL_PREFIX = 'prefs_all:';
 
 /** Telegram's hard cap on callback_data. */
 const CALLBACK_DATA_MAX_BYTES = 64;
@@ -221,7 +219,7 @@ export function buildWidenKeyboard(
   for (let i = 0; i < buttons.length; i += 2) rows.push(buttons.slice(i, i + 2));
   // A thread-level pick there is the thread being started on that model;
   // anything wider left it with nothing to do.
-  if (site.allView && level !== 'thread') rows.push([{ text: '🗑️ Delete this thread', callback_data: 'delthread:confirm' }]);
+  if (site.allView && level !== 'thread') rows.push([{ text: '🗑️ Delete this thread', callback_data: 'threaddelete:confirm' }]);
   return rows.length > 0 ? rows : undefined;
 }
 
@@ -390,8 +388,7 @@ async function describeValue(scope: SettingsScope, setting: SpawnSetting, value:
 }
 
 /**
- * A widen button under a /model or /effort confirmation, or the "apply to
- * all bots" button of earlier builds (read as everywhere). The narrower
+ * A widen button under a /model or /effort confirmation. The narrower
  * change already happened when the message was sent; this applies the wider
  * one and rewrites the message with what it did.
  */
@@ -401,27 +398,11 @@ export async function handlePrefsScopeCallback(ctx: Context): Promise<void> {
   if (!keyInfo || !data) return;
   const { sessionKey } = keyInfo;
 
-  let level: SettingLevel;
-  let rest: string;
-  if (data.startsWith(PREFS_SCOPE_PREFIX)) {
-    rest = data.slice(PREFS_SCOPE_PREFIX.length);
-    const sep = rest.indexOf(':');
-    if (sep === -1) return;
-    const word = rest.slice(0, sep);
-    if (!LEVEL_ORDER.includes(word as SettingLevel)) return;
-    level = word as SettingLevel;
-    rest = rest.slice(sep + 1);
-  } else if (data.startsWith(LEGACY_PREFS_ALL_PREFIX)) {
-    level = 'all';
-    rest = data.slice(LEGACY_PREFS_ALL_PREFIX.length);
-  } else {
-    return;
-  }
-
-  const sep = rest.indexOf(':');
-  if (sep === -1) return;
-  const setting = rest.slice(0, sep);
-  const raw = rest.slice(sep + 1);
+  if (!data.startsWith(PREFS_SCOPE_PREFIX)) return;
+  const [word, setting, ...rest] = data.slice(PREFS_SCOPE_PREFIX.length).split(':');
+  if (!LEVEL_ORDER.includes(word as SettingLevel) || rest.length === 0) return;
+  const level = word as SettingLevel;
+  const raw = rest.join(':');
   if (setting !== 'model' && setting !== 'effort') return;
 
   // 'auto' is how the effort picker spells "no preference"; a model has no

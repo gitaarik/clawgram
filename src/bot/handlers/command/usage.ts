@@ -351,7 +351,7 @@ async function readLiveSessionTotals(
   sessionKey: string,
 ): Promise<{ session: CostSession | null; note: string | null }> {
   const miss = (reason: 'no-session' | 'turn-active' | 'not-ready' | 'unreadable') => {
-    console.warn(`[Cost] no live session totals for ${sessionKey}: ${reason}`);
+    console.warn(`[Usage] no live session totals for ${sessionKey}: ${reason}`);
     return { session: null, note: explainMissingTotals(reason) };
   };
 
@@ -361,12 +361,12 @@ async function readLiveSessionTotals(
     const session = scrapeCostSession(result.screen);
     return session ? { session, note: null } : miss('unreadable');
   } catch (error) {
-    console.warn('[Cost] Could not read the live /cost panel:', sanitizeError(error));
+    console.warn('[Usage] Could not read the live /cost panel:', sanitizeError(error));
     return { session: null, note: explainMissingTotals('unreadable') };
   }
 }
 
-export async function handleCost(ctx: Context): Promise<void> {
+export async function handleUsage(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) return;
   const { sessionKey } = keyInfo;
@@ -389,7 +389,7 @@ export async function handleCost(ctx: Context): Promise<void> {
     if (live.note) report += `\n\n_${live.note}_`;
     await messageSender.sendMessage(ctx, report);
   } catch (error) {
-    console.error('[Cost] Failed to run /cost:', sanitizeError(error));
+    console.error('[Usage] Failed to run /cost:', sanitizeError(error));
     const message = error instanceof Error ? error.message : 'Unknown error';
     const hint = /unknown|unrecognized|command/i.test(message)
       ? '\n\nThis Claude Code build may not support `/cost` yet.'

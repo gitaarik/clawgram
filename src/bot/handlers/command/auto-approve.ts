@@ -60,7 +60,7 @@ export async function handleAutoApprove(ctx: Context): Promise<void> {
   }
 
   if (lowered === 'status') {
-    await handleStatus(ctx, chatId);
+    await handleInfo(ctx, chatId);
     return;
   }
 
@@ -131,7 +131,7 @@ async function handleClose(ctx: Context, chatId: number): Promise<void> {
   await replyFormatted(ctx, b.build());
 }
 
-async function handleStatus(ctx: Context, chatId: number): Promise<void> {
+async function handleInfo(ctx: Context, chatId: number): Promise<void> {
   const window = getWindow(chatId);
   if (!window) {
     const b = heading('🔒', 'Auto-approve is off here.')

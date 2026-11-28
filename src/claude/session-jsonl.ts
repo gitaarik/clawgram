@@ -446,7 +446,7 @@ export function readLastAssistantTurnText(
 
 /**
  * {@link readLastAssistantTurnText} over a transcript already in hand rather
- * than on disk — a fork's cut of one, which has no file until it is loaded.
+ * than on disk — a branch's cut of one, which has no file until it is loaded.
  */
 export function lastAssistantTurnText(raw: string): string | undefined {
   // Walk forward; every real user prompt starts the collection over, so what
@@ -818,7 +818,7 @@ export function readRecentExchanges(
 }
 
 /**
- * The last exchange of a transcript already in hand — a fork's, say — paired
+ * The last exchange of a transcript already in hand — a branch's, say — paired
  * the way /history pairs them, so the two show the same thing.
  */
 export function lastExchangeIn(raw: string): RecapExchange | undefined {
@@ -1082,7 +1082,7 @@ export function turnEndedIn(raw: string): boolean {
 }
 
 /**
- * A transcript whose last turn is still running, as a fork that leaves that
+ * A transcript whose last turn is still running, as a branch that leaves that
  * turn out but knows it's under way: everything up to the last turn that
  * ended, then what opened the running one (the prompt, or a background task
  * reporting back), then `note` as the reply to it.
@@ -1090,14 +1090,14 @@ export function turnEndedIn(raw: string): boolean {
  * The running turn's own records stay out because half a turn doesn't resume:
  * a tool call with no result is one the API turns down. The prompt goes in as
  * its own record, copied whole, rather than quoted in the next message, so
- * however long it is nothing blurs it into what's sent next, and the fork
+ * however long it is nothing blurs it into what's sent next, and the branch
  * remembers it through a resume. The reply has no thinking block, since one
  * needs a signature only the API can make.
  *
  * Without anything on disk yet for the running turn, there's nothing to answer
- * with the note, and the fork is the transcript up to the last turn that ended.
+ * with the note, and the branch is the transcript up to the last turn that ended.
  */
-export function forkPastRunningTurn(raw: string, note: string): { jsonl: string; noted: boolean } {
+export function branchPastRunningTurn(raw: string, note: string): { jsonl: string; noted: boolean } {
   const lines = raw.split('\n').filter((line) => line.trim());
   const records = lines.map((line): JsonlRecord | undefined => {
     try { return JSON.parse(line) as JsonlRecord; }
@@ -1136,7 +1136,7 @@ export function forkPastRunningTurn(raw: string, note: string): { jsonl: string;
       stop_reason: 'end_turn',
       stop_sequence: null,
       // The context as it stood before the running prompt, near enough for the
-      // status line until the fork's first turn reports its own.
+      // status line until the branch's first turn reports its own.
       usage: template?.message?.usage ?? { input_tokens: 0, output_tokens: 0 },
     },
     type: 'assistant',

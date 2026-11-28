@@ -196,7 +196,7 @@ function formatSchedule(s: Schedule): EntityMessage {
     .build();
 }
 
-export async function handleSchedule(ctx: Context): Promise<void> {
+export async function handleCron(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) return;
   const { sessionKey } = keyInfo;
@@ -279,7 +279,7 @@ export async function handleSchedule(ctx: Context): Promise<void> {
   await replyFormatted(ctx, b.build());
 }
 
-export async function handleSchedules(ctx: Context): Promise<void> {
+export async function handleCronList(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) return;
   const { sessionKey } = keyInfo;
@@ -294,7 +294,7 @@ export async function handleSchedules(ctx: Context): Promise<void> {
   await replyFormatted(ctx, joinMessages([heading, ...list.map(formatSchedule)]));
 }
 
-export async function handleUnschedule(ctx: Context): Promise<void> {
+export async function handleCronDelete(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) return;
   const { sessionKey } = keyInfo;

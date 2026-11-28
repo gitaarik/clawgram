@@ -1,9 +1,9 @@
 /**
- * /tree draws a forked conversation's branches in one message and takes the
+ * /tree draws a branched conversation's branches in one message and takes the
  * chat back to any point in them.
  *
  * These drive the real handlers, stores and session manager against
- * transcripts written under a scratch home, the way loadFork writes them.
+ * transcripts written under a scratch home, the way loadBranch writes them.
  */
 
 import { describe, it, expect, vi, afterAll, beforeEach } from 'vitest';
@@ -49,7 +49,7 @@ const PROJECT = path.join(home, 'project');
 fs.mkdirSync(PROJECT);
 
 const { handleTreeCommand, handleTreeCallback, renderTree, renderNode } = await import('../../src/bot/handlers/tree.handler.js');
-const { treeOf, preorder } = await import('../../src/claude/fork-tree.js');
+const { treeOf, preorder } = await import('../../src/claude/branch-tree.js');
 const { sessionManager } = await import('../../src/claude/session-manager.js');
 const { sessionHistory } = await import('../../src/claude/session-history.js');
 const { messageOffsets } = await import('../../src/claude/message-offsets.js');
@@ -173,7 +173,7 @@ async function withTranscripts(files: Record<string, string>, body: () => unknow
 
 const BRANCH_MARKER_KEYBOARD = {
   inline_keyboard: [[
-    { text: '🌱 Branch', callback_data: 'fork:pick' },
+    { text: '🌱 Branch', callback_data: 'branch:pick' },
     { text: '🌳 Tree', callback_data: 'tree:show' },
   ]],
 };
@@ -295,7 +295,7 @@ describe('/tree', () => {
     expect(options.reply_markup.inline_keyboard.flat()).toHaveLength(5);
   });
 
-  it('lists the forked conversations when the chat is on one never forked', async () => {
+  it('lists the branched conversations when the chat is on one never branched', async () => {
     chatOn(202, 'solo');
     const command = { chat: { id: 202 }, message: { message_id: 1, text: '/tree' }, reply: vi.fn(async () => ({})) };
     await handleTreeCommand(asCtx(command));
@@ -348,7 +348,7 @@ describe('carrying on a branch', () => {
       MARKER_OPTIONS(),
     );
     expect(lastSent(carry.editMessageText)).toContain('Added the tests.');
-    // The banner's 🌱 forks the branch where it stands.
+    // The banner's 🌱 branches from where the conversation stands.
     expect(messageOffsets.lookup(key, 600)).toMatchObject({ claudeSessionId: 'tests', lineCount: 6 });
   });
 

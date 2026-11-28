@@ -108,7 +108,7 @@ function isPossiblyStale(task: TaskState): boolean {
 function renderTasksList(sessionKey: string, tasks: TaskState[]): { message: EntityMessage; keyboard: { text: string; callback_data: string }[][] } {
   if (tasks.length === 0) {
     // Cross-pointer: a `Bash(run_in_background=true)` shell can outlive its
-    // task entry (npm release scripts, deploys), so the statusline's 🔍 counter
+    // task entry (npm release scripts, deploys), so the status line's 🔍 counter
     // may show > 0 while /tasks is empty. Surface that here so users know
     // where to look next.
     const claudePid = getPtyProvider().getSessionPid(sessionKey);

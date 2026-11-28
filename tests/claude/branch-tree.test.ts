@@ -1,9 +1,9 @@
 /**
- * The fork tree is read off the transcripts: a fork is its source's records up
- * to the fork point, ids intact, so which transcript split from which — and
+ * The branch tree is read off the transcripts: a branch is its source's records up
+ * to the branch point, ids intact, so which transcript split from which — and
  * where — is in the files themselves.
  *
- * Transcripts are written under a scratch home, the way loadFork writes them:
+ * Transcripts are written under a scratch home, the way loadBranch writes them:
  * a copy of the source's lines, carried on with records of its own.
  */
 
@@ -26,12 +26,12 @@ fs.mkdirSync(PROJECT);
 const {
   treeOf,
   treeByRoot,
-  forkedConversations,
+  branchedConversations,
   preorder,
   nodeWhereEnds,
   transcriptUpTo,
   promptsIn,
-} = await import('../../src/claude/fork-tree.js');
+} = await import('../../src/claude/branch-tree.js');
 const { sessionJsonlPath } = await import('../../src/claude/session-jsonl.js');
 
 afterAll(() => {
@@ -78,7 +78,7 @@ write('tests', [BOOKKEEPING, u1, a1, u2, a2, u3, a3]);
 // The same point copied again and never taken further.
 write('copy', [BOOKKEEPING, u1, a1, u2, a2]);
 write('regex', [BOOKKEEPING, u1, a1, u5, a5]);
-// A conversation of its own, never forked.
+// A conversation of its own, never branched.
 write('unrelated', [BOOKKEEPING, rec('x1', 'user', 'Something else'), rec('x2', 'assistant', 'Sure.')]);
 
 describe('treeOf', () => {
@@ -108,7 +108,7 @@ describe('treeOf', () => {
     expect(nodeWhereEnds(tree, 'original')?.id).toBe('a4');
   });
 
-  it('is just the one transcript for a conversation never forked', () => {
+  it('is just the one transcript for a conversation never branched', () => {
     const tree = treeOf(PROJECT, 'unrelated')!;
     expect([...tree.transcripts.keys()]).toEqual(['unrelated']);
     expect(preorder(tree)).toHaveLength(1);
@@ -135,9 +135,9 @@ describe('transcriptUpTo', () => {
 });
 
 describe('finding trees', () => {
-  it('lists only conversations that were forked', () => {
-    const forked = forkedConversations(PROJECT);
-    expect(forked.map((c) => [c.rootId, c.sessionIds.length])).toEqual([['u1', 4]]);
+  it('lists only conversations that were branched', () => {
+    const branched = branchedConversations(PROJECT);
+    expect(branched.map((c) => [c.rootId, c.sessionIds.length])).toEqual([['u1', 4]]);
   });
 
   it('finds a tree by the start of its root uuid, as a button carries it', () => {
@@ -157,7 +157,7 @@ describe('finding trees', () => {
     // Roots sharing their first 8 characters — all a button has room for.
     put('first', [rec('samepfx-1', 'user', 'One'), rec('p1', 'assistant', 'A.')]);
     put('second', [rec('samepfx-2', 'user', 'Two'), rec('p2', 'assistant', 'B.')]);
-    put('second-fork', [rec('samepfx-2', 'user', 'Two'), rec('p2', 'assistant', 'B.'), rec('p3', 'user', 'More'), rec('p4', 'assistant', 'C.')]);
+    put('second-branch', [rec('samepfx-2', 'user', 'Two'), rec('p2', 'assistant', 'B.'), rec('p3', 'user', 'More'), rec('p4', 'assistant', 'C.')]);
 
     expect(treeByRoot(other, 'samepfx-', 'p4')?.rootId).toBe('samepfx-2');
     expect(treeByRoot(other, 'samepfx-', 'p1')?.rootId).toBe('samepfx-1');

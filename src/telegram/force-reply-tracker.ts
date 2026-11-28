@@ -24,7 +24,7 @@ import type { Bot, Context } from 'grammy';
 import type { Formatted } from './send.js';
 import { replyFormatted } from './send.js';
 
-export type ForceReplyFlow = 'project';
+export type ForceReplyFlow = 'dir';
 
 /** Plenty for any realistic number of prompts open at once; bounds the map. */
 const MAX_TRACKED = 200;

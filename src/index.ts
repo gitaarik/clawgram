@@ -28,7 +28,7 @@ import { startScheduledRunner } from './claude/scheduled-runner.js';
 import { setMonitorRelayBot } from './claude/monitor-relay.js';
 import { getPtyProvider } from './providers/claude-provider.js';
 import { setUpdateBannerRelayBot } from './claude/update-banner-relay.js';
-import { startPendingForkWatcher } from './bot/handlers/fork.handler.js';
+import { startPendingBranchWatcher } from './bot/handlers/branch.handler.js';
 import { initPrefsSync } from './providers/prefs-sync.js';
 import { initRestartWhenIdle } from './restart-when-idle.js';
 import { stripParentClaudeSession } from './utils/claude-env.js';
@@ -311,13 +311,13 @@ async function main() {
   // silently consumed by the headless xterm.
   setUpdateBannerRelayBot(bot);
 
-  // Watch for cross-bot fork handoffs landing in our pending-forks file and
+  // Watch for cross-bot branch handoffs landing in our pending-branches file and
   // proactively DM the user so they don't have to message us first to see
   // the offer.
   try {
-    startPendingForkWatcher(bot);
+    startPendingBranchWatcher(bot);
   } catch (err) {
-    console.error('[Fork] Failed to start pending-fork watcher:', err);
+    console.error('[Branch] Failed to start pending-branch watcher:', err);
   }
 
   // Liveness heartbeat: periodically verify the bot can still reach the

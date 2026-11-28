@@ -86,7 +86,7 @@ describe('captureTypedAnswers', () => {
 
   it('leaves an answer to a ForceReply prompt to the flow that asked', async () => {
     const q = openQuestion(10);
-    rememberForceReplyPrompt(CHAT, 77, 'project');
+    rememberForceReplyPrompt(CHAT, 77, 'dir');
     expect(await send('api', { id: 77 })).toBe(true);
     expect(q.taken).toEqual([]);
   });

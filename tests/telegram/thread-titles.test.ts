@@ -137,7 +137,7 @@ describe('thread titles', () => {
     expect(t.editForumTopic).toHaveBeenCalledWith(CHAT, THREAD, { name: 'Thread naming' });
   });
 
-  it("keeps a forked thread's prefix through later renames", async () => {
+  it("keeps a branched thread's prefix through later renames", async () => {
     vi.useFakeTimers();
     const t = await load();
     t.adoptThread(KEY, '🌱 Thread naming', '🌱 ');
@@ -147,8 +147,8 @@ describe('thread titles', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(t.editForumTopic).not.toHaveBeenCalled();
 
-    t.syncThreadTitle(KEY, 'Fork to thread · Testing it');
-    expect(t.editForumTopic).toHaveBeenCalledWith(CHAT, THREAD, { name: '🌱 Fork to thread' });
+    t.syncThreadTitle(KEY, 'Branch to thread · Testing it');
+    expect(t.editForumTopic).toHaveBeenCalledWith(CHAT, THREAD, { name: '🌱 Branch to thread' });
   });
 
   it('puts the project in front, so threads in different projects tell apart', async () => {
@@ -173,10 +173,10 @@ describe('thread titles', () => {
     expect(t.editForumTopic).toHaveBeenCalledWith(CHAT, THREAD, { name: 'sjs' });
   });
 
-  it("puts a fork's prefix before the project", async () => {
+  it("puts a branch's prefix before the project", async () => {
     const t = await load();
 
-    expect(t.threadName('Fork tree · Labels', '🌱 ', 'telecoder')).toBe('🌱 telecoder · Fork tree');
+    expect(t.threadName('Branch tree · Labels', '🌱 ', 'telecoder')).toBe('🌱 telecoder · Branch tree');
     expect(t.threadName('', '🌱 ', 'telecoder')).toBe('🌱 telecoder');
   });
 
@@ -199,7 +199,7 @@ describe('thread titles', () => {
     expect(t.editForumTopic).toHaveBeenLastCalledWith(CHAT, THREAD, { name: 'Cleanup' });
   });
 
-  it("puts the keep mark next to a fork's prefix", async () => {
+  it("puts the keep mark next to a branch's prefix", async () => {
     const t = await load();
     t.adoptThread(KEY, '🌱 Thread naming', '🌱 ');
 

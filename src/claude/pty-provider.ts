@@ -2543,7 +2543,7 @@ export class PtyProvider implements Provider {
 
   /**
    * The last turn's usage, or the session log's when no turn has reported one
-   * since the chat got here: a fork, a /tree jump, a /resume and a restart all
+   * since the chat got here: a branch, a /tree jump, a /resume and a restart all
    * start with nothing cached. The log sizes the point the chat is now at, which
    * after a jump is not the figure it last saw.
    */

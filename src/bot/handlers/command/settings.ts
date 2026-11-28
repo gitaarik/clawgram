@@ -10,7 +10,7 @@ import { Context } from 'grammy';
 import * as path from 'path';
 import { config } from '../../../config.js';
 import { sessionManager } from '../../../claude/session-manager.js';
-import { promptsIn } from '../../../claude/fork-tree.js';
+import { promptsIn } from '../../../claude/branch-tree.js';
 import {
   getEffort,
   isValidEffortLevel,
@@ -320,7 +320,7 @@ function buildStatusLine(
       const used = contextTokens(usage);
       const pct = Math.round((used / usage.contextWindow) * 100);
       // The chart while it's healthy; amber or red once it's grown big
-      // enough that a /clear or fork is worth thinking about.
+      // enough that a /clear or branch is worth thinking about.
       const health = contextHealthColor(used, usage.contextWindow);
       stats.push(`${health === '🟢' ? '📊' : health} ${pct}%`);
     }
@@ -399,20 +399,20 @@ function buildStatusLineMenu(chatId: number, sessionKey: string): { text: Entity
 
   const keyboard: { text: string; callback_data: string }[][] = [
     [
-      { text: enabled ? '✓ Status line: On' : 'Status line: On', callback_data: 'statusline:on' },
-      { text: !enabled ? '✓ Status line: Off' : 'Status line: Off', callback_data: 'statusline:off' },
+      { text: enabled ? '✓ Status line: On' : 'Status line: On', callback_data: 'footer:on' },
+      { text: !enabled ? '✓ Status line: Off' : 'Status line: Off', callback_data: 'footer:off' },
     ],
     [
-      { text: showTopic ? '✓ Show topic: On' : 'Show topic: On', callback_data: 'statusline:topic:on' },
-      { text: !showTopic ? '✓ Show topic: Off' : 'Show topic: Off', callback_data: 'statusline:topic:off' },
+      { text: showTopic ? '✓ Show topic: On' : 'Show topic: On', callback_data: 'footer:topic:on' },
+      { text: !showTopic ? '✓ Show topic: Off' : 'Show topic: Off', callback_data: 'footer:topic:off' },
     ],
     [
-      { text: showPrompt ? '✓ Show last prompts: On' : 'Show last prompts: On', callback_data: 'statusline:prompt:on' },
-      { text: !showPrompt ? '✓ Show last prompts: Off' : 'Show last prompts: Off', callback_data: 'statusline:prompt:off' },
+      { text: showPrompt ? '✓ Show last prompts: On' : 'Show last prompts: On', callback_data: 'footer:prompt:on' },
+      { text: !showPrompt ? '✓ Show last prompts: Off' : 'Show last prompts: Off', callback_data: 'footer:prompt:off' },
     ],
     [
-      { text: showSession ? '✓ Show session: On' : 'Show session: On', callback_data: 'statusline:session:on' },
-      { text: !showSession ? '✓ Show session: Off' : 'Show session: Off', callback_data: 'statusline:session:off' },
+      { text: showSession ? '✓ Show session: On' : 'Show session: On', callback_data: 'footer:session:on' },
+      { text: !showSession ? '✓ Show session: Off' : 'Show session: Off', callback_data: 'footer:session:off' },
     ],
   ];
 
@@ -442,7 +442,7 @@ function buildStatusLineMenu(chatId: number, sessionKey: string): { text: Entity
   return { text, keyboard };
 }
 
-export async function handleStatusLine(ctx: Context): Promise<void> {
+export async function handleFooter(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) return;
   const { chatId, sessionKey } = keyInfo;
@@ -453,15 +453,15 @@ export async function handleStatusLine(ctx: Context): Promise<void> {
   });
 }
 
-export async function handleStatusLineCallback(ctx: Context): Promise<void> {
+export async function handleFooterCallback(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) return;
   const { chatId, sessionKey } = keyInfo;
 
   const data = ctx.callbackQuery?.data;
-  if (!data || !data.startsWith('statusline:')) return;
+  if (!data || !data.startsWith('footer:')) return;
 
-  const action = data.replace('statusline:', '');
+  const action = data.replace('footer:', '');
   let toastText: string;
 
   if (action === 'topic:on' || action === 'topic:off') {

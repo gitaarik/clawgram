@@ -83,7 +83,7 @@ export async function sendRestoreButtons(ctx: Context): Promise<void> {
       },
     });
   } catch (e) {
-    console.debug('[RestartBot] Failed to send restore buttons:', e instanceof Error ? e.message : e);
+    console.debug('[BotRestart] Failed to send restore buttons:', e instanceof Error ? e.message : e);
   }
 }
 
@@ -129,7 +129,7 @@ async function runClaudeUpdate(): Promise<string> {
   });
 }
 
-export async function handleUpdate(ctx: Context): Promise<void> {
+export async function handleBotUpdate(ctx: Context): Promise<void> {
   // An npm install updates itself too; a checkout updates with git pull and
   // /botrebuild, so there /botupdate stays about Claude Code alone.
   if (!isCheckout()) {
@@ -144,15 +144,15 @@ export async function handleUpdate(ctx: Context): Promise<void> {
     reply_markup: {
       inline_keyboard: [
         [
-          { text: '✅ Update', callback_data: 'update:confirm' },
-          { text: '❌ Cancel', callback_data: 'update:cancel' },
+          { text: '✅ Update', callback_data: 'botupdate:confirm' },
+          { text: '❌ Cancel', callback_data: 'botupdate:cancel' },
         ],
       ],
     },
   });
 }
 
-export async function handleUpdateCallback(ctx: Context): Promise<void> {
+export async function handleBotUpdateCallback(ctx: Context): Promise<void> {
   const data = ctx.callbackQuery?.data;
   if (!data) return;
 
@@ -165,15 +165,15 @@ export async function handleUpdateCallback(ctx: Context): Promise<void> {
     // ignore — message may have been edited or deleted
   }
 
-  if (data === 'update:cancel') {
+  if (data === 'botupdate:cancel') {
     await ctx.reply('❌ Update cancelled.');
     return;
   }
-  if (data === 'update:telecoder') {
+  if (data === 'botupdate:telecoder') {
     await updateTeleCoder(ctx);
     return;
   }
-  if (data !== 'update:confirm') return;
+  if (data !== 'botupdate:confirm') return;
 
   const chatId = ctx.chat?.id;
   const ack = await ctx.reply('⬆️ Updating Claude Code…');
@@ -222,13 +222,13 @@ async function offerPackageUpdate(ctx: Context): Promise<void> {
   // Only a global install can replace itself: npx and a local install are
   // updated from wherever they were started.
   const telecoderButton = runner === 'global'
-    ? [{ text: '⬆️ TeleCoder', callback_data: 'update:telecoder' }]
+    ? [{ text: '⬆️ TeleCoder', callback_data: 'botupdate:telecoder' }]
     : [];
   await ctx.reply(lines.join('\n'), {
     reply_markup: {
       inline_keyboard: [
-        [...telecoderButton, { text: '⬆️ Claude Code', callback_data: 'update:confirm' }],
-        [{ text: '❌ Cancel', callback_data: 'update:cancel' }],
+        [...telecoderButton, { text: '⬆️ Claude Code', callback_data: 'botupdate:confirm' }],
+        [{ text: '❌ Cancel', callback_data: 'botupdate:cancel' }],
       ],
     },
   });
@@ -325,7 +325,7 @@ export async function handleBotStatus(ctx: Context): Promise<void> {
   await replyFormatted(ctx, msg.build());
 }
 
-export async function handleVersion(ctx: Context): Promise<void> {
+export async function handleBotVersion(ctx: Context): Promise<void> {
   if (!isCheckout()) {
     await handlePackageVersion(ctx);
     return;
@@ -527,7 +527,7 @@ async function performRestart(ctx: Context, scope: RestartScope): Promise<void> 
   executeRestart(planned.plan);
 }
 
-export async function handleRestartBot(ctx: Context): Promise<void> {
+export async function handleBotRestart(ctx: Context): Promise<void> {
   const args = ctx.message?.text?.split(/\s+/).slice(1).join(' ').trim();
 
   // Cross-bot restart: /botrestart <name> — direct, no menu
@@ -571,8 +571,8 @@ export async function handleRestartBot(ctx: Context): Promise<void> {
       reply_markup: {
         inline_keyboard: [
           [
-            { text: '✅ Restart', callback_data: 'restartbot:one' },
-            { text: '❌ Cancel', callback_data: 'restartbot:cancel' },
+            { text: '✅ Restart', callback_data: 'botrestart:one' },
+            { text: '❌ Cancel', callback_data: 'botrestart:cancel' },
           ],
         ],
       },
@@ -584,15 +584,15 @@ export async function handleRestartBot(ctx: Context): Promise<void> {
   await ctx.reply('🔁 Restart which?', {
     reply_markup: {
       inline_keyboard: [
-        [{ text: '🔧 This instance only', callback_data: 'restartbot:one' }],
-        [{ text: '🌐 All instances', callback_data: 'restartbot:all' }],
-        [{ text: '❌ Cancel', callback_data: 'restartbot:cancel' }],
+        [{ text: '🔧 This instance only', callback_data: 'botrestart:one' }],
+        [{ text: '🌐 All instances', callback_data: 'botrestart:all' }],
+        [{ text: '❌ Cancel', callback_data: 'botrestart:cancel' }],
       ],
     },
   });
 }
 
-export async function handleRestartBotCallback(ctx: Context): Promise<void> {
+export async function handleBotRestartCallback(ctx: Context): Promise<void> {
   const data = ctx.callbackQuery?.data;
   if (!data) return;
 
@@ -605,17 +605,17 @@ export async function handleRestartBotCallback(ctx: Context): Promise<void> {
     // ignore — message may have been edited or deleted
   }
 
-  if (data === 'restartbot:cancel') {
+  if (data === 'botrestart:cancel') {
     await ctx.reply('❌ Restart cancelled.');
     return;
   }
 
-  if (data === 'restartbot:all') {
+  if (data === 'botrestart:all') {
     await performRestart(ctx, 'all');
     return;
   }
 
-  if (data === 'restartbot:one') {
+  if (data === 'botrestart:one') {
     await performRestart(ctx, 'one');
     return;
   }
@@ -773,7 +773,7 @@ async function refuseRebuildOutsideCheckout(ctx: Context): Promise<boolean> {
   return true;
 }
 
-export async function handleRebuild(ctx: Context): Promise<void> {
+export async function handleBotRebuild(ctx: Context): Promise<void> {
   if (await refuseRebuildOutsideCheckout(ctx)) return;
   const args = ctx.message?.text?.split(/\s+/).slice(1).join(' ').trim();
 
@@ -798,8 +798,8 @@ export async function handleRebuild(ctx: Context): Promise<void> {
       reply_markup: {
         inline_keyboard: [
           [
-            { text: '✅ Rebuild', callback_data: 'rebuild:one' },
-            { text: '❌ Cancel', callback_data: 'rebuild:cancel' },
+            { text: '✅ Rebuild', callback_data: 'botrebuild:one' },
+            { text: '❌ Cancel', callback_data: 'botrebuild:cancel' },
           ],
         ],
       },
@@ -811,16 +811,16 @@ export async function handleRebuild(ctx: Context): Promise<void> {
   await ctx.reply('🔄 Rebuild and restart which?', {
     reply_markup: {
       inline_keyboard: [
-        [{ text: '🔧 This instance only', callback_data: 'rebuild:one' }],
-        [{ text: '🌐 All instances', callback_data: 'rebuild:all' }],
-        [{ text: '⏳ All instances, each once it is idle', callback_data: 'rebuild:idle' }],
-        [{ text: '❌ Cancel', callback_data: 'rebuild:cancel' }],
+        [{ text: '🔧 This instance only', callback_data: 'botrebuild:one' }],
+        [{ text: '🌐 All instances', callback_data: 'botrebuild:all' }],
+        [{ text: '⏳ All instances, each once it is idle', callback_data: 'botrebuild:idle' }],
+        [{ text: '❌ Cancel', callback_data: 'botrebuild:cancel' }],
       ],
     },
   });
 }
 
-export async function handleRebuildCallback(ctx: Context): Promise<void> {
+export async function handleBotRebuildCallback(ctx: Context): Promise<void> {
   const data = ctx.callbackQuery?.data;
   if (!data) return;
 
@@ -833,24 +833,24 @@ export async function handleRebuildCallback(ctx: Context): Promise<void> {
     // ignore — message may have been edited or deleted
   }
 
-  if (data === 'rebuild:cancel') {
+  if (data === 'botrebuild:cancel') {
     await ctx.reply('❌ Rebuild cancelled.');
     return;
   }
 
   if (await refuseRebuildOutsideCheckout(ctx)) return;
 
-  if (data === 'rebuild:all') {
+  if (data === 'botrebuild:all') {
     await performRebuild(ctx, 'all');
     return;
   }
 
-  if (data === 'rebuild:one') {
+  if (data === 'botrebuild:one') {
     await performRebuild(ctx, 'one');
     return;
   }
 
-  if (data === 'rebuild:idle') {
+  if (data === 'botrebuild:idle') {
     await performRebuild(ctx, 'idle');
     return;
   }
@@ -858,8 +858,8 @@ export async function handleRebuildCallback(ctx: Context): Promise<void> {
   // The buttons on the "when idle" status message. The launcher redraws that
   // message itself, buttons and all, so a tap only needs an answer when there
   // was nothing left to act on.
-  if (data === 'rebuild:idle_force' || data === 'rebuild:idle_cancel') {
-    const found = await controlIdleRestart(data === 'rebuild:idle_force' ? 'force' : 'cancel');
+  if (data === 'botrebuild:idle_force' || data === 'botrebuild:idle_cancel') {
+    const found = await controlIdleRestart(data === 'botrebuild:idle_force' ? 'force' : 'cancel');
     if (!found) await ctx.reply('Nothing is waiting to restart any more.');
     return;
   }

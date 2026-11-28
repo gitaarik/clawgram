@@ -255,7 +255,7 @@ export async function sendRecapHint(ctx: Context, sessionKey: string): Promise<v
   await replyMd(ctx, '💡 Tip: use `/history` to see your last messages from this session.');
 }
 
-export async function handleRecap(ctx: Context): Promise<void> {
+export async function handleHistory(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) return;
   const { chatId, sessionKey } = keyInfo;
@@ -292,7 +292,7 @@ export async function handleRecap(ctx: Context): Promise<void> {
   await sendRecap(ctx, exchanges);
 
   // End the way a turn ends. A long reply leaves the chat on its tail, with the
-  // prompt it answers scrolled away, and after a jump to a fork or an earlier
+  // prompt it answers scrolled away, and after a jump to a branch or an earlier
   // point the context is no longer the figure last shown.
   const usage = getCachedUsage(sessionKey);
   await sendStatusLine(ctx, chatId, sessionKey, usage, exchanges[exchanges.length - 1]!.user);
@@ -307,7 +307,7 @@ export async function handleRecap(ctx: Context): Promise<void> {
  * a quietly-failed catch-up, or after a bot restart that wiped the relayed
  * tracker.
  */
-export async function handleSync(ctx: Context): Promise<void> {
+export async function handleResend(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) return;
   const { sessionKey } = keyInfo;

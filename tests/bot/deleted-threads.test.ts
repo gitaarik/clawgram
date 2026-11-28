@@ -23,7 +23,7 @@ vi.mock('../../src/providers/user-preferences.js', () => ({ userPreferences: { f
 
 const { forgetThread, isThreadGoneError, watchForDeletedThreads, resetDeletedThreadsForTest } =
   await import('../../src/bot/deleted-threads.js');
-const { handleDeleteThread, handleDeleteThreadCallback, handleKeep } = await import('../../src/bot/handlers/command/thread.js');
+const { handleThreadDelete, handleThreadDeleteCallback, handleThreadKeep } = await import('../../src/bot/handlers/command/thread.js');
 const { isThreadKept, setThreadKept, resetKeptThreadsForTest } = await import('../../src/bot/kept-threads.js');
 
 const CHAT = 37620077;
@@ -147,26 +147,26 @@ describe('/threaddelete', () => {
 
   it('asks first, and says where to send it outside a thread', async () => {
     const outside = ctxFor({});
-    await handleDeleteThread(outside.ctx);
+    await handleThreadDelete(outside.ctx);
     expect(outside.raw.reply).toHaveBeenCalledWith(expect.stringContaining('inside the thread'));
     expect(outside.deleteForumTopic).not.toHaveBeenCalled();
 
     const inside = ctxFor({ threadId: THREAD });
-    await handleDeleteThread(inside.ctx);
+    await handleThreadDelete(inside.ctx);
     expect(inside.deleteForumTopic).not.toHaveBeenCalled();
     expect(letGo()).toBe(false);
   });
 
   it('deletes the thread and lets it go on confirm', async () => {
-    const { ctx, deleteForumTopic } = ctxFor({ threadId: THREAD, callback: 'delthread:confirm' });
-    await handleDeleteThreadCallback(ctx);
+    const { ctx, deleteForumTopic } = ctxFor({ threadId: THREAD, callback: 'threaddelete:confirm' });
+    await handleThreadDeleteCallback(ctx);
     expect(deleteForumTopic).toHaveBeenCalledWith(CHAT, THREAD);
     expect(letGo()).toBe(true);
   });
 
   it('skips the question with -y', async () => {
     const { ctx, deleteForumTopic } = ctxFor({ threadId: THREAD, text: '/threaddelete -y' });
-    await handleDeleteThread(ctx);
+    await handleThreadDelete(ctx);
     expect(deleteForumTopic).toHaveBeenCalledWith(CHAT, THREAD);
     expect(letGo()).toBe(true);
   });
@@ -174,22 +174,22 @@ describe('/threaddelete', () => {
   it('keeps the session when Telegram refuses to delete the thread', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const refused = new GrammyError('refused', { ok: false, error_code: 400, description: 'Bad Request: not enough rights' }, 'deleteForumTopic', {});
-    const { ctx, raw } = ctxFor({ threadId: THREAD, callback: 'delthread:confirm', deleteForumTopic: async () => { throw refused; } });
-    await handleDeleteThreadCallback(ctx);
+    const { ctx, raw } = ctxFor({ threadId: THREAD, callback: 'threaddelete:confirm', deleteForumTopic: async () => { throw refused; } });
+    await handleThreadDeleteCallback(ctx);
     expect(letGo()).toBe(false);
     expect(raw.answerCallbackQuery).toHaveBeenCalledWith({ text: "Couldn't delete the thread." });
   });
 
   it('lets go of a thread that was already deleted by hand', async () => {
     const gone = new GrammyError('gone', { ok: false, error_code: 400, description: 'Bad Request: TOPIC_ID_INVALID' }, 'deleteForumTopic', {});
-    const { ctx } = ctxFor({ threadId: THREAD, callback: 'delthread:confirm', deleteForumTopic: async () => { throw gone; } });
-    await handleDeleteThreadCallback(ctx);
+    const { ctx } = ctxFor({ threadId: THREAD, callback: 'threaddelete:confirm', deleteForumTopic: async () => { throw gone; } });
+    await handleThreadDeleteCallback(ctx);
     expect(letGo()).toBe(true);
   });
 
   it('keeps the thread on cancel', async () => {
-    const { ctx, deleteForumTopic } = ctxFor({ threadId: THREAD, callback: 'delthread:cancel' });
-    await handleDeleteThreadCallback(ctx);
+    const { ctx, deleteForumTopic } = ctxFor({ threadId: THREAD, callback: 'threaddelete:cancel' });
+    await handleThreadDeleteCallback(ctx);
     expect(deleteForumTopic).not.toHaveBeenCalled();
     expect(letGo()).toBe(false);
   });
@@ -208,7 +208,7 @@ describe('/threadkeep', () => {
 
   it('keeps the thread and puts the mark on its name', async () => {
     const ctx = keepCtx('/threadkeep');
-    await handleKeep(ctx as unknown as Context);
+    await handleThreadKeep(ctx as unknown as Context);
     expect(isThreadKept(KEY)).toBe(true);
     expect(markThreadName).toHaveBeenCalledWith(KEY, '📌 ', true);
     expect(said(ctx)).toContain('Kept.');
@@ -217,7 +217,7 @@ describe('/threadkeep', () => {
   it('says so when the thread is already kept', async () => {
     setThreadKept(KEY, true);
     const ctx = keepCtx('/threadkeep');
-    await handleKeep(ctx as unknown as Context);
+    await handleThreadKeep(ctx as unknown as Context);
     expect(said(ctx)).toContain('already kept');
     expect(markThreadName).not.toHaveBeenCalled();
   });
@@ -225,7 +225,7 @@ describe('/threadkeep', () => {
   it('takes the mark off with /threadkeep off', async () => {
     setThreadKept(KEY, true);
     const ctx = keepCtx('/threadkeep off');
-    await handleKeep(ctx as unknown as Context);
+    await handleThreadKeep(ctx as unknown as Context);
     expect(isThreadKept(KEY)).toBe(false);
     expect(markThreadName).toHaveBeenCalledWith(KEY, '📌 ', false);
   });
@@ -233,13 +233,13 @@ describe('/threadkeep', () => {
   it('tells a user-named thread its name stays as it is', async () => {
     markThreadName.mockResolvedValueOnce('user-named');
     const ctx = keepCtx('/threadkeep');
-    await handleKeep(ctx as unknown as Context);
+    await handleThreadKeep(ctx as unknown as Context);
     expect(said(ctx)).toContain('stays as it is');
   });
 
   it('asks to be sent inside a thread', async () => {
     const ctx = keepCtx('/threadkeep', null);
-    await handleKeep(ctx as unknown as Context);
+    await handleThreadKeep(ctx as unknown as Context);
     expect(said(ctx)).toContain('inside the thread');
     expect(isThreadKept(String(CHAT))).toBe(false);
   });

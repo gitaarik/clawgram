@@ -157,7 +157,7 @@ describe('buildWidenKeyboard', () => {
   it('offers to delete the All view thread once a wider level left it empty', () => {
     const kb = buildWidenKeyboard('model', 'opus', 'default', ALL_VIEW)!;
     expect(labels(kb)).toEqual(['🧵 All threads here', '🌐 Every chat', '🗑️ Delete this thread']);
-    expect(kb.at(-1)![0].callback_data).toBe('delthread:confirm');
+    expect(kb.at(-1)![0].callback_data).toBe('threaddelete:confirm');
   });
 
   it('drops a button whose data would blow the callback_data limit', () => {

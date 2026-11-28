@@ -35,7 +35,7 @@ export async function deleteThread(api: Api, sessionKey: string, why = '/threadd
   } catch (err) {
     // Already gone, deleted by hand since the confirmation was sent: let go all the same.
     if (!(err instanceof GrammyError && isThreadGoneError(err.description))) {
-      console.error(`[DeleteThread] Deleting ${sessionKey} failed:`, sanitizeError(err));
+      console.error(`[ThreadDelete] Deleting ${sessionKey} failed:`, sanitizeError(err));
       return err instanceof GrammyError ? err.description : 'Telegram refused';
     }
   }
@@ -43,7 +43,7 @@ export async function deleteThread(api: Api, sessionKey: string, why = '/threadd
   return null;
 }
 
-export async function handleDeleteThread(ctx: Context): Promise<void> {
+export async function handleThreadDelete(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) return;
   const { threadId, sessionKey } = keyInfo;
@@ -71,19 +71,19 @@ export async function handleDeleteThread(ctx: Context): Promise<void> {
   await replyFormatted(ctx, confirm, {
     reply_markup: {
       inline_keyboard: [[
-        { text: '🗑️ Yes, delete it', callback_data: 'delthread:confirm' },
-        { text: '✗ Cancel', callback_data: 'delthread:cancel' },
+        { text: '🗑️ Yes, delete it', callback_data: 'threaddelete:confirm' },
+        { text: '✗ Cancel', callback_data: 'threaddelete:cancel' },
       ]],
     },
   });
 }
 
-export async function handleDeleteThreadCallback(ctx: Context): Promise<void> {
-  const cb = parseCallback(ctx, 'delthread:');
+export async function handleThreadDeleteCallback(ctx: Context): Promise<void> {
+  const cb = parseCallback(ctx, 'threaddelete:');
   if (!cb) return;
   const { threadId, sessionKey, data } = cb;
 
-  if (data !== 'delthread:confirm' || threadId === undefined) {
+  if (data !== 'threaddelete:confirm' || threadId === undefined) {
     await ctx.answerCallbackQuery({ text: 'Kept the thread.' }).catch(() => {});
     await editCallbackMessage(ctx, new EntityText().add('👍 Kept the thread.').build()).catch(() => {});
     return;
@@ -100,7 +100,7 @@ export async function handleDeleteThreadCallback(ctx: Context): Promise<void> {
 
 const KEEP_OFF = new Set(['off', 'no', 'remove', 'undo']);
 
-export async function handleKeep(ctx: Context): Promise<void> {
+export async function handleThreadKeep(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) return;
   const { threadId, sessionKey } = keyInfo;

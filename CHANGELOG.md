@@ -198,6 +198,20 @@ reasoning — the commit bodies are the long form, this is the index.
   branch throughout. New branch threads are named with 🌱 in front; threads
   made before keep their 🍴.
 
+- **Buttons from before the renaming no longer work.** What a button sends
+  back was still named after the old commands (`fork:`, `statusline:`,
+  `restartbot:`…), so that buttons already in a chat kept working. It follows
+  the commands now, and so do the code and its file names. A button on a
+  message from before this build that belongs to a renamed command (Branch
+  under an old reply, Ask in a branch, an open `/footer`, `/dir`,
+  `/botrestart`, `/botrebuild`, `/botupdate`, `/threaddelete` or
+  `/threadcleanup` menu) answers *This button is from before an update and no
+  longer works*, as does any button nothing recognises, which used to leave
+  the tap spinning. A branch sent to another bot and not accepted yet has to
+  be sent again. Two paths kept only for older buttons went with it: the
+  thread choice of branch pickers from before threads were the default, and
+  the single *apply to all bots* button of early model and effort messages.
+
 - **`/teleport` is `/terminal` now.** Claude Code has a `/teleport` of its
   own (alias `/tp`): send the session to the cloud, or resume one from
   claude.ai. The bot's command of that name is older, a Claudegram one, and

@@ -75,7 +75,7 @@ vi.mock('../../src/worker-restart.js', async (importOriginal) => {
   return { ...actual, launcherIsStale: async () => fx.launcherStale };
 });
 
-const { createBot } = await import('../../src/bot/bot.js');
+const { createBot, STALE_BUTTON_NOTE } = await import('../../src/bot/bot.js');
 const { sessionManager } = await import('../../src/claude/session-manager.js');
 const { RETIRED_COMMANDS, FORMER_COMMANDS } = await import('../../src/bot/renamed-commands.js');
 
@@ -105,7 +105,28 @@ function send(text: string): Promise<void> {
   return handled;
 }
 
+function tap(data: string): Promise<void> {
+  const handled = bot.handleUpdate({
+    update_id: nextUpdateId++,
+    callback_query: {
+      id: String(nextUpdateId),
+      chat_instance: 'probe',
+      from: { id: CHAT, is_bot: false, first_name: 'u' },
+      message: {
+        message_id: nextMessageId++,
+        date: Math.floor(Date.now() / 1000),
+        chat: { id: CHAT, type: 'private', first_name: 'u' },
+        text: 'a reply from before the update',
+      },
+      data,
+    },
+  } as never);
+  pending.push(handled);
+  return handled;
+}
+
 const replies = () => fx.calls.filter((c) => c.method === 'sendMessage');
+const toasts = () => fx.calls.filter((c) => c.method === 'answerCallbackQuery').map((c) => c.payload.text);
 
 async function version(): Promise<Record<string, unknown>> {
   await send('/botversion');
@@ -280,5 +301,21 @@ describe('the names from before the renaming', () => {
       'ℹ️ /keep is now /threadkeep. The old name still works for now.',
       'ℹ️ Send /threadkeep inside the thread you want to keep.',
     ]);
+  });
+});
+
+describe('a button from before its callback data was renamed', () => {
+  it('says it no longer works instead of leaving the tap spinning', async () => {
+    await tap('fork:pick');
+    await tap('statusline:off');
+
+    expect(toasts()).toEqual([STALE_BUTTON_NOTE, STALE_BUTTON_NOTE]);
+    expect(replies()).toEqual([]);
+  });
+
+  it('leaves a button of today to its own handler', async () => {
+    await tap('footer:off');
+
+    expect(toasts()).not.toContain(STALE_BUTTON_NOTE);
   });
 });

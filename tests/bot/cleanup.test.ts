@@ -155,7 +155,7 @@ describe('/threadcleanup', () => {
     judgeThreads.mockImplementation(async () => ['done', 'open']);
     const ctx = command('/threadcleanup');
 
-    await cleanup.handleCleanup(asCtx(ctx));
+    await cleanup.handleThreadCleanup(asCtx(ctx));
 
     expect(judgeThreads).toHaveBeenCalledWith([
       expect.objectContaining({ topic: 'finished', lastUserMessage: 'asked 40', lastReply: 'answered 40' }),
@@ -172,7 +172,7 @@ describe('/threadcleanup', () => {
     judgeThreads.mockImplementation(async () => undefined);
     const ctx = command('/threadcleanup');
 
-    await cleanup.handleCleanup(asCtx(ctx));
+    await cleanup.handleThreadCleanup(asCtx(ctx));
 
     expect(buttonsOf(ctx.api.editMessageText)).toContain('🗑️ Delete 1');
     expect(ctx.api.editMessageText.mock.calls.at(-1)![2]).toContain('couldn\'t check these for loose ends');
@@ -182,7 +182,7 @@ describe('/threadcleanup', () => {
     thread(40, 0.5);
     const ctx = command('/threadcleanup');
 
-    await cleanup.handleCleanup(asCtx(ctx));
+    await cleanup.handleThreadCleanup(asCtx(ctx));
 
     expect(judgeThreads).not.toHaveBeenCalled();
     expect(ctx.reply.mock.calls[0]![0]).toContain('No threads idle for 2d or more');
@@ -191,7 +191,7 @@ describe('/threadcleanup', () => {
   it('works only in private chats', async () => {
     const ctx = command('/threadcleanup', 'supergroup');
 
-    await cleanup.handleCleanup(asCtx(ctx));
+    await cleanup.handleThreadCleanup(asCtx(ctx));
 
     expect(ctx.reply.mock.calls[0]![0]).toContain('works in private chats');
     expect(judgeThreads).not.toHaveBeenCalled();
@@ -200,7 +200,7 @@ describe('/threadcleanup', () => {
   it('explains an argument it cannot read', async () => {
     const ctx = command('/threadcleanup soon');
 
-    await cleanup.handleCleanup(asCtx(ctx));
+    await cleanup.handleThreadCleanup(asCtx(ctx));
 
     expect(ctx.reply.mock.calls[0]![0]).toContain('Usage');
   });
@@ -210,7 +210,7 @@ describe('the buttons', () => {
   async function listOf(...threads: Array<[number, number]>) {
     for (const [id, idle] of threads) thread(id, idle);
     const ctx = command('/threadcleanup');
-    await cleanup.handleCleanup(asCtx(ctx));
+    await cleanup.handleThreadCleanup(asCtx(ctx));
     return ctx.api.editMessageText;
   }
 
@@ -218,11 +218,11 @@ describe('the buttons', () => {
     const edit = await listOf([50, 9], [51, 8]);
 
     const untick = tap(callbackOf(edit, '☑️ proj · topic 51'));
-    await cleanup.handleCleanupCallback(asCtx(untick));
+    await cleanup.handleThreadCleanupCallback(asCtx(untick));
     expect(buttonsOf(untick.api.editMessageText)).toContain('⬜ proj · topic 51 · 8d');
 
     const go = tap(callbackOf(untick.api.editMessageText, '🗑️ Delete 1'));
-    await cleanup.handleCleanupCallback(asCtx(go));
+    await cleanup.handleThreadCleanupCallback(asCtx(go));
 
     expect(deleteThread).toHaveBeenCalledTimes(1);
     expect(deleteThread).toHaveBeenCalledWith(go.api, keyOf(50), '/threadcleanup');
@@ -235,7 +235,7 @@ describe('the buttons', () => {
 
     setThreadKept(keyOf(60), true);
     thread(61, 0); // used again
-    await cleanup.handleCleanupCallback(asCtx(tap(goData)));
+    await cleanup.handleThreadCleanupCallback(asCtx(tap(goData)));
 
     expect(deleteThread.mock.calls.map((c) => c[1])).toEqual([keyOf(62)]);
   });
@@ -244,9 +244,9 @@ describe('the buttons', () => {
     const edit = await listOf([70, 9]);
     const goData = callbackOf(edit, '🗑️ Delete 1');
 
-    await cleanup.handleCleanupCallback(asCtx(tap(goData)));
+    await cleanup.handleThreadCleanupCallback(asCtx(tap(goData)));
     const again = tap(goData);
-    await cleanup.handleCleanupCallback(asCtx(again));
+    await cleanup.handleThreadCleanupCallback(asCtx(again));
 
     expect(deleteThread).toHaveBeenCalledTimes(1);
     expect(again.answerCallbackQuery).toHaveBeenCalledWith({ text: expect.stringContaining('expired') });
@@ -257,7 +257,7 @@ describe('the buttons', () => {
     const edit = await listOf([80, 9]);
 
     const go = tap(callbackOf(edit, '🗑️ Delete 1'));
-    await cleanup.handleCleanupCallback(asCtx(go));
+    await cleanup.handleThreadCleanupCallback(asCtx(go));
 
     expect(go.api.editMessageText.mock.calls.at(-1)![2]).toContain('not enough rights');
   });
@@ -265,7 +265,7 @@ describe('the buttons', () => {
   it('deletes nothing on Cancel', async () => {
     const edit = await listOf([90, 9]);
 
-    await cleanup.handleCleanupCallback(asCtx(tap(callbackOf(edit, '✗ Cancel'))));
+    await cleanup.handleThreadCleanupCallback(asCtx(tap(callbackOf(edit, '✗ Cancel'))));
 
     expect(deleteThread).not.toHaveBeenCalled();
   });

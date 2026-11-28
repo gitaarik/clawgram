@@ -3,27 +3,25 @@
  * past assistant message.
  *
  * Tap flow:
- *   1. "🌱 Branch" button on a past bot message     → fork:pick
+ *   1. "🌱 Branch" button on a past bot message     → branch:pick
  *      ↳ shows picker of sibling bots
- *   2. Tap target bot                             → fork:to:<botId>:<msgId>
+ *   2. Tap target bot                             → branch:to:<botId>:<msgId>
  *      ↳ shows confirmation
- *   3. Tap Confirm                                → fork:confirm:<botId>:<msgId>
- *      ↳ truncates source JSONL, writes pending fork to target's file
+ *   3. Tap Confirm                                → branch:confirm:<botId>:<msgId>
+ *      ↳ truncates source JSONL, writes pending branch to target's file
  *
  * On a bot with threads none of that is asked: the 🌱 tap (or /branch) opens a
- * new thread at once with createForumTopic, the fork goes into the new
- * thread's session, and this one carries on. Pickers sent before that still
- * carry `fork:to:thread:<msgId>`, which goes the same way through the
- * confirmation.
+ * new thread at once with createForumTopic, the branch goes into the new
+ * thread's session, and this one carries on.
  *
  * Target-side pickup (in message.handler):
- *   user sends any message → bot sees pending fork → shows accept/decline
- *      Accept  → fork:accept    (loads transcript, switches project if needed)
- *      Decline → fork:decline   (discards pending fork)
+ *   user sends any message → bot sees pending branch → shows accept/decline
+ *      Accept  → branch:accept    (loads transcript, switches project if needed)
+ *      Decline → branch:decline   (discards pending branch)
  *
- * Both confirmations keep a 🌱 Branch button anchored at the fork point — the
- * "Forked to" message here and the loaded fork's in the bot that received it
- * — so the same point can be forked again from either chat without scrolling
+ * Both confirmations keep a 🌱 Branch button anchored at the branch point — the
+ * "Branched to" message here and the loaded branch's in the bot that received it
+ * — so the same point can be branched again from either chat without scrolling
  * back to the message it was taken from.
  *
  * /branchaccept and /branchdecline slash commands behave the same as the buttons, in
@@ -38,16 +36,16 @@ import * as crypto from 'crypto';
 import { BOT_ID, config } from '../../config.js';
 import { buildSessionKey, getSessionKeyFromCtx } from '../../utils/session-key.js';
 import { messageOffsets, countJsonlLines, type MessageOffsetEntry } from '../../claude/message-offsets.js';
-import { FORK_KEYBOARD, BRANCH_MARKER_KEYBOARD } from '../../telegram/message-sender.js';
+import { BRANCH_KEYBOARD, BRANCH_MARKER_KEYBOARD } from '../../telegram/message-sender.js';
 import {
-  getPendingFork,
-  putPendingFork,
-  removePendingFork,
-  markForkOffered,
-  listPendingForks,
-  pendingForksPathFor,
-  PendingFork,
-} from '../../claude/pending-forks.js';
+  getPendingBranch,
+  putPendingBranch,
+  removePendingBranch,
+  markBranchOffered,
+  listPendingBranches,
+  pendingBranchesPathFor,
+  PendingBranch,
+} from '../../claude/pending-branches.js';
 import { listSiblingBots, findBotById } from '../../utils/instances.js';
 import { buildLetteredKeyboard, letteredOptionLines } from '../../telegram/lettered-options.js';
 import {
@@ -55,7 +53,7 @@ import {
   lastAssistantTurnText,
   lastExchangeIn,
   rewriteJsonlSessionId,
-  forkPastRunningTurn,
+  branchPastRunningTurn,
   type RecapExchange,
 } from '../../claude/session-jsonl.js';
 import { sessionManager } from '../../claude/session-manager.js';
@@ -76,34 +74,29 @@ import { sanitizeError } from '../../utils/sanitize.js';
 import { summarizeTopicWithHaiku } from '../../claude/auto-topic-haiku.js';
 
 
-/**
- * Stands in for a bot id in `fork:to:` and `fork:confirm:` when the target is
- * a new thread. The picker no longer offers it, but pickers already in a chat do.
- */
-const THREAD_TARGET = 'thread';
-/** In front of a forked thread's name, so it reads apart from the one it came from. */
-const FORK_THREAD_PREFIX = '🌱 ';
+/** In front of a branched thread's name, so it reads apart from the one it came from. */
+const BRANCH_THREAD_PREFIX = '🌱 ';
 
 /**
- * Whether a fork can open a thread of its own here: a private chat with a bot
+ * Whether a branch can open a thread of its own here: a private chat with a bot
  * that has threads turned on. Groups have forum topics, but people name and
- * order those for each other, so a fork doesn't add to them.
+ * order those for each other, so a branch doesn't add to them.
  *
- * Where it can, that's where every fork goes, without a picker: a new thread
+ * Where it can, that's where every branch goes, without a picker: a new thread
  * keeps both conversations open side by side, which a branch here or a
  * sibling bot only approximates, and someone who turned threads on wants them.
  */
-function canForkToThread(ctx: Context): boolean {
+function canBranchToThread(ctx: Context): boolean {
   return ctx.chat?.type === 'private' && ctx.me?.has_topics_enabled === true;
 }
 
-interface ForkOfferTexts {
+interface BranchOfferTexts {
   text: EntityMessage;
   keyboard: { inline_keyboard: Array<Array<{ text: string; callback_data: string }>> };
 }
 
 /**
- * Build the fork-target picker: this bot itself (a fresh branch of the current
+ * Build the branch-target picker: this bot itself (a fresh branch of the current
  * conversation) first, then every sibling bot, then Cancel. Self is always
  * offered so you can branch a thread without needing a second bot.
  *
@@ -126,11 +119,11 @@ export function buildTargetPicker(anchorMsgId: number): {
     {
       label: '🌱 New branch here',
       description: config.BOT_NAME,
-      callbackData: `fork:to:${BOT_ID}:${anchorMsgId}`,
+      callbackData: `branch:to:${BOT_ID}:${anchorMsgId}`,
     },
     ...listSiblingBots(BOT_ID).map((b) => ({
       label: b.name,
-      callbackData: `fork:to:${b.botId}:${anchorMsgId}`,
+      callbackData: `branch:to:${b.botId}:${anchorMsgId}`,
     })),
   ];
 
@@ -138,24 +131,24 @@ export function buildTargetPicker(anchorMsgId: number): {
     lines: letteredOptionLines(targets),
     keyboard: [
       ...buildLetteredKeyboard(targets),
-      [{ text: 'Cancel', callback_data: 'fork:cancel' }],
+      [{ text: 'Cancel', callback_data: 'branch:cancel' }],
     ],
   };
 }
 
 /**
- * Compose the "fork received" message + inline keyboard. Shared between the
+ * Compose the "branch received" message + inline keyboard. Shared between the
  * lazy in-message path (reply in current chat) and the proactive watcher
  * (DMs the user without waiting for them to type).
  */
-function buildForkOffer(fork: PendingFork, mode: 'lazy' | 'proactive'): ForkOfferTexts {
-  const projectLabel = path.basename(fork.projectPath);
+function buildBranchOffer(branch: PendingBranch, mode: 'lazy' | 'proactive'): BranchOfferTexts {
+  const projectLabel = path.basename(branch.projectPath);
   const text = new EntityText()
-    .add('📦 ').bold(`Branch received from ${fork.fromBotName}`).newline(2)
+    .add('📦 ').bold(`Branch received from ${branch.fromBotName}`).newline(2)
     .add('Project: ').bold(projectLabel);
-  if (fork.topic) text.newline().bold('Topic:').add(` ${fork.topic}`);
-  if (fork.assistantPreview) {
-    text.newline(2).italic('Last assistant message:').newline().add(fork.assistantPreview.substring(0, 200));
+  if (branch.topic) text.newline().bold('Topic:').add(` ${branch.topic}`);
+  if (branch.assistantPreview) {
+    text.newline(2).italic('Last assistant message:').newline().add(branch.assistantPreview.substring(0, 200));
   }
   text.newline(2).add("Accepting will replace this bot's current conversation (saved to /resume history). Decline to discard the branch.");
   if (mode === 'lazy') {
@@ -167,15 +160,15 @@ function buildForkOffer(fork: PendingFork, mode: 'lazy' | 'proactive'): ForkOffe
     keyboard: {
       inline_keyboard: [
         [
-          { text: '✅ Accept branch', callback_data: 'fork:accept' },
-          { text: '❌ Decline', callback_data: 'fork:decline' },
+          { text: '✅ Accept branch', callback_data: 'branch:accept' },
+          { text: '❌ Decline', callback_data: 'branch:decline' },
         ],
       ],
     },
   };
 }
 
-export async function handleForkCallback(ctx: Context): Promise<void> {
+export async function handleBranchCallback(ctx: Context): Promise<void> {
   const data = ctx.callbackQuery?.data;
   if (!data) return;
   const parts = data.split(':');
@@ -198,7 +191,7 @@ export async function handleForkCallback(ctx: Context): Promise<void> {
       await ctx.answerCallbackQuery({ text: 'Unknown branch action.' });
     }
   } catch (err) {
-    console.error('[Fork] callback failed:', err instanceof Error ? err.message : err);
+    console.error('[Branch] callback failed:', err instanceof Error ? err.message : err);
     try {
       await ctx.answerCallbackQuery({ text: 'Branch failed — see bot logs.' });
     } catch { /* ignore */ }
@@ -218,8 +211,8 @@ async function onPick(ctx: Context): Promise<void> {
     await ctx.answerCallbackQuery({ text: 'Branch point no longer available for this message.' });
     return;
   }
-  if (canForkToThread(ctx)) {
-    await forkStraightIntoThread(ctx, keyInfo.sessionKey, offset, msgId);
+  if (canBranchToThread(ctx)) {
+    await branchIntoThread(ctx, keyInfo.sessionKey, offset, msgId);
     return;
   }
 
@@ -254,9 +247,8 @@ async function onTo(ctx: Context, targetBotId: string, sourceMsgId: number): Pro
     await ctx.answerCallbackQuery({ text: 'Branch point no longer available.' });
     return;
   }
-  const toThread = targetBotId === THREAD_TARGET;
-  const target = toThread ? undefined : findBotById(targetBotId);
-  if (!toThread && !target) {
+  const target = findBotById(targetBotId);
+  if (!target) {
     await ctx.answerCallbackQuery({ text: 'Target bot not found.' });
     return;
   }
@@ -266,17 +258,13 @@ async function onTo(ctx: Context, targetBotId: string, sourceMsgId: number): Pro
   const projectLabel = path.basename(offset.projectPath);
   const isSelf = targetBotId === BOT_ID;
   const text = new EntityText();
-  if (toThread) {
-    text.add('🌱 ').bold('Branch into a new thread?').newline(2)
-      .add('This copies ').bold(projectLabel)
-      .add(" up to that point into a new thread, with this thread's settings. This thread carries on unchanged.");
-  } else if (isSelf) {
+  if (isSelf) {
     text.add('🌱 ').bold('Branch into a new conversation?').newline(2)
       .add('This copies ').bold(projectLabel)
       .add(' up to that point into a fresh conversation on this bot. '
         + 'Your current conversation is saved to /resume history, and you continue from the branch point.');
   } else {
-    const name = target!.name;
+    const name = target.name;
     text.add('🌱 ').bold(`Branch to ${name}?`).newline(2)
       .add('This will copy the conversation in ').bold(projectLabel)
       .add(' up to that point and hand it off to ').bold(name).add('.').newline(2)
@@ -288,13 +276,13 @@ async function onTo(ctx: Context, targetBotId: string, sourceMsgId: number): Pro
     await editCallbackMessage(ctx, text.build(), {
       reply_markup: {
         inline_keyboard: [
-          [{ text: '✅ Confirm branch', callback_data: `fork:confirm:${targetBotId}:${sourceMsgId}` }],
-          [{ text: 'Cancel', callback_data: 'fork:cancel' }],
+          [{ text: '✅ Confirm branch', callback_data: `branch:confirm:${targetBotId}:${sourceMsgId}` }],
+          [{ text: 'Cancel', callback_data: 'branch:cancel' }],
         ],
       },
     });
   } catch (err) {
-    console.debug('[Fork] onTo edit failed:', err instanceof Error ? err.message : err);
+    console.debug('[Branch] onTo edit failed:', err instanceof Error ? err.message : err);
   }
 }
 
@@ -310,19 +298,18 @@ async function onConfirm(ctx: Context, targetBotId: string, sourceMsgId: number)
     await ctx.answerCallbackQuery({ text: 'Branch point no longer available.' });
     return;
   }
-  const toThread = targetBotId === THREAD_TARGET;
-  const target = toThread ? undefined : findBotById(targetBotId);
-  if (!toThread && !target) {
+  const target = findBotById(targetBotId);
+  if (!target) {
     await ctx.answerCallbackQuery({ text: 'Target bot not found.' });
     return;
   }
 
-  const cut = cutFork(ctx, keyInfo.sessionKey, offset);
+  const cut = cutBranch(ctx, keyInfo.sessionKey, offset);
   if ('error' in cut) {
     await ctx.answerCallbackQuery({ text: cut.error });
     return;
   }
-  const { fork } = cut;
+  const { branch } = cut;
 
   const userId = ctx.from?.id;
   if (!userId) {
@@ -330,63 +317,58 @@ async function onConfirm(ctx: Context, targetBotId: string, sourceMsgId: number)
     return;
   }
 
-  // Self-fork: branch within this same bot/chat. The pending-fork handoff
+  // Self-branch: branch within this same bot/chat. The pending-branch handoff
   // (and its accept/decline prompt) only exists to cross bots — here the
   // source and target are the same conversation, so load the branch right
-  // now. loadFork saves the current conversation to /resume history first.
+  // now. loadBranch saves the current conversation to /resume history first.
   if (targetBotId === BOT_ID) {
-    await loadFork(ctx, keyInfo.sessionKey, fork);
+    await loadBranch(ctx, keyInfo.sessionKey, branch);
     await ctx.answerCallbackQuery({ text: 'Branched.' });
     return;
   }
 
-  if (toThread) {
-    await forkIntoThread(ctx, keyInfo.sessionKey, fork, offset);
-    return;
-  }
-
-  // Key the pending fork by Telegram user id, not sessionKey: each bot has
+  // Key the pending branch by Telegram user id, not sessionKey: each bot has
   // its own DM with the user with a different chatId, so the target bot
-  // can't find the fork by chatId-based key. User id is constant across
+  // can't find the branch by chatId-based key. User id is constant across
   // bots; the offer will land in whichever chat the user next messages
   // the target bot in.
-  putPendingFork(target!.botId, userId, fork);
+  putPendingBranch(target.botId, userId, branch);
 
-  await ctx.answerCallbackQuery({ text: 'Forked.' });
+  await ctx.answerCallbackQuery({ text: 'Branched.' });
 
   const projectLabel = path.basename(offset.projectPath);
   try {
     await editCallbackMessage(
       ctx,
       new EntityText()
-        .add('✅ ').bold(`Branched to ${target!.name}`).newline(2)
-        .add('Open ').bold(target!.name)
+        .add('✅ ').bold(`Branched to ${target.name}`).newline(2)
+        .add('Open ').bold(target.name)
         .add(` and send any message — you'll get the option to accept the branched conversation (${projectLabel}).`)
         .newline(2)
         .italic('This conversation carries on here unchanged.')
         .build(),
-      { reply_markup: FORK_KEYBOARD },
+      { reply_markup: BRANCH_KEYBOARD },
     );
-    // This confirmation stands for the same point as the message the fork was
+    // This confirmation stands for the same point as the message the branch was
     // taken from, and it's the one at the bottom of the chat — so it gets that
-    // message's fork point, and sending the point on to another bot, or
+    // message's branch point, and sending the point on to another bot, or
     // branching it here, doesn't mean scrolling back up to find it.
     const anchorId = ctx.callbackQuery?.message?.message_id;
     if (anchorId) messageOffsets.record(keyInfo.sessionKey, anchorId, offset);
   } catch (err) {
-    console.debug('[Fork] onConfirm edit failed:', err instanceof Error ? err.message : err);
+    console.debug('[Branch] onConfirm edit failed:', err instanceof Error ? err.message : err);
   }
 }
 
 /**
- * The conversation as it stood at a fork point: the source transcript cut to
+ * The conversation as it stood at a branch point: the source transcript cut to
  * the recorded line count, with what the receiving side shows about it.
  */
-function cutFork(
+function cutBranch(
   ctx: Context,
   sessionKey: string,
   offset: MessageOffsetEntry,
-): { fork: PendingFork } | { error: string } {
+): { branch: PendingBranch } | { error: string } {
   const sourceJsonl = sessionJsonlPath(offset.projectPath, offset.claudeSessionId);
   if (!fs.existsSync(sourceJsonl)) return { error: 'Source transcript no longer on disk.' };
 
@@ -398,45 +380,25 @@ function cutFork(
     const sliced = lines.slice(0, offset.lineCount);
     truncated = sliced.join('\n') + (sliced.length > 0 ? '\n' : '');
   } catch (err) {
-    console.error('[Fork] Failed to read source JSONL:', err);
+    console.error('[Branch] Failed to read source JSONL:', err);
     return { error: 'Could not read source transcript.' };
   }
 
   return {
-    fork: {
+    branch: {
       fromBotName: config.BOT_NAME,
       fromBotId: BOT_ID,
       fromChatId: ctx.chat?.id,
       projectPath: offset.projectPath,
       jsonl: truncated,
       topic: getSessionTopic(sessionKey),
-      // The reply the fork was taken from, read out of the cut transcript. The
-      // chat's stored preview is its latest reply, which a fork taken from any
+      // The reply the branch was taken from, read out of the cut transcript. The
+      // chat's stored preview is its latest reply, which a branch taken from any
       // earlier message doesn't contain.
       assistantPreview: lastAssistantTurnText(truncated)?.substring(0, 200),
       createdAt: new Date().toISOString(),
     },
   };
-}
-
-/**
- * A fork on a bot with threads: straight into a new thread, with no picker
- * and no confirmation. Nothing here changes, and a thread you didn't want is
- * deleted as easily as a confirmation is cancelled. The result is a reply to
- * `replyTo`, the message the fork was taken from, which stays as it is.
- */
-async function forkStraightIntoThread(
-  ctx: Context,
-  sessionKey: string,
-  offset: MessageOffsetEntry,
-  replyTo: number,
-): Promise<void> {
-  const cut = cutFork(ctx, sessionKey, offset);
-  if ('error' in cut) {
-    await tell(ctx, cut.error);
-    return;
-  }
-  await forkIntoThread(ctx, sessionKey, cut.fork, offset, { replyTo });
 }
 
 /** A short notice: the tapped button's toast, or a reply when /branch was typed. */
@@ -446,24 +408,30 @@ async function tell(ctx: Context, text: string): Promise<void> {
 }
 
 /**
- * Open a new thread and load the fork into it, leaving this thread as it is.
+ * A branch on a bot with threads: straight into a new thread, with no picker
+ * and no confirmation. Nothing here changes, and a thread you didn't want is
+ * deleted as easily as a confirmation is cancelled.
  *
  * The new thread starts with the settings this one chose for itself (model,
  * effort, transport…), since it carries on the same conversation, and a name
  * from the same topic with 🌱 in front, which it keeps through later renames
- * so the two stay apart in the list. The fork's banner goes into the new
- * thread; here, the confirmation it came through turns into a link to it, or
- * with `replyTo` a reply to that message says where it went. Either way that
- * message keeps the fork point.
+ * so the two stay apart in the list. The branch's banner goes into the new
+ * thread; here, a reply to `replyTo`, the message the branch was taken from,
+ * says where it went and keeps the branch point. That message stays as it is.
  */
-async function forkIntoThread(
+async function branchIntoThread(
   ctx: Context,
   sessionKey: string,
-  fork: PendingFork,
   offset: MessageOffsetEntry,
-  opts: { replyTo?: number } = {},
+  replyTo: number,
 ): Promise<void> {
-  const opened = await openForkThread(ctx, sessionKey, fork, {
+  const cut = cutBranch(ctx, sessionKey, offset);
+  if ('error' in cut) {
+    await tell(ctx, cut.error);
+    return;
+  }
+  const { branch } = cut;
+  const opened = await openBranchThread(ctx, sessionKey, branch, {
     above: 'The conversation it was branched from carries on in its own thread.',
   });
   if ('error' in opened) {
@@ -472,7 +440,7 @@ async function forkIntoThread(
   }
   if (ctx.callbackQuery) await ctx.answerCallbackQuery({ text: 'Branched into a new thread.' });
   const { name, link } = opened;
-  const projectLabel = path.basename(fork.projectPath);
+  const projectLabel = path.basename(branch.projectPath);
 
   const b = new EntityText().add('✅ ').bold('Branched into a new thread').newline(2);
   if (link) b.link(name, link);
@@ -481,58 +449,55 @@ async function forkIntoThread(
     .italic('This thread carries on here unchanged.');
   const text = b.build();
   try {
-    const anchorId = opts.replyTo
-      ? (await replyFormatted(ctx, text, {
-          reply_markup: FORK_KEYBOARD,
-          reply_parameters: { message_id: opts.replyTo },
-        })).message_id
-      : (await editCallbackMessage(ctx, text, { reply_markup: FORK_KEYBOARD }),
-        ctx.callbackQuery?.message?.message_id);
-    // Same as a fork to another bot: this message stands for the point the
-    // fork was taken from, so it can be forked again from here.
+    const anchorId = (await replyFormatted(ctx, text, {
+      reply_markup: BRANCH_KEYBOARD,
+      reply_parameters: { message_id: replyTo },
+    })).message_id;
+    // Same as a branch to another bot: this message stands for the point the
+    // branch was taken from, so it can be branched again from here.
     if (anchorId) messageOffsets.record(sessionKey, anchorId, offset);
   } catch (err) {
-    console.debug('[Fork] forkIntoThread edit failed:', err instanceof Error ? err.message : err);
+    console.debug('[Branch] branchIntoThread reply failed:', err instanceof Error ? err.message : err);
   }
 }
 
 /**
  * Open a new thread named after the conversation, with this thread's
- * settings, and load the fork into it with its banner. Nothing is said here.
+ * settings, and load the branch into it with its banner. Nothing is said here.
  */
-async function openForkThread(
+async function openBranchThread(
   ctx: Context,
   sessionKey: string,
-  fork: PendingFork,
-  marker: ForkMarkerOptions,
+  branch: PendingBranch,
+  marker: BranchMarkerOptions,
 ): Promise<{ threadId: number; threadKey: string; name: string; link?: string } | { error: string }> {
   const chatId = ctx.chat?.id;
   if (!chatId) return { error: 'Cannot identify this chat.' };
 
-  const projectLabel = path.basename(fork.projectPath);
-  const name = threadName(fork.topic ?? '', FORK_THREAD_PREFIX, isHomeProject(fork.projectPath) ? '' : projectLabel)
-    || `${FORK_THREAD_PREFIX}${projectLabel}`;
+  const projectLabel = path.basename(branch.projectPath);
+  const name = threadName(branch.topic ?? '', BRANCH_THREAD_PREFIX, isHomeProject(branch.projectPath) ? '' : projectLabel)
+    || `${BRANCH_THREAD_PREFIX}${projectLabel}`;
   let threadId: number;
   try {
     threadId = (await ctx.api.createForumTopic(chatId, name)).message_thread_id;
   } catch (err) {
-    console.error('[Fork] createForumTopic failed:', err instanceof Error ? err.message : err);
+    console.error('[Branch] createForumTopic failed:', err instanceof Error ? err.message : err);
     return { error: 'Could not open a new thread.' };
   }
 
   const threadKey = buildSessionKey(chatId, threadId);
-  adoptThread(threadKey, name, FORK_THREAD_PREFIX);
+  adoptThread(threadKey, name, BRANCH_THREAD_PREFIX);
   userPreferences.copyScope(sessionKey, threadKey);
 
   const threadCtx = buildSyntheticCtx({ api: ctx.api, sessionKey: threadKey, syntheticText: '' });
-  await loadFork(threadCtx, threadKey, fork, marker);
+  await loadBranch(threadCtx, threadKey, branch, marker);
 
   const link = ctx.me?.username ? `https://t.me/${ctx.me.username}/${threadId}` : undefined;
   return { threadId, threadKey, name, link };
 }
 
 /**
- * What a fork taken while a turn is running has Claude say about that turn.
+ * What a branch taken while a turn is running has Claude say about that turn.
  * In Claude's voice, because it stands as Claude's reply to the prompt.
  */
 export const STILL_RUNNING_NOTE = 'TeleCoder branched this conversation while the original was still working on the '
@@ -540,7 +505,7 @@ export const STILL_RUNNING_NOTE = 'TeleCoder branched this conversation while th
   + "directory, so files may change while this branch runs. I won't redo or undo that work, and I'll check a "
   + "file's current state before relying on it.";
 
-/** What one sent while a turn was running says, on one line, for the `You:` line in the fork. */
+/** What one sent while a turn was running says, on one line, for the `You:` line in the branch. */
 function describeMessage(message: Message): string {
   const words = message.text ?? message.caption;
   if (words?.trim()) return words;
@@ -548,11 +513,11 @@ function describeMessage(message: Message): string {
 }
 
 /**
- * The conversation as it stands, for a fork taken whether or not a turn is
+ * The conversation as it stands, for a branch taken whether or not a turn is
  * running: up to the last turn that ended, with the running one's prompt and
- * STILL_RUNNING_NOTE after it when there is one (see forkPastRunningTurn).
+ * STILL_RUNNING_NOTE after it when there is one (see branchPastRunningTurn).
  */
-function forkOfLatest(ctx: Context, sessionKey: string): { fork: PendingFork; noted: boolean } | { error: string } {
+function branchOfLatest(ctx: Context, sessionKey: string): { branch: PendingBranch; noted: boolean } | { error: string } {
   const session = sessionManager.getSession(sessionKey);
   if (!session?.claudeSessionId) return { error: 'No conversation to branch yet.' };
   const sourceJsonl = sessionJsonlPath(session.workingDirectory, session.claudeSessionId);
@@ -563,10 +528,10 @@ function forkOfLatest(ctx: Context, sessionKey: string): { fork: PendingFork; no
     return { error: 'No transcript on disk to branch.' };
   }
 
-  const { jsonl, noted } = forkPastRunningTurn(raw, STILL_RUNNING_NOTE);
+  const { jsonl, noted } = branchPastRunningTurn(raw, STILL_RUNNING_NOTE);
   return {
     noted,
-    fork: {
+    branch: {
       fromBotName: config.BOT_NAME,
       fromBotId: BOT_ID,
       fromChatId: ctx.chat?.id,
@@ -580,25 +545,25 @@ function forkOfLatest(ctx: Context, sessionKey: string): { fork: PendingFork; no
 }
 
 /**
- * "Ask in a fork" on a message waiting behind a running turn: the conversation
+ * "Ask in a branch" on a message waiting behind a running turn: the conversation
  * as it stood before that turn goes into a new thread, with the running prompt
  * and a reply saying it's still being worked on elsewhere (see
- * forkPastRunningTurn), and a `You:` line showing what's about to be asked
+ * branchPastRunningTurn), and a `You:` line showing what's about to be asked
  * there. Sending the message itself is the caller's: it's the queue that holds
  * the update.
  */
-export async function forkPastRunningTurnIntoThread(
+export async function branchPastRunningTurnIntoThread(
   ctx: Context,
   sessionKey: string,
   message: Message,
 ): Promise<{ threadId: number; name: string; link?: string } | { error: string }> {
-  if (!canForkToThread(ctx)) return { error: 'Branches need threads, which are off for this bot.' };
-  const latest = forkOfLatest(ctx, sessionKey);
+  if (!canBranchToThread(ctx)) return { error: 'Branches need threads, which are off for this bot.' };
+  const latest = branchOfLatest(ctx, sessionKey);
   if ('error' in latest) return latest;
-  const { fork, noted } = latest;
-  if (!noted) console.warn(`[Fork] ${sessionKey}: running turn not on disk yet, forking without the note`);
+  const { branch, noted } = latest;
+  if (!noted) console.warn(`[Branch] ${sessionKey}: running turn not on disk yet, branching without the note`);
 
-  const opened = await openForkThread(ctx, sessionKey, fork, {
+  const opened = await openBranchThread(ctx, sessionKey, branch, {
     above: 'The conversation it was branched from carries on in its own thread, still working on that prompt.',
   });
   if ('error' in opened) return opened;
@@ -611,7 +576,7 @@ export async function forkPastRunningTurnIntoThread(
       { message_thread_id: opened.threadId },
     );
   } catch (err) {
-    console.warn('[Fork] Could not post the You line:', err instanceof Error ? err.message : err);
+    console.warn('[Branch] Could not post the You line:', err instanceof Error ? err.message : err);
   }
   return { threadId: opened.threadId, name: opened.name, link: opened.link };
 }
@@ -626,20 +591,20 @@ async function onCancel(ctx: Context): Promise<void> {
 // ── Target-side accept / decline ─────────────────────────────────────────
 
 /**
- * Show the "fork received" prompt in the target bot when a pending fork
+ * Show the "branch received" prompt in the target bot when a pending branch
  * exists for this user. Called from message.handler before normal message
- * handling. Returns true if a fork was offered (and the caller should drop
+ * handling. Returns true if a branch was offered (and the caller should drop
  * the incoming message), false otherwise.
  */
-export async function offerPendingForkIfAny(ctx: Context): Promise<boolean> {
+export async function offerPendingBranchIfAny(ctx: Context): Promise<boolean> {
   const userId = ctx.from?.id;
   if (!userId) return false;
-  const fork = getPendingFork(BOT_ID, userId);
-  if (!fork) return false;
+  const branch = getPendingBranch(BOT_ID, userId);
+  if (!branch) return false;
 
-  const offer = buildForkOffer(fork, 'lazy');
+  const offer = buildBranchOffer(branch, 'lazy');
   await replyFormatted(ctx, offer.text, { reply_markup: offer.keyboard });
-  markForkOffered(BOT_ID, userId);
+  markBranchOffered(BOT_ID, userId);
   return true;
 }
 
@@ -650,15 +615,15 @@ async function onAccept(ctx: Context): Promise<void> {
     await ctx.answerCallbackQuery({ text: 'No active chat.' });
     return;
   }
-  const fork = getPendingFork(BOT_ID, userId);
-  if (!fork) {
+  const branch = getPendingBranch(BOT_ID, userId);
+  if (!branch) {
     await ctx.answerCallbackQuery({ text: 'No pending branch.' });
     try { await ctx.editMessageText('No pending branch to accept.'); } catch { /* ignore */ }
     return;
   }
 
-  await loadFork(ctx, keyInfo.sessionKey, fork);
-  removePendingFork(BOT_ID, userId);
+  await loadBranch(ctx, keyInfo.sessionKey, branch);
+  removePendingBranch(BOT_ID, userId);
   await ctx.answerCallbackQuery({ text: 'Branch loaded.' });
 }
 
@@ -668,7 +633,7 @@ async function onDecline(ctx: Context): Promise<void> {
     await ctx.answerCallbackQuery({ text: 'No active chat.' });
     return;
   }
-  removePendingFork(BOT_ID, userId);
+  removePendingBranch(BOT_ID, userId);
   await ctx.answerCallbackQuery({ text: 'Branch discarded.' });
   try {
     await ctx.editMessageText('❌ Branch discarded. Send a message to continue your current conversation.');
@@ -681,11 +646,11 @@ async function onDecline(ctx: Context): Promise<void> {
  * users who'd rather type. Both shape the response the same as the buttons.
  */
 /**
- * /branch [bot name] — alternative to tapping the 🌱 Branch button. Forks from
+ * /branch [bot name] — alternative to tapping the 🌱 Branch button. Branches from
  * the current session state (the latest JSONL line). With no args, shows
  * the picker; with a bot name, jumps straight to the confirmation step.
  */
-export async function handleForkCommand(ctx: Context): Promise<void> {
+export async function handleBranchCommand(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) return;
 
@@ -697,7 +662,7 @@ export async function handleForkCommand(ctx: Context): Promise<void> {
 
   const jsonlPath = sessionJsonlPath(session.workingDirectory, session.claudeSessionId);
   if (!fs.existsSync(jsonlPath)) {
-    await ctx.reply('No transcript on disk yet — finish an assistant turn before forking.');
+    await ctx.reply('No transcript on disk yet — finish an assistant turn before branching.');
     return;
   }
   const raw = fs.readFileSync(jsonlPath, 'utf-8');
@@ -724,8 +689,8 @@ export async function handleForkCommand(ctx: Context): Promise<void> {
     conversationId: session.conversationId,
   });
   const offset = messageOffsets.lookup(keyInfo.sessionKey, anchorMsgId);
-  if (offset && canForkToThread(ctx)) {
-    await forkStraightIntoThread(ctx, keyInfo.sessionKey, offset, anchorMsgId);
+  if (offset && canBranchToThread(ctx)) {
+    await branchIntoThread(ctx, keyInfo.sessionKey, offset, anchorMsgId);
     return;
   }
 
@@ -757,7 +722,7 @@ export function spinoffCompactFocus(task: string): string {
 
 /**
  * /spinoff <task> — split one task off into a conversation of its own. The
- * conversation as it stands (past a running turn, as "Ask in a fork" takes
+ * conversation as it stands (past a running turn, as "Ask in a branch" takes
  * it) goes into a new thread, is compacted there around the task, and the
  * task goes in as the first prompt. This thread carries on unchanged, so it
  * works mid-turn: it's registered ahead of sequentialize, and the new thread
@@ -768,7 +733,7 @@ export function spinoffCompactFocus(task: string): string {
  * another message.
  *
  * Sent as a reply to one of the bot's messages, it spins off from that point
- * instead, the way that message's 🌱 button forks: for a task planned before
+ * instead, the way that message's 🌱 button branches: for a task planned before
  * a tangent the spinoff has no need of.
  *
  * The thread is named after the task, not the conversation it came from. A
@@ -791,13 +756,13 @@ export async function handleSpinoffCommand(ctx: Context): Promise<void> {
     );
     return;
   }
-  if (!canForkToThread(ctx)) {
+  if (!canBranchToThread(ctx)) {
     await ctx.reply('A spinoff opens a new thread, and threads are off for this bot.');
     return;
   }
 
   // In a thread, a message that isn't a reply still carries the thread's
-  // opening service message as its reply_to_message; that isn't a fork point.
+  // opening service message as its reply_to_message; that isn't a branch point.
   const repliedTo = message.reply_to_message?.forum_topic_created ? undefined : message.reply_to_message;
   const offset = repliedTo && messageOffsets.lookup(keyInfo.sessionKey, repliedTo.message_id);
   if (repliedTo && !offset) {
@@ -807,17 +772,17 @@ export async function handleSpinoffCommand(ctx: Context): Promise<void> {
     );
     return;
   }
-  const cut = offset ? cutFork(ctx, keyInfo.sessionKey, offset) : forkOfLatest(ctx, keyInfo.sessionKey);
+  const cut = offset ? cutBranch(ctx, keyInfo.sessionKey, offset) : branchOfLatest(ctx, keyInfo.sessionKey);
   if ('error' in cut) {
     await ctx.reply(cut.error);
     return;
   }
-  const { fork } = cut;
+  const { branch } = cut;
   if (config.AUTO_TOPIC_HAIKU) {
-    fork.topic = await summarizeTopicWithHaiku(task, undefined, path.basename(fork.projectPath)) ?? fork.topic;
+    branch.topic = await summarizeTopicWithHaiku(task, undefined, path.basename(branch.projectPath)) ?? branch.topic;
   }
 
-  const opened = await openForkThread(ctx, keyInfo.sessionKey, fork, {
+  const opened = await openBranchThread(ctx, keyInfo.sessionKey, branch, {
     above: 'The conversation it was spun off from carries on in its own thread. '
       + 'This one is compacted around the task below first, then starts on it.',
   });
@@ -872,46 +837,46 @@ export async function handleSpinoffCommand(ctx: Context): Promise<void> {
   });
 }
 
-export async function handleAcceptCommand(ctx: Context): Promise<void> {
+export async function handleBranchAcceptCommand(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   const userId = ctx.from?.id;
   if (!keyInfo || !userId) return;
-  const fork = getPendingFork(BOT_ID, userId);
-  if (!fork) {
+  const branch = getPendingBranch(BOT_ID, userId);
+  if (!branch) {
     await ctx.reply('There is no pending branch to accept.');
     return;
   }
-  await loadFork(ctx, keyInfo.sessionKey, fork);
-  removePendingFork(BOT_ID, userId);
+  await loadBranch(ctx, keyInfo.sessionKey, branch);
+  removePendingBranch(BOT_ID, userId);
 }
 
-export async function handleDeclineCommand(ctx: Context): Promise<void> {
+export async function handleBranchDeclineCommand(ctx: Context): Promise<void> {
   const userId = ctx.from?.id;
   if (!userId) return;
-  if (!getPendingFork(BOT_ID, userId)) {
+  if (!getPendingBranch(BOT_ID, userId)) {
     await ctx.reply('There is no pending branch to decline.');
     return;
   }
-  removePendingFork(BOT_ID, userId);
+  removePendingBranch(BOT_ID, userId);
   await ctx.reply('❌ Branch discarded.');
 }
 
 /**
- * Take a pending fork, write the truncated JSONL to a fresh session file in
+ * Take a pending branch, write the truncated JSONL to a fresh session file in
  * the source project's Claude Code dir, and point this bot's session at it.
- * If the project we're forking into is different from the current one, the
+ * If the project we're branching into is different from the current one, the
  * session-manager call mints a fresh conversation in the new cwd; if it's
  * the same project, we still want a fresh conversation so we don't tack the
  * old transcript onto whatever's already loaded.
  *
- * `marker` rewords the banner for a caller whose fork doesn't come from the
+ * `marker` rewords the banner for a caller whose branch doesn't come from the
  * chat above it — /tree branches from any point, not the message you tapped.
  */
-export async function loadFork(
+export async function loadBranch(
   ctx: Context,
   sessionKey: string,
-  fork: PendingFork,
-  marker?: ForkMarkerOptions,
+  branch: PendingBranch,
+  marker?: BranchMarkerOptions,
 ): Promise<void> {
   // Generate a fresh sessionId for this bot's copy of the transcript. We
   // rewrite the `sessionId` field in each record so the file is internally
@@ -919,15 +884,15 @@ export async function loadFork(
   // record, and a resume can get confused if the filename and contents
   // disagree.
   const newSessionId = crypto.randomUUID();
-  const rewritten = rewriteJsonlSessionId(fork.jsonl, newSessionId);
+  const rewritten = rewriteJsonlSessionId(branch.jsonl, newSessionId);
 
-  const targetPath = sessionJsonlPath(fork.projectPath, newSessionId);
+  const targetPath = sessionJsonlPath(branch.projectPath, newSessionId);
   try {
     fs.mkdirSync(path.dirname(targetPath), { recursive: true });
     fs.writeFileSync(targetPath, rewritten, { mode: 0o600 });
   } catch (err) {
-    console.error('[Fork] Failed to write target JSONL:', err);
-    await ctx.reply('❌ Failed to load fork: could not write transcript to disk.');
+    console.error('[Branch] Failed to write target JSONL:', err);
+    await ctx.reply('❌ Failed to load branch: could not write transcript to disk.');
     return;
   }
 
@@ -936,24 +901,24 @@ export async function loadFork(
   // turn appends to it.
   const loadedLineCount = countJsonlLines(targetPath);
 
-  // Reset this bot's session to the forked project + transcript. Calling
+  // Reset this bot's session to the branched project + transcript. Calling
   // setWorkingDirectory mints a fresh conversation; if the project matches
   // an existing session, we still want a clean slate, so we follow up with
   // startNewConversation when needed.
   const existing = sessionManager.getSession(sessionKey);
-  if (existing && existing.workingDirectory === fork.projectPath) {
+  if (existing && existing.workingDirectory === branch.projectPath) {
     sessionManager.startNewConversation(sessionKey);
   } else {
-    sessionManager.setWorkingDirectory(sessionKey, fork.projectPath);
+    sessionManager.setWorkingDirectory(sessionKey, branch.projectPath);
   }
   sessionManager.setClaudeSessionId(sessionKey, newSessionId);
 
   // Sever any live process bound to the old session. A long-lived
   // `claude` process is reused as long as its cwd is unchanged (see
-  // PtyProvider._getOrCreateSession) — so a same-project fork would otherwise
-  // keep serving the pre-fork session and silently ignore the branch we just
+  // PtyProvider._getOrCreateSession) — so a same-project branch would otherwise
+  // keep serving the pre-branch session and silently ignore the branch we just
   // loaded. Tearing it down (exactly what /clear does) forces the next turn to
-  // respawn with `--resume <newSessionId>` onto the forked transcript. Order
+  // respawn with `--resume <newSessionId>` onto the branched transcript. Order
   // matters: this must run AFTER setClaudeSessionId, since clearConversation
   // leaves sessionManager's session id untouched — only the live process and
   // in-memory provider state are dropped.
@@ -962,15 +927,15 @@ export async function loadFork(
   // Restore the source topic, for the status line and the thread name.
   //
   // Even with no topic to restore: the one in memory is the conversation this
-  // chat just left, and a fork that arrives without a topic — from a chat
+  // chat just left, and a branch that arrives without a topic — from a chat
   // that had none, or from /tree, where no history may name the point — would
   // otherwise carry it on. Restoring none falls back to the title Claude Code
   // gave the transcript.
-  restoreTopic(sessionKey, fork.topic);
+  restoreTopic(sessionKey, branch.topic);
 
-  await postMarker(ctx, sessionKey, buildForkMarker(fork, marker), {
+  await postMarker(ctx, sessionKey, buildBranchMarker(branch, marker), {
     claudeSessionId: newSessionId,
-    projectPath: fork.projectPath,
+    projectPath: branch.projectPath,
     lineCount: loadedLineCount,
   });
 }
@@ -980,10 +945,10 @@ export async function loadFork(
  * button made the switch, or as a reply to the command that did — and anchor
  * its 🌱 Branch button at `point`.
  *
- * The banner is where the new conversation starts in this chat, so it forks
+ * The banner is where the new conversation starts in this chat, so it branches
  * that point: sending it to another bot, or branching it again here, doesn't
  * mean scrolling back to the message it was first taken from. Like that
- * message's button, it forks the transcript as it was at that point, whatever
+ * message's button, it branches the transcript as it was at that point, whatever
  * the conversation has done since. Its 🌳 button opens the tree the
  * conversation is part of.
  *
@@ -1019,14 +984,14 @@ export async function postMarker(
 const MARKER_RULE = '━'.repeat(16);
 
 /**
- * How long the prompt a fork picks up after can run before the banner shows
+ * How long the prompt a branch picks up after can run before the banner shows
  * only its start and its end: as long as /prompts and the status line let one
  * run. The longest reply a banner holds still fits in the message with it.
  */
 const MARKER_PROMPT_LEN = 300;
 
 /**
- * How much of the reply a fork picks up after its marker holds. Telegram caps
+ * How much of the reply a branch picks up after its marker holds. Telegram caps
  * a message at 4096 characters, and the rest of the banner has to fit too.
  */
 const MARKER_REPLY_LEN = 3000;
@@ -1034,13 +999,13 @@ const MARKER_REPLY_LEN = 3000;
 /** What a switch left above the banner, when it wasn't the conversation branched from. */
 export const LEFT_ABOVE = "What's above is the conversation you were in — it's in /resume.";
 
-export interface ForkMarkerOptions {
+export interface BranchMarkerOptions {
   /** What the closing line says went where — the conversation above the banner. */
   above?: string;
 }
 
 /**
- * The message a loaded fork leaves in its chat: a banner where
+ * The message a loaded branch leaves in its chat: a banner where
  * one conversation ends and another begins.
  *
  * Scrolled back through, the messages on either side of it would otherwise
@@ -1049,18 +1014,18 @@ export interface ForkMarkerOptions {
  * outright that a new conversation starts here, shows the exchange it picks
  * up after, and says where the conversation above went.
  *
- * The reply goes in whole, collapsed. A fork to another bot would otherwise
+ * The reply goes in whole, collapsed. A branch to another bot would otherwise
  * leave it in the other bot's chat, and a branch taken here would leave the
  * last reply above your next message one the branch never had.
  */
-export function buildForkMarker(fork: PendingFork, opts: ForkMarkerOptions = {}): EntityMessage {
-  const isBranch = fork.fromBotId === BOT_ID;
+export function buildBranchMarker(branch: PendingBranch, opts: BranchMarkerOptions = {}): EntityMessage {
+  const isBranch = branch.fromBotId === BOT_ID;
   return buildMarker({
-    title: isBranch ? '🌱 New branch' : `🌱 Branched from ${fork.fromBotName}`,
-    name: sessionDisplayName({ projectName: path.basename(fork.projectPath), topic: fork.topic }),
+    title: isBranch ? '🌱 New branch' : `🌱 Branched from ${branch.fromBotName}`,
+    name: sessionDisplayName({ projectName: path.basename(branch.projectPath), topic: branch.topic }),
     lead: 'A new conversation starts here.',
     after: 'It picks up after:',
-    exchange: lastExchangeIn(fork.jsonl),
+    exchange: lastExchangeIn(branch.jsonl),
     above: opts.above ?? (isBranch
       ? "What's above is the conversation you branched from — it's in /resume."
       : "What's above is this bot's previous conversation — it's in /resume."),
@@ -1069,7 +1034,7 @@ export function buildForkMarker(fork: PendingFork, opts: ForkMarkerOptions = {})
 
 /**
  * The banner for going back to a branch that already exists: the same break
- * in the chat as a fork's, except the conversation below it isn't new — it
+ * in the chat as a branch's, except the conversation below it isn't new — it
  * carries on from the exchange shown.
  */
 export function buildBackOnBranchMarker(branch: { projectPath: string; topic?: string; jsonl: string }): EntityMessage {
@@ -1165,10 +1130,10 @@ export function replyQuote(
 }
 
 /**
- * Proactively DM the fork offer to the user as soon as it lands, without
+ * Proactively DM the branch offer to the user as soon as it lands, without
  * waiting for them to type something into the target bot.
  *
- * Implementation: poll the mtime of pending-forks-<botId>.json every few
+ * Implementation: poll the mtime of pending-branches-<botId>.json every few
  * seconds. On change (and once at startup), scan for entries where
  * `offered` is unset and the userId is allowed (`.env` or the roster). For each, try
  * bot.api.sendMessage(userId, …) — in a Telegram DM, chat_id == user_id,
@@ -1179,8 +1144,8 @@ export function replyQuote(
  * leave the entry unoffered and let the lazy in-message path handle it
  * whenever the user does message the bot.
  */
-export function startPendingForkWatcher(bot: Bot): void {
-  const filePath = pendingForksPathFor(BOT_ID);
+export function startPendingBranchWatcher(bot: Bot): void {
+  const filePath = pendingBranchesPathFor(BOT_ID);
   let lastMtimeMs = 0;
   let scanInFlight = false;
 
@@ -1203,32 +1168,32 @@ export function startPendingForkWatcher(bot: Bot): void {
     }
   };
 
-  // Startup scan: there may already be unoffered forks waiting from a
-  // crash/restart while a fork was sitting unsent.
+  // Startup scan: there may already be unoffered branches waiting from a
+  // crash/restart while a branch was sitting unsent.
   void tick();
 
   setInterval(() => { void tick(); }, 2_000).unref();
 }
 
 async function scanAndOffer(bot: Bot): Promise<void> {
-  const entries = listPendingForks(BOT_ID);
-  for (const [userIdStr, fork] of Object.entries(entries)) {
-    if (fork.offered) continue;
+  const entries = listPendingBranches(BOT_ID);
+  for (const [userIdStr, branch] of Object.entries(entries)) {
+    if (branch.offered) continue;
     const userId = Number.parseInt(userIdStr, 10);
     if (!Number.isFinite(userId)) continue;
     if (!isAllowedUser(userId)) continue;
 
-    const offer = buildForkOffer(fork, 'proactive');
+    const offer = buildBranchOffer(branch, 'proactive');
     try {
       await sendFormatted(bot.api, userId, offer.text, { reply_markup: offer.keyboard });
-      markForkOffered(BOT_ID, userId);
+      markBranchOffered(BOT_ID, userId);
     } catch (err) {
       // 403 "bot can't initiate conversation with a user" / "chat not found"
-      // is expected when the user has never DM'd this bot. Leave the fork
+      // is expected when the user has never DM'd this bot. Leave the branch
       // unoffered so the lazy in-message path picks it up next time the
       // user messages this bot.
       const msg = err instanceof Error ? err.message : String(err);
-      console.debug(`[Fork] Proactive offer to ${userIdStr} failed (will retry via lazy path): ${msg}`);
+      console.debug(`[Branch] Proactive offer to ${userIdStr} failed (will retry via lazy path): ${msg}`);
     }
   }
 }

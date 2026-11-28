@@ -99,6 +99,10 @@ works once the bot has seen them post, and a numeric user id always works.
 Some commands had other names before. Typing an old name still gets you to the new one
 for now; the old names will be removed.
 
+Buttons did not get that grace. One on a message from before the renaming answers with
+*This button is from before an update and no longer works*: send the command again, or
+tap the button on a newer message.
+
 These names are Claude Code's, for a command that does something else. The bot gave them
 up so that they can mean in the chat what they mean in Claude Code. Until they are
 removed, the old name only answers with the new one, and `/cc <name>` runs Claude Code's:

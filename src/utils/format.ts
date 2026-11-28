@@ -31,7 +31,7 @@ export function getProgressBar(pct: number, color?: string): string {
 
 /** Context size from which answers get slower, costlier and less sharp. */
 export const CONTEXT_WARN_TOKENS = 150_000;
-/** Context size from which it's time to /clear, fork or /compact. */
+/** Context size from which it's time to /clear, branch or /compact. */
 export const CONTEXT_HIGH_TOKENS = 300_000;
 
 /**

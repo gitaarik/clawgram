@@ -7,7 +7,7 @@ vi.mock('../../src/utils/instances.js', () => ({
   findBotById: () => undefined,
 }));
 
-const { buildTargetPicker } = await import('../../src/bot/handlers/fork.handler.js');
+const { buildTargetPicker } = await import('../../src/bot/handlers/branch.handler.js');
 const { BOT_ID } = await import('../../src/config.js');
 
 // BOT_NAME is pinned to 'TeleCoder' by the vitest env, BOT_ID falls back to
@@ -30,11 +30,11 @@ describe('buildTargetPicker', () => {
     const { keyboard } = buildTargetPicker(42);
     expect(keyboard).toEqual([
       [
-        { text: 'A', callback_data: `fork:to:${BOT_ID}:42` },
-        { text: 'B', callback_data: 'fork:to:b2:42' },
-        { text: 'C', callback_data: 'fork:to:b3:42' },
+        { text: 'A', callback_data: `branch:to:${BOT_ID}:42` },
+        { text: 'B', callback_data: 'branch:to:b2:42' },
+        { text: 'C', callback_data: 'branch:to:b3:42' },
       ],
-      [{ text: 'Cancel', callback_data: 'fork:cancel' }],
+      [{ text: 'Cancel', callback_data: 'branch:cancel' }],
     ]);
   });
 
@@ -42,9 +42,9 @@ describe('buildTargetPicker', () => {
     siblings = [{ name: 'Scout', botId: 'b2' }];
     const { keyboard } = buildTargetPicker(7);
     expect(keyboard).toEqual([
-      [{ text: 'A · 🌱 New branch here', callback_data: `fork:to:${BOT_ID}:7` }],
-      [{ text: 'B · Scout', callback_data: 'fork:to:b2:7' }],
-      [{ text: 'Cancel', callback_data: 'fork:cancel' }],
+      [{ text: 'A · 🌱 New branch here', callback_data: `branch:to:${BOT_ID}:7` }],
+      [{ text: 'B · Scout', callback_data: 'branch:to:b2:7' }],
+      [{ text: 'Cancel', callback_data: 'branch:cancel' }],
     ]);
   });
 
@@ -53,8 +53,8 @@ describe('buildTargetPicker', () => {
     const { lines, keyboard } = buildTargetPicker(1);
     expect(lines).toHaveLength(1);
     expect(keyboard).toEqual([
-      [{ text: 'A · 🌱 New branch here', callback_data: `fork:to:${BOT_ID}:1` }],
-      [{ text: 'Cancel', callback_data: 'fork:cancel' }],
+      [{ text: 'A · 🌱 New branch here', callback_data: `branch:to:${BOT_ID}:1` }],
+      [{ text: 'Cancel', callback_data: 'branch:cancel' }],
     ]);
   });
 

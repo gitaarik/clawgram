@@ -1,8 +1,8 @@
 /**
- * /tree — the branches of a forked conversation, drawn in one message, and a
+ * /tree — the branches of a branched conversation, drawn in one message, and a
  * way back to any point in them.
  *
- * The tree is read off the transcripts (see fork-tree.ts), so it holds every
+ * The tree is read off the transcripts (see branch-tree.ts), so it holds every
  * branch still on disk: ones handed to sibling bots, and ones long gone from
  * /resume. The message draws it whole, each point keyed by a letter the way
  * /resume keys its sessions, and the buttons are just the letters. A letter
@@ -42,9 +42,9 @@ import { sessionManager } from '../../claude/session-manager.js';
 import { findHistoryOwners, type HistoryOwner } from '../../claude/session-history.js';
 import { countJsonlLines } from '../../claude/message-offsets.js';
 import { lastAssistantTurnText, lastExchangeIn, sessionJsonlPath } from '../../claude/session-jsonl.js';
-import type { PendingFork } from '../../claude/pending-forks.js';
+import type { PendingBranch } from '../../claude/pending-branches.js';
 import {
-  forkedConversations,
+  branchedConversations,
   nodeById,
   nodeWhereEnds,
   preorder,
@@ -52,9 +52,9 @@ import {
   transcriptUpTo,
   treeByRoot,
   treeOf,
-  type ForkNode,
-  type ForkTree,
-} from '../../claude/fork-tree.js';
+  type BranchNode,
+  type BranchTree,
+} from '../../claude/branch-tree.js';
 import { clearConversation } from '../../providers/provider-router.js';
 import { EntityText, joinMessages, plain } from '../../telegram/entities.js';
 import { replyFormatted } from '../../telegram/send.js';
@@ -73,11 +73,11 @@ import { refuseWhileBusy, sendView, type Keyboard, type View } from './view.js';
 import {
   LEFT_ABOVE,
   buildBackOnBranchMarker,
-  loadFork,
+  loadBranch,
   postMarker,
   replyQuote,
   youLine,
-} from './fork.handler.js';
+} from './branch.handler.js';
 
 /**
  * How far a line of the drawn tree may run. It sits in a code block so the
@@ -95,7 +95,7 @@ const MAX_TREE_NODES = 40;
 
 /**
  * How long a prompt can run before /tree shows only its start and its end —
- * as long as /prompts and the status line let one run. Across the forked
+ * as long as /prompts and the status line let one run. Across the branched
  * conversations on disk, the prompt naming a point has a median of 95
  * characters, where a line of the tree has room for about 23; 93% fit in this.
  */
@@ -117,16 +117,16 @@ const NODE_TITLE_LEN = 60;
  */
 const NODE_REPLY_LEN = 1200;
 
-/** Forked conversations the list offers when there is no tree to show. */
+/** Branched conversations the list offers when there is no tree to show. */
 const MAX_LISTED_TREES = 8;
 
 /** The first 8 characters of a tree's root: enough to find it among one project's trees. */
-const rootKey = (tree: ForkTree) => tree.rootId.slice(0, 8);
+const rootKey = (tree: BranchTree) => tree.rootId.slice(0, 8);
 
 // ── Labels ───────────────────────────────────────────────────────────────
 
 /** A point's name: the first prompt in its stretch that was a turn. */
-function nodeLabel(node: ForkNode): string {
+function nodeLabel(node: BranchNode): string {
   for (const prompt of node.prompts) {
     const label = promptLabel(prompt);
     if (label) return label;
@@ -136,27 +136,27 @@ function nodeLabel(node: ForkNode): string {
 }
 
 /** Turns taken in a point's own stretch — prompts, not commands. */
-function turnsIn(node: ForkNode): number {
+function turnsIn(node: BranchNode): number {
   return node.prompts.filter((prompt) => promptLabel(prompt) !== undefined).length;
 }
 
 // ── The tree ─────────────────────────────────────────────────────────────
 
-const isLastChild = (node: ForkNode) => node.parent?.children.at(-1) === node;
+const isLastChild = (node: BranchNode) => node.parent?.children.at(-1) === node;
 
 /**
  * The rails running down past a point, beside its own lines and its
  * descendants': one for it and for every ancestor that has a sibling still to
  * come below.
  */
-function railsOf(node: ForkNode): string {
+function railsOf(node: BranchNode): string {
   let out = '';
   for (let n = node; n.parent; n = n.parent) out = (isLastChild(n) ? ' ' : '│') + out;
   return out;
 }
 
 /** The branch lines leading to a point: the rails down to its parent, and its own connector. */
-function connectorsOf(node: ForkNode): string {
+function connectorsOf(node: BranchNode): string {
   return node.parent ? railsOf(node.parent) + (isLastChild(node) ? '└' : '├') : '';
 }
 
@@ -184,7 +184,7 @@ function wrap(words: string[], width: number): string[] {
  * its branches leave, with the rails carried on down beside them — and one
  * under the letter too when there are points below it.
  */
-function treeLines(node: ForkNode, letter: string, label: string, tail: string): string[] {
+function treeLines(node: BranchNode, letter: string, label: string, tail: string): string[] {
   const first = `${connectorsOf(node)}${letter} `;
   const next = `${railsOf(node)}${node.children.length > 0 ? '│' : ' '}`.padEnd(first.length);
   const width = Math.max(MIN_LABEL_WIDTH, TREE_LINE_WIDTH - first.length);
@@ -215,7 +215,7 @@ function capToFit(draw: (cap: number) => string[]): number {
  * where `hereSessionId` ends — the chat's conversation, or with `leftOff`, the
  * one it left off in before a restart dropped it.
  */
-export function renderTree(tree: ForkTree, hereSessionId?: string, leftOff = false): View {
+export function renderTree(tree: BranchTree, hereSessionId?: string, leftOff = false): View {
   const nodes = preorder(tree);
   const shown = nodes.slice(0, MAX_TREE_NODES);
   const here = hereSessionId ? nodeWhereEnds(tree, hereSessionId) : undefined;
@@ -265,7 +265,7 @@ type CarryOn =
    */
   | { kind: 'copy'; sessionId: string; owner?: HistoryOwner };
 
-function carryOnAt(node: ForkNode, sessionKey: string, hereSessionId?: string): CarryOn | undefined {
+function carryOnAt(node: BranchNode, sessionKey: string, hereSessionId?: string): CarryOn | undefined {
   const ends = node.endsHere;
   if (ends.length === 0) return undefined;
   if (hereSessionId && ends.includes(hereSessionId)) return { kind: 'here' };
@@ -304,9 +304,9 @@ function listLetters(letters: string[]): string {
 }
 
 /** One point of a tree: the exchange it ends on, and what can be done from it. */
-export function renderNode(tree: ForkTree, node: ForkNode, sessionKey: string, hereSessionId?: string): View {
+export function renderNode(tree: BranchTree, node: BranchNode, sessionKey: string, hereSessionId?: string): View {
   const nodes = preorder(tree);
-  const letterOf = (n: ForkNode) => optionLetter(nodes.indexOf(n));
+  const letterOf = (n: BranchNode) => optionLetter(nodes.indexOf(n));
   const carry = carryOnAt(node, sessionKey, hereSessionId);
   const turns = turnsIn(node);
 
@@ -346,12 +346,12 @@ export function renderNode(tree: ForkTree, node: ForkNode, sessionKey: string, h
 }
 
 /**
- * The forked conversations in a project, for when there is no tree to show —
- * the chat is on one that was never forked, or on none at all.
+ * The branched conversations in a project, for when there is no tree to show —
+ * the chat is on one that was never branched, or on none at all.
  */
 export function renderTreeList(projectPath: string, intro?: string): View {
   const project = path.basename(projectPath);
-  const conversations = forkedConversations(projectPath).slice(0, MAX_LISTED_TREES);
+  const conversations = branchedConversations(projectPath).slice(0, MAX_LISTED_TREES);
   if (conversations.length === 0) {
     return {
       text: joinMessages([
@@ -391,12 +391,12 @@ function currentView(sessionKey: string): View | undefined {
     ? undefined
     : where.live
       ? "This conversation hasn't been branched yet."
-      : "The conversation this chat left off in hasn't been forked.";
+      : "The conversation this chat left off in hasn't been branched.";
   return renderTreeList(where.projectPath, intro);
 }
 
 /** A button that draws `tree` in place of the message it's on: the way into it from another view. */
-export function showTreeButton(tree: ForkTree): Keyboard[number][number] {
+export function showTreeButton(tree: BranchTree): Keyboard[number][number] {
   return { text: '🌳 Show the tree', callback_data: `tree:f:${tree.rootId}` };
 }
 
@@ -476,8 +476,8 @@ export async function handleTreeCallback(ctx: Context): Promise<void> {
 async function onCarryOn(
   ctx: Context,
   sessionKey: string,
-  tree: ForkTree,
-  node: ForkNode,
+  tree: BranchTree,
+  node: BranchNode,
   here: string | undefined,
 ): Promise<void> {
   const carry = carryOnAt(node, sessionKey, here);
@@ -523,8 +523,8 @@ async function onCarryOn(
 async function onBranch(
   ctx: Context,
   sessionKey: string,
-  tree: ForkTree,
-  node: ForkNode,
+  tree: BranchTree,
+  node: BranchNode,
   here: string | undefined,
 ): Promise<void> {
   if (await refuseWhileBusy(ctx, sessionKey)) return;
@@ -543,15 +543,15 @@ async function onBranch(
 }
 
 /**
- * Start a conversation in this chat from the transcript cut at `node`: a fork,
+ * Start a conversation in this chat from the transcript cut at `node`: a branch,
  * loaded straight away. From another bot's branch it is named as that bot's,
  * so the banner says where it came from. False if the transcript is gone.
  */
 async function branchFrom(
   ctx: Context,
   sessionKey: string,
-  tree: ForkTree,
-  node: ForkNode,
+  tree: BranchTree,
+  node: BranchNode,
   owner?: HistoryOwner,
   topic: string | undefined = owner?.entry.topic,
 ): Promise<boolean> {
@@ -559,7 +559,7 @@ async function branchFrom(
   if (!jsonl) return false;
 
   const fromOtherBot = owner && owner.botId !== BOT_ID;
-  const fork: PendingFork = {
+  const branch: PendingBranch = {
     fromBotName: fromOtherBot ? (findBotById(owner.botId)?.name ?? 'another bot') : config.BOT_NAME,
     fromBotId: fromOtherBot ? owner.botId : BOT_ID,
     fromChatId: ctx.chat?.id,
@@ -569,6 +569,6 @@ async function branchFrom(
     assistantPreview: lastAssistantTurnText(jsonl)?.substring(0, 200),
     createdAt: new Date().toISOString(),
   };
-  await loadFork(ctx, sessionKey, fork, { above: LEFT_ABOVE });
+  await loadBranch(ctx, sessionKey, branch, { above: LEFT_ABOVE });
   return true;
 }

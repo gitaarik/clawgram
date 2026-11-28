@@ -210,7 +210,7 @@ describe('userPreferences per thread', () => {
     expect(store.getModel('42:7')).toBe('opus');
   });
 
-  it("starts a forked thread with the settings its source thread chose", async () => {
+  it("starts a branched thread with the settings its source thread chose", async () => {
     const store = await loadStore();
     store.setModel(42, 'opus');
     store.setModel('42:7', 'haiku');
@@ -337,7 +337,7 @@ describe('userPreferences levels', () => {
     expect(store.sourceOf('42', 'model')).toBe('chat');
   });
 
-  it('lets a fork of an unpinned thread follow the chat', async () => {
+  it('lets a branch of an unpinned thread follow the chat', async () => {
     const store = await loadStore();
     store.applyLevel('42:7', 'model', 'fable', 'thread');
     store.applyLevel('42:7', 'model', 'opus', 'chat');
@@ -345,7 +345,7 @@ describe('userPreferences levels', () => {
     store.copyScope('42:7', '42:9');
     store.applyLevel('42:1', 'model', 'sonnet', 'default');
 
-    // The fork carried no pin over, so the later default reaches it.
+    // The branch carried no pin over, so the later default reaches it.
     expect(store.getModel('42:9')).toBe('sonnet');
   });
 });

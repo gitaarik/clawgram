@@ -28,7 +28,7 @@ vi.mock('../../src/utils/verbosity.js', async (importOriginal) => ({
     useActionLog: false,
   }),
 }));
-// A session with a transcript to fork from, so the button is attached at all.
+// A session with a transcript to branch from, so the button is attached at all.
 vi.mock('../../src/claude/session-manager.js', () => ({
   sessionManager: {
     getSession: () => ({ claudeSessionId: 'cs', workingDirectory: '/tmp', conversationId: 'conv' }),
@@ -58,14 +58,14 @@ function fakeChat(chatId: number) {
   /** The ids of the messages posted, the bubble first. */
   const posted = async () => (await Promise.all(reply.mock.results.map((r) => r.value as Promise<{ message_id: number }>)))
     .map((m) => m.message_id);
-  /** The messages a fork button was attached to. */
-  const forkButtonsOn = () => api.editMessageReplyMarkup.mock.calls.map((call) => call[1]);
-  return { ctx, api, reply, posted, forkButtonsOn };
+  /** The messages a branch button was attached to. */
+  const branchButtonsOn = () => api.editMessageReplyMarkup.mock.calls.map((call) => call[1]);
+  return { ctx, api, reply, posted, branchButtonsOn };
 }
 
 const TWO_PARTS = Array.from({ length: 120 }, (_, i) => `Paragraph ${i} of a long answer that keeps going.`).join('\n\n');
 
-describe('fork button anchor', () => {
+describe('branch button anchor', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -85,7 +85,7 @@ describe('fork button anchor', () => {
 
     const [bubble, overflow] = await chat.posted();
     expect(bubble).toBe(BUBBLE);
-    expect(chat.forkButtonsOn()).toEqual([overflow]);
+    expect(chat.branchButtonsOn()).toEqual([overflow]);
   });
 
   it('goes under the last part of a reply re-sent below a mid-turn post', async () => {
@@ -106,7 +106,7 @@ describe('fork button anchor', () => {
 
     const ids = await chat.posted();
     expect(ids).toHaveLength(4); // bubble, tool output, two parts
-    expect(chat.forkButtonsOn()).toEqual([ids[3]]);
+    expect(chat.branchButtonsOn()).toEqual([ids[3]]);
   });
 
   it('goes under the prose sent ahead of a question when the answer ends the turn', async () => {
@@ -125,7 +125,7 @@ describe('fork button anchor', () => {
 
     const [bubble, prose] = await chat.posted();
     expect(chat.api.editMessageText.mock.calls.filter((call) => call[1] === bubble).at(-1)?.[2]).toBe('✅ Done');
-    expect(chat.forkButtonsOn()).toEqual([prose]);
+    expect(chat.branchButtonsOn()).toEqual([prose]);
   });
 
   it('stays on the Done bubble when nothing else was posted during the turn', async () => {
@@ -136,6 +136,6 @@ describe('fork button anchor', () => {
 
     await sender.finishStreaming(chat.ctx, '');
 
-    expect(chat.forkButtonsOn()).toEqual([BUBBLE]);
+    expect(chat.branchButtonsOn()).toEqual([BUBBLE]);
   });
 });
