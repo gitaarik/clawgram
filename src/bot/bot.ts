@@ -71,7 +71,7 @@ import {
   handleVerbosityCallback,
 } from './handlers/command.handler.js';
 import { handleMessage, handleNativeCommand } from './handlers/message.handler.js';
-import { handleCron, handleCronList, handleCronDelete } from './handlers/cron.handler.js';
+import { handleLoop, handleLoops, handleLoopsCallback, handleLoopDelete } from './handlers/loop.handler.js';
 import { handleBranchCallback, handleBranchAcceptCommand, handleBranchDeclineCommand, handleBranchCommand, handleSpinoffCommand, branchPastRunningTurnIntoThread } from './handlers/branch.handler.js';
 import { askBtw } from './handlers/command/btw.js';
 import { handleNewBot, handleManagedBotCreated } from './handlers/newbot.handler.js';
@@ -463,14 +463,19 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   cmd('file', handleFile);
   // Creating a bot adds a process to the launcher and a token to instances.json.
   cmd('newbot', adminOnly(handleNewBot));
-  // Schedule commands bypass sequentialize so they remain responsive even
-  // when a scheduled-fire turn is already running (the cap-enforcing create,
-  // the list, and the remove all need to work mid-stream).
-  cmd('cron', handleCron);
-  cmd('cronlist', handleCronList);
-  cmd('crondelete', handleCronDelete);
-  formerly('schedules', handleCronList);
-  formerly('unschedule', handleCronDelete);
+  // Loop commands bypass sequentialize so they remain responsive even
+  // when a loop's turn is already running (the cap-enforcing create, the
+  // list and its stop buttons all need to work mid-stream). /proactive is
+  // Claude Code's alias of /loop.
+  cmd('loop', handleLoop);
+  cmd('proactive', handleLoop);
+  cmd('loops', handleLoops);
+  bot.callbackQuery(/^loops:/, handleLoopsCallback);
+  formerly('cron', handleLoop);
+  formerly('cronlist', handleLoops);
+  formerly('crondelete', handleLoopDelete);
+  formerly('schedules', handleLoops);
+  formerly('unschedule', handleLoopDelete);
   // /tasks inline-keyboard buttons (view/back/refresh) also need to bypass
   // sequentialize so they're responsive while a stream is active.
   bot.callbackQuery(/^tasks:/, handleTasksCallback);

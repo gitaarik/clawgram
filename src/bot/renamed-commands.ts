@@ -42,7 +42,7 @@ export const RETIRED_COMMANDS: Readonly<Record<string, RetiredCommand>> = {
   status: { to: 'info', native: true },
   permissions: { to: 'gate', native: true },
   fork: { to: 'branch', native: true },
-  schedule: { to: 'cron', native: true },
+  schedule: { to: 'loop', native: true },
   project: { to: 'dir', native: true },
   recap: { to: 'history', native: true },
   statusline: { to: 'footer', native: true },
@@ -56,8 +56,12 @@ export const RETIRED_COMMANDS: Readonly<Record<string, RetiredCommand>> = {
 export const FORMER_COMMANDS: Readonly<Record<string, string>> = {
   accept: 'branchaccept',
   decline: 'branchdecline',
-  schedules: 'cronlist',
-  unschedule: 'crondelete',
+  schedules: 'loops',
+  unschedule: 'loops',
+  // /cron and its family lasted a day before taking Claude Code's /loop name.
+  cron: 'loop',
+  cronlist: 'loops',
+  crondelete: 'loops',
   restartbot: 'botrestart',
   rebuildbot: 'botrebuild',
   deletethread: 'threaddelete',

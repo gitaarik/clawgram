@@ -14,8 +14,8 @@ const menu: CommandMenuEntry[] = [
   { command: 'info', description: '📊 Show current session info' },
   { command: 'tasks', description: '🔄 List active background tasks' },
   { command: 'shells', description: '🔍 List & kill background shells' },
-  { command: 'cron', description: '🔔 Schedule a recurring prompt (e.g. every 1h, daily 9am)' },
-  { command: 'cronlist', description: '🔔 List active scheduled tasks' },
+  { command: 'loop', description: '🔁 Run a prompt now and again on an interval (5m, every 1h, daily 9am)' },
+  { command: 'loops', description: '🔁 List your loops, with a button to stop each' },
   { command: 'users', description: '👥 Show who can use this bot' },
   { command: 'mode', description: '🔐 How much Claude asks before acting' },
   { command: 'model', description: '🤖 Switch AI model' },
@@ -37,7 +37,7 @@ describe('editDistance', () => {
 
 describe('suggestCommands', () => {
   it('completes a prefix, shortest completion first', () => {
-    expect(suggestCommands('cro', names, menu).map((e) => e.command)).toEqual(['cron', 'cronlist']);
+    expect(suggestCommands('loo', names, menu).map((e) => e.command)).toEqual(['loop', 'loops']);
   });
 
   it('finds a command within a typo', () => {
@@ -49,7 +49,7 @@ describe('suggestCommands', () => {
   it('allows one edit on a short token and two on a longer one', () => {
     expect(suggestCommands('mod', names, menu).map((e) => e.command)).toEqual(['mode', 'model']);
     expect(suggestCommands('mdl', names, menu)).toEqual([]);
-    expect(suggestCommands('cronlsit', names, menu)[0].command).toBe('cronlist');
+    expect(suggestCommands('termnial', names, menu)[0].command).toBe('terminal');
   });
 
   it('needs three letters before a prefix counts', () => {
@@ -68,14 +68,15 @@ describe('suggestCommands', () => {
 
   it('caps the list', () => {
     expect(suggestCommands('s', names, menu, 2).length).toBeLessThanOrEqual(2);
-    expect(suggestCommands('cro', names, menu, 1).map((e) => e.command)).toEqual(['cron']);
+    expect(suggestCommands('loo', names, menu, 1).map((e) => e.command)).toEqual(['loop']);
   });
 
   it('never suggests a name from before the renaming, though the bot still answers to it', () => {
-    const withOld = [...names, 'status', 'schedule', 'schedules', 'rebuildbot'];
+    const withOld = [...names, 'status', 'schedule', 'schedules', 'rebuildbot', 'cron'];
     expect(suggestCommands('statu', withOld, menu)).toEqual([]);
     expect(suggestCommands('sched', withOld, menu)).toEqual([]);
     expect(suggestCommands('rebuildbo', withOld, menu)).toEqual([]);
+    expect(suggestCommands('cro', withOld, menu)).toEqual([]);
   });
 });
 
@@ -85,7 +86,7 @@ describe('searchCommands', () => {
   });
 
   it('ranks a name match above a description match', () => {
-    expect(searchCommands('tasks', menu).map((e) => e.command)).toEqual(['tasks', 'cronlist']);
+    expect(searchCommands('background', [...menu, { command: 'background', description: 'x' }]).map((e) => e.command)).toEqual(['background', 'shells', 'tasks']);
   });
 
   it('requires every word', () => {
@@ -95,7 +96,7 @@ describe('searchCommands', () => {
   });
 
   it('tolerates a typo in a long enough word, in the name or the description', () => {
-    expect(searchCommands('shedule', menu).map((e) => e.command)).toEqual(['cron']);
+    expect(searchCommands('intervl', menu).map((e) => e.command)).toEqual(['loop']);
     expect(searchCommands('terminl', menu).map((e) => e.command)).toEqual(['terminal']);
   });
 
@@ -124,10 +125,10 @@ describe('findCommandFix', () => {
   });
 
   it('keeps the arguments as typed', () => {
-    const fix = findCommandFix('/cro every 1h  check the builds', opts);
-    expect(fix?.token).toBe('cro');
+    const fix = findCommandFix('/loo every 1h  check the builds', opts);
+    expect(fix?.token).toBe('loo');
     expect(fix?.args).toBe('every 1h  check the builds');
-    expect(fix?.suggestions.map((e) => e.command)).toEqual(['cron', 'cronlist']);
+    expect(fix?.suggestions.map((e) => e.command)).toEqual(['loop', 'loops']);
   });
 });
 

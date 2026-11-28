@@ -28,27 +28,33 @@ arrives like any other reply.
 ## Scheduled prompts
 
 ```
-/cron daily 9am check the overnight CI runs and summarise failures
-/cron every 30m is the deploy finished? Tell me when it is
-/cron mon,fri 17:00 -- update the changelog --label "changelog"
+/loop 30m is the deploy finished? Tell me when it is
+/loop check the overnight CI runs and summarise failures every 1h
+/loop daily 9am check the overnight CI runs and summarise failures
+/loop mon,fri 17:00 -- update the changelog --label "changelog"
 ```
 
-When it fires, the prompt goes into the thread's current conversation, under a
-**🔔 Scheduled** header, and the reply streams in as usual.
+`/loop` is Claude Code's own command, read the same way: an interval first, or an
+`every` clause at the end. Each run puts the prompt into the thread's current
+conversation, under a **🔔 Scheduled** header, and the reply streams in as usual. An
+interval runs it once straight away, as Claude Code does; a time of day waits until due.
 
-- **When**: `every <N>m` (or `s`, `h`, `d`), `daily`, `weekdays`, `weekends` or days like
-  `mon,wed,fri` followed by a time, or a five-field cron expression. Times are the
-  machine's local time.
+- **When**: `<N>m` or `every <N>m` (or `s`, `h`, `d`) first, `every 20m` or
+  `every 5 minutes` last, or `daily`, `weekdays`, `weekends` or days like `mon,wed,fri`
+  followed by a time, or a five-field cron expression. Times are the machine's local time.
+- **No interval**: Claude Code's `/loop` then lets Claude pick when to run again, with a
+  tool that fires inside `claude` itself and so never reaches the chat. The bot asks for an
+  interval instead.
 - **Options**: `--max-runs N` (default 50, at most 500) and `--label "..."`.
 - **Limits**: at least a minute apart, and 10 per thread. A schedule turns itself off
   after three failures in a row.
-- **`/cronlist`** lists them; **`/crondelete <id>`** removes one.
+- **`/loops`** lists them, with a button to stop each.
 
 Schedules survive restarts, but fires missed while the bot was down aren't made up. A fire
 that comes due while Claude is busy waits its turn.
 
 Claude can schedule prompts too: ask it to *"check this every hour"*, and the
-schedule shows up in `/cronlist` like your own.
+loop shows up in `/loops` like your own.
 
 ## Unattended jobs
 

@@ -167,6 +167,16 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Changed
 
+- **`/cron` is `/loop`, Claude Code's name for it**, and reads its input the
+  way Claude Code's `/loop` does: `/loop 5m <prompt>` or `/loop <prompt> every
+  20m`, run once at once and then on the interval. Times of day and raw cron
+  still work and wait until due. `/loops` lists the loops with a button to
+  stop each, in place of `/cronlist` and `/crondelete`; `/proactive` is
+  Claude Code's alias. A `/loop` without an interval, where Claude Code lets
+  Claude pick when to run again, says how to give one: that runs on a tool
+  the bot blocks, since its runs fire inside `claude` and never reach the
+  chat. The `/cron` names still work for now, after a line naming the new one.
+
 - **`/clear` starts the new conversation at once**, as Claude Code's does,
   instead of asking first and warning that it can't be undone: the previous
   conversation stays in `/resume`, and the ↩️ button under the reply goes back

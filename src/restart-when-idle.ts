@@ -14,7 +14,7 @@
  *  - updates still in the middleware chain: a voice note being transcribed,
  *    a message in the batcher, a turn that answers it — every handler awaits
  *    its turn, so the count only drops once the reply has gone out;
- *  - the request queue, for turns no update started (/cron fires);
+ *  - the request queue, for turns no update started (/loop runs);
  *  - a turn claude started itself on a background task's result, which
  *    nothing in either of those knows about;
  *  - background tasks still running, whose results would start one of those;

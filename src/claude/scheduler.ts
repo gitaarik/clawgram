@@ -5,7 +5,7 @@ import { ensureStateDir, getStateDir, readJsonFile, writeJsonFile } from '../uti
 import { BOT_ID } from '../config.js';
 
 /**
- * Persistent scheduler for /cron Telegram commands. Schedules survive
+ * Persistent scheduler for /loop and the agent's telecoder_loop/telecoder_schedule tools. Schedules survive
  * bot restarts via ~/.telecoder/schedules-<BOT_ID>.json; in-memory timers
  * are re-armed on loadAll(). Hard caps enforced at create time so a user
  * can't accidentally cron themselves into a runaway billing crater.
@@ -99,7 +99,7 @@ class Scheduler {
     if (existing.length >= HARD_LIMITS.MAX_PER_SESSION) {
       throw new Error(
         `Schedule cap reached for this chat (${HARD_LIMITS.MAX_PER_SESSION} active). ` +
-          `Delete one with /crondelete before adding another.`,
+          `Stop one in /loops before adding another.`,
       );
     }
 
@@ -233,6 +233,11 @@ class Scheduler {
       console.error(`[Scheduler] fire handler threw for ${id}:`, err);
     }
     this.recordFire(id, success);
+  }
+
+  /** Run a schedule once now, outside its timer: /loop's first run. It counts as a run. */
+  fireNow(id: string): Promise<void> {
+    return this.fire(id);
   }
 
   /** Public so the runner can mark a fire complete after async work even if

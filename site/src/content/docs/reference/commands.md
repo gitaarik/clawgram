@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Every command TeleCoder registers. `/commands` lists them in Telegram, and Telegram's own `/` menu shows the ones that apply to your setup (`/ccr` only with `CCR_ENABLED`, `/botrebuild` only in a source checkout). Related commands start alike, so typing `/bot`, `/thread`, `/cron` or `/branch` in Telegram lists the whole family. A name Claude Code uses is the bot's only where the bot's command does the same thing; [several commands were renamed](#renamed-commands) to get there. *Admin-only* matters on a shared bot: see [Sharing a bot](../guides/sharing.md). With one user, you are the admin.
+Every command TeleCoder registers. `/commands` lists them in Telegram, and Telegram's own `/` menu shows the ones that apply to your setup (`/ccr` only with `CCR_ENABLED`, `/botrebuild` only in a source checkout). Related commands start alike, so typing `/bot`, `/thread`, `/loop` or `/branch` in Telegram lists the whole family. A name Claude Code uses is the bot's only where the bot's command does the same thing; [several commands were renamed](#renamed-commands) to get there. *Admin-only* matters on a shared bot: see [Sharing a bot](../guides/sharing.md). With one user, you are the admin.
 
 ## Session
 | Command | Description |
@@ -29,9 +29,8 @@ Every command TeleCoder registers. `/commands` lists them in Telegram, and Teleg
 | `/tree` | Draw the conversation's branch tree; tap a point to carry on that branch or branch from it, in this chat. A branch from another chat or bot carries on as a copy |
 | `/branchaccept` | Accept a pending branch from another bot |
 | `/branchdecline` | Discard a pending branch without loading it |
-| `/cron <when> <prompt>` | Schedule a recurring prompt in this thread: `every 5m`, `daily 9am`, `weekdays 9:30am`, `mon,fri 17:00` or raw cron, with `--max-runs N` (default 50) and `--label "..."`. At least a minute apart, 10 per thread |
-| `/cronlist` | List the scheduled prompts for this thread, including disabled ones |
-| `/crondelete <id>` | Remove a scheduled task by id |
+| `/loop <interval> <prompt>` | Run a prompt in this thread now and then on an interval, as Claude Code's `/loop` does: `/loop 5m <prompt>` or `/loop <prompt> every 20m`. Also `daily 9am`, `weekdays 9:30am`, `mon,fri 17:00` or raw cron, which wait until due, and `--max-runs N` (default 50) and `--label "..."`. At least a minute apart, 10 per thread. Without an interval, where Claude Code lets Claude pick when to run again, it says how to give one. `/proactive` is the same command, as in Claude Code |
+| `/loops` | List this thread's loops, including finished ones, with a button to stop each |
 | `/terminal` | The `claude --resume … --fork-session` command to carry on this session in a terminal, while the chat keeps the original — admin-only |
 
 ## Agent controls
@@ -112,7 +111,7 @@ removed, the old name only answers with the new one, and `/cc <name>` runs Claud
 | `/status` | `/info` | Version, account, model and MCP servers |
 | `/permissions` | `/gate` | The allow and deny rules |
 | `/fork` | `/branch` | Starts a background agent with the conversation |
-| `/schedule` | `/cron` | Scheduled remote agents |
+| `/schedule` | `/loop` | Scheduled remote agents |
 | `/project` | `/dir` | Sets the claude.ai Project |
 | `/recap` | `/history` | A one-line recap of the session |
 | `/statusline` | `/footer` | Sets up Claude Code's own status line |
@@ -126,7 +125,8 @@ old name still runs the command, after a line naming the new one:
 | Old name | Now |
 |----------|-----|
 | `/accept`, `/decline` | `/branchaccept`, `/branchdecline` |
-| `/schedules`, `/unschedule` | `/cronlist`, `/crondelete` |
+| `/cron`, `/cronlist`, `/crondelete` | `/loop`, `/loops`, `/loops` |
+| `/schedules`, `/unschedule` | `/loops` |
 | `/restartbot`, `/rebuildbot` | `/botrestart`, `/botrebuild` |
 | `/deletethread`, `/cleanup`, `/keep` | `/threaddelete`, `/threadcleanup`, `/threadkeep` |
 | `/sync` | `/resend` |

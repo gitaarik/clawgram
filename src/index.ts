@@ -289,7 +289,7 @@ async function main() {
     console.debug('[BotName] Startup sync failed:', err instanceof Error ? err.message : err);
   }
 
-  // Re-arm persisted scheduled tasks (/cron). Runs after session
+  // Re-arm persisted scheduled tasks (/loop). Runs after session
   // restore so the first scheduled fire can resolve the live session
   // instead of paying a cold-spawn tax.
   try {

@@ -49,7 +49,7 @@ describe('the old command names', () => {
 describe('a retired name', () => {
   it('says what the command is called now, and how to reach Claude Code\'s', () => {
     expect(retiredCommandText('schedule')).toBe(
-      'ℹ️ /schedule is now /cron.\n\nClaude Code has a /schedule of its own, which is /cc schedule for now.',
+      'ℹ️ /schedule is now /loop.\n\nClaude Code has a /schedule of its own, which is /cc schedule for now.',
     );
   });
 

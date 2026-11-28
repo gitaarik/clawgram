@@ -24,7 +24,7 @@
  *    that was taken back and otherwise takes the ack down and lets it through.
  *
  * It also holds a message bound for Claude while Claude is busy with something
- * sequentialize knows nothing about: a /cron fire, or a turn Claude started
+ * sequentialize knows nothing about: a /loop run, or a turn Claude started
  * itself when a background task reported back. Holding here rather than in the
  * pty provider's readiness wait means taking the message back leaves that turn
  * alone, no "thinking" bubble goes up for a prompt that hasn't been delivered,

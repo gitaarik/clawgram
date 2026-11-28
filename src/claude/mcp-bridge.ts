@@ -420,7 +420,7 @@ registerIpcHandler('/mcp/poll_user', async (turn, body) => {
 
 // ── /mcp/schedule_loop ───────────────────────────────────────────────
 // Claude-initiated interval scheduling. Same scheduler as the Telegram-side
-// /cron command — only the entrypoint differs, so caps and persistence
+// /loop command — only the entrypoint differs, so caps and persistence
 // are uniformly enforced regardless of who created the schedule.
 registerIpcHandler('/mcp/schedule_loop', async (turn, body) => {
   const prompt = String(body.prompt ?? '').trim();

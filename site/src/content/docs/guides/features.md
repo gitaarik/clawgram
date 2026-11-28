@@ -93,7 +93,7 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 
 - Background tasks and Monitor events relayed to Telegram as they happen
 - `/tasks` and `/shells` to inspect and stop what's running, with a background task's output so far
-- `/cron` for recurring prompts (`every 5m`, `daily 9am`, or cron)
+- `/loop` for recurring prompts, as in Claude Code (`/loop 5m …`, `… every 1h`), plus `daily 9am` or cron
 - [Background and scheduled work](background-and-scheduled-work.md)
 
 ## Claude can reach you
