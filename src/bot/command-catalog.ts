@@ -75,6 +75,7 @@ export function buildCommandMenu(): CommandMenuEntry[] {
     { command: 'later', description: '🔔 Set an idea aside for after the turn' },
     { command: 'steer', description: '⚡ Stop the turn and send this instead' },
     { command: 'tasks', description: '🔄 List active background tasks' },
+    { command: 'ctrlb', description: "⏬ Move the command Claude is waiting on to the background (Claude Code's Ctrl+B)" },
     { command: 'shells', description: '🔍 List & kill background shells' },
     ...(config.CCR_ENABLED ? [{ command: 'ccr', description: '🔌 Switch between Claude and CCR (alt providers)' }] : []),
     { command: 'mode', description: '🔐 How much Claude asks before acting' },

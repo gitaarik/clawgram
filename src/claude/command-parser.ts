@@ -83,6 +83,7 @@ export function getAvailableCommands(): EntityMessage {
         '• `/model [name]` - Show or set AI model',
         "• `/later [text]` - Set an idea aside, and be asked about it after Claude's turn",
         '• `/steer <text>` - Stop the running turn and send this in its place',
+        '• `/ctrlb` - Move the shell command or subagent Claude is waiting on to the background, as Ctrl+B does in Claude Code',
         ...(config.CCR_ENABLED ? [`• \`/ccr\` - Switch between Claude and CCR${adminTag}`] : []),
         '• `/commands` - Show this list',
       ],

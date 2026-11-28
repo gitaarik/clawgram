@@ -7,6 +7,15 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Added
 
+- **`/ctrlb` is Claude Code's Ctrl+B.** In a terminal, Ctrl+B moves the shell
+  command or subagent a turn is waiting on to the background, so the turn
+  carries on while it runs. A chat had no such key: a slow test run held the
+  turn until it ended or ran into the ten-minute cap. `/ctrlb` presses the
+  key. The status line offers it for as long as Claude Code's own screen
+  shows *ctrl+b to run in background*, and the bot presses only then, and the
+  key the screen names. The command then shows in `/tasks` like any other
+  background task, dated from when it started.
+
 - **Dialogs with tabs can be used.** Claude Code's `/permissions` keeps its
   allow, ask and deny rules on a tab each, and `/status`, `/config` and
   `/usage` are tabs of one settings dialog. The relay had no way along the

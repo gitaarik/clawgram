@@ -54,6 +54,9 @@ export function progressCallbacks(ctx: Context) {
     onTip: (tip: string | null) => {
       messageSender.updateTip(ctx, tip);
     },
+    onBackgroundHint: (offered: boolean) => {
+      messageSender.updateBackgroundHint(ctx, offered);
+    },
     onToolResult: makeToolResultHandler(ctx),
     onEditDiff: makeEditDiffHandler(ctx),
   };

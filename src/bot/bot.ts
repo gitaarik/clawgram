@@ -116,6 +116,7 @@ import { watchForDeletedThreads } from './deleted-threads.js';
 import { startPtyIdleReaper } from '../claude/pty-idle-reaper.js';
 import { handleDeleteThread, handleDeleteThreadCallback, handleKeep } from './handlers/command/thread.js';
 import { handleCleanup, handleCleanupCallback } from './handlers/command/cleanup.js';
+import { handleCtrlB } from './handlers/command/background.js';
 import { initThreadsSetup } from '../telegram/threads-setup.js';
 import { resolvePendingPoll } from '../claude/poll-user.js';
 import { captureSecretMessages, handleSecretCallback } from '../claude/secret-request.js';
@@ -392,6 +393,8 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   cmd('recap', withRunningNote(handleRecap));
   cmd('projectcommands', handleProjectCommands);
   cmd('tasks', handleTasks); // Read-only; must bypass queue so it works mid-stream
+  // Claude Code's Ctrl+B: moves what the turn is waiting on to the background, so it is for mid-turn only.
+  cmd('ctrlb', handleCtrlB);
   cmd('cost', withRunningNote(handleCost)); // Read-only probe + a peek at the live TUI panel; bypasses the queue so it answers mid-turn
   cmd('shells', withRunningNote(handleShells)); // Lists/kills OS-level bg processes; must bypass queue to rescue hung sessions
   cmd('members', handleMembers);

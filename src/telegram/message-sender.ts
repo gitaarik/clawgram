@@ -61,6 +61,14 @@ export const BRANCH_MARKER_KEYBOARD = {
 const AWAITING_ANSWER_LINE = '⏸️ Waiting for your answer — see the question below ↓';
 
 /**
+ * The status line's offer to move the running command to the background, for
+ * as long as Claude Code's own screen makes it: "(ctrl+b to run in
+ * background)" there, the command that presses that key here. A command in a
+ * message is one tap to send.
+ */
+export const BACKGROUND_HINT_LINE = '  ⎿ /ctrlb to run in background';
+
+/**
  * Status-bubble text once the action log has taken the live status line over.
  * The log is posted below the bubble and is usually tall enough to push it off
  * screen, so the status line moves to the bottom of the log, where the user is
@@ -160,6 +168,9 @@ interface StreamState {
   // Claude Code's live spinner tip, mirrored under the status line.
   // Null when no tip is currently on screen.
   tip: string | null;
+  // Claude Code offers to move the running command to the background; the
+  // status line offers /ctrlb for as long as it does.
+  backgroundHint: boolean;
   // Action logging for verbose mode
   actionLogEnabled: boolean;
   // What the turn was sent, drawn at the bottom of the action log.
@@ -228,6 +239,8 @@ export interface StatusBubbleView {
   pausedMs?: number;
   /** Claude Code's live spinner tip; null when none is on screen. */
   tip: string | null;
+  /** Claude Code offers to move what is running to the background. */
+  backgroundHint?: boolean;
   /** Background-task footer; null when nothing runs in the background. */
   footer: EntityMessage | null;
   /** The reply has grown in the last few seconds: say "Writing", not "Thinking". */
@@ -274,6 +287,11 @@ export function renderStatusBubble(view: StatusBubbleView): EntityMessage {
   } else {
     b.add(`${getSpinnerFrame(view.spinnerIndex)} ${TOOL_ICONS.thinking} ${getThinkingVerb()}...${premiumBadge(view.premiumModel)}`);
   }
+
+  // What can be done about a command that is taking long comes before a tip
+  // about something else. Not while a question is pending: the turn is
+  // waiting on the answer, not on the command.
+  if (view.backgroundHint && !view.awaitingAnswer) b.newline().add(BACKGROUND_HINT_LINE);
 
   // Mirror Claude Code's live spinner tip under the status line, as the TUI
   // shows it. Suppressed while a question is pending — the tip is whatever was
@@ -500,6 +518,7 @@ export class MessageSender {
       rateLimitedUntil: 0,
       lastRateLimitDurationMs: 0,
       tip: null,
+      backgroundHint: false,
       actionLogEnabled,
       prompt,
       premiumModel,
@@ -737,6 +756,7 @@ export class MessageSender {
       elapsedMs: Date.now() - state.operationStartTime,
       pausedMs: state.lastRateLimitDurationMs > 0 ? state.lastRateLimitDurationMs : undefined,
       tip: state.tip,
+      backgroundHint: state.backgroundHint,
       footer: renderBackgroundFooter(taskTracker.getTasks(state.sessionKey)),
       writing: Date.now() - state.contentChangedAt < WRITING_WINDOW_MS,
       premiumModel: state.premiumModel,
@@ -949,6 +969,22 @@ export class MessageSender {
     if (state.tip === tip) return;
 
     state.tip = tip;
+    this.flushLive(ctx, state).catch(() => {});
+  }
+
+  /**
+   * Show or drop the status line's offer to move the running command to the
+   * background, as Claude Code's own screen starts or stops making it.
+   */
+  updateBackgroundHint(ctx: Context, offered: boolean): void {
+    const keyInfo = getSessionKeyFromCtx(ctx);
+    if (!keyInfo) return;
+
+    const state = this.streamStates.get(keyInfo.sessionKey);
+    if (!state || !state.messageId) return;
+    if (state.backgroundHint === offered) return;
+
+    state.backgroundHint = offered;
     this.flushLive(ctx, state).catch(() => {});
   }
 

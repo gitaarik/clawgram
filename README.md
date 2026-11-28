@@ -42,8 +42,9 @@ TeleCoder puts Claude Code inside them.
   (your message is deleted the moment it arrives), schedule prompts, and report background
   tasks as they finish.
 - **Built for working away from your desk.** Send voice notes as prompts. `/btw` asks
-  a side question without stopping the task, `/steer` corrects it mid-turn, and `/later` sets
-  an idea aside for when Claude is done. Sessions carry on by themselves after a restart.
+  a side question without stopping the task, `/steer` corrects it mid-turn, `/later` sets
+  an idea aside for when Claude is done, and `/ctrlb` is Claude Code's Ctrl+B. Sessions
+  carry on by themselves after a restart.
 - **More than one bot.** Run a bot per project from one process, and make a new one from
   chat with `/newbot`, without a BotFather conversation.
 - **Shareable, carefully.** Admins, guests and approvers, a permission gate on every

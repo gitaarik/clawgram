@@ -43,6 +43,29 @@ a turn is running, **⚡ Interrupt & send** stops the turn and sends it now, as 
 While nothing is running, **📤 Send now** just sends it. A message set aside with **🔔 Ask me
 after** gets the same buttons.
 
+## Don't wait for a command: `/ctrlb`
+
+Claude sometimes waits on a command that takes a while, like a test run or a build. In a
+terminal, Ctrl+B moves that command to the background. Here `/ctrlb` does it. The command
+keeps running, Claude carries on with the rest of the turn at once, and it is told the
+result when the command ends.
+
+While that's possible, the status line says so under the running command:
+
+```
+⏳ 💻 Running [42s]
+npm test
+  ⎿ /ctrlb to run in background
+```
+
+Tap the command there, or type it. The line is there for as long as Claude Code shows its
+own *ctrl+b to run in background*, which is a few seconds into a command, and for a
+subagent Claude is waiting on as well. Sent at any other moment, `/ctrlb` presses nothing.
+
+The command then counts as a background task: [`/tasks`](background-and-scheduled-work.md#background-tasks)
+shows its output so far and can stop it. To stop it instead of keeping it, `/cancel` stops
+the turn and the command with it.
+
 ## When Claude asks you something
 
 When Claude asks you a question with buttons, you can also answer it in your own words,

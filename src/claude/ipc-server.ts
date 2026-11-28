@@ -48,6 +48,11 @@ export interface ActiveTurn {
   onToolStart?: () => void;
   onToolEnd?: () => void;
   /**
+   * When each tool call still running in this turn started, by tool_use id.
+   * For dating a call that goes to the background partway through.
+   */
+  toolStartedAt?: Map<string, number>;
+  /**
    * A turn claude started itself, to answer a background task that reported
    * back after TeleCoder's turn ended. Nothing streams it: the monitor relay
    * posts what it writes onto the background card.

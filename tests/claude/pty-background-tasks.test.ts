@@ -223,6 +223,48 @@ describe('a Bash call claude moves to the background', () => {
   });
 });
 
+describe('a Bash call the user moves to the background with /ctrlb', () => {
+  // As claude 2.1.326 answered the call after Ctrl+B in a live run: no word on
+  // how long it had run.
+  const MOVED_BY_USER = {
+    stdout: '',
+    stderr: '',
+    interrupted: false,
+    isImage: false,
+    noOutputExpected: false,
+    backgroundTaskId: 'b469wcvf3',
+    backgroundedByUser: true,
+  };
+
+  it('is dated from when the call started, which its PreToolUse hook noted', async () => {
+    seedLog();
+    const turn: Record<string, unknown> & { toolStartedAt?: Map<string, number> } = { sessionKey: KEY, options: {} };
+    const pre = fake.hooks.get('/hook/preToolUse');
+    if (!pre) throw new Error('the provider registered no /hook/preToolUse handler');
+    await pre(turn, { session_id: SESSION_ID, tool_name: 'Bash', tool_input: SMOKE_TEST, tool_use_id: 'toolu_13' });
+    expect(turn.toolStartedAt?.has('toolu_13')).toBe(true);
+
+    // A minute and a half in the foreground before the key was pressed.
+    turn.toolStartedAt?.set('toolu_13', Date.now() - 90_000);
+    postToolUse('toolu_13', SMOKE_TEST, MOVED_BY_USER, 'Bash', turn);
+
+    const [task] = taskTracker.getTasks(KEY);
+    expect(task).toMatchObject({ id: 'toolu_13', taskType: 'local_bash' });
+    expect(Date.now() - task.startedAt).toBeGreaterThanOrEqual(90_000);
+    // Noted for the length of the call only.
+    expect(turn.toolStartedAt?.size).toBe(0);
+  });
+
+  it('counts from now when nothing noted the start', () => {
+    seedLog();
+    postToolUse('toolu_14', SMOKE_TEST, MOVED_BY_USER);
+
+    const [task] = taskTracker.getTasks(KEY);
+    expect(task).toMatchObject({ id: 'toolu_14', taskType: 'local_bash' });
+    expect(Date.now() - task.startedAt).toBeLessThan(5_000);
+  });
+});
+
 describe("the turn log's result for a Bash call that went to the background", () => {
   /** Deliver the hook with a turn that records what the live log is told. */
   async function resultShown(toolUseId: string, toolInput: Record<string, unknown>, toolResponse: unknown): Promise<string | undefined> {

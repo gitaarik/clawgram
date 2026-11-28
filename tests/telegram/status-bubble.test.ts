@@ -40,6 +40,27 @@ describe('renderStatusBubble', () => {
     expect(text.split('\n')[0]).toBe('⏳ 💻 Running [58s] · 💎 fable');
   });
 
+  it("offers /ctrlb under the command while Claude Code offers its key, ahead of a tip", () => {
+    const { text } = renderStatusBubble(view({
+      operation: { name: 'Bash', commandBlock: 'npm test' },
+      elapsedMs: 12_000,
+      backgroundHint: true,
+      tip: 'Use /theme to change the color theme',
+    }));
+    expect(text.split('\n')).toEqual([
+      '⏳ 💻 Running [12s]',
+      'npm test',
+      '  ⎿ /ctrlb to run in background',
+      '  ⎿ 💡 Use /theme to change the color theme',
+    ]);
+  });
+
+  it('makes no such offer otherwise, or while a question waits on the user', () => {
+    const running = { operation: { name: 'Bash', commandBlock: 'npm test' }, elapsedMs: 12_000 };
+    expect(renderStatusBubble(view(running)).text).not.toContain('/ctrlb');
+    expect(renderStatusBubble(view({ ...running, backgroundHint: true, awaitingAnswer: true })).text).not.toContain('/ctrlb');
+  });
+
   it('has no badge on an ordinary model', () => {
     expect(renderStatusBubble(view()).text).not.toContain('💎');
   });

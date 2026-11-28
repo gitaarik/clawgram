@@ -82,6 +82,8 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
   queued message does the same
 - `/later` sets an idea aside, and once Claude is done the bot asks whether to send it;
   `⚡ Interrupt & send` on its notice sends it in place of the running turn instead
+- `/ctrlb` moves a command Claude is waiting on to the background, as Ctrl+B does in a
+  terminal; the status line offers it while it applies
 - Messages that have to wait say so, and can be taken back or set aside
 - Rapid split pastes are combined into one prompt
 - Predicted next-prompt buttons under each reply (`/suggestions`)

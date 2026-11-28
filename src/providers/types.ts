@@ -94,6 +94,12 @@ export interface AgentOptions {
    * indicator; null clears it when no tip is on screen.
    */
   onTip?: (tip: string | null) => void;
+  /**
+   * Called when Claude Code starts or stops offering to move the running
+   * shell command or subagent to the background (its "ctrl+b to run in
+   * background" line). The status line offers /ctrlb for as long as it does.
+   */
+  onBackgroundHint?: (offered: boolean) => void;
   onToolStart?: (toolName: string, input?: Record<string, unknown>) => void;
   onToolEnd?: () => void;
   /**

@@ -1859,6 +1859,7 @@
   <symbol id="i-sendfile" viewBox="0 0 24 24"><path d="M5 4.5a2 2 0 0 1 2-2h6.7L18.5 7v12.5a2 2 0 0 1-2 2h-4.5"/><path d="M13.7 2.6V7h4.8"/><path d="M6.5 21v-8.5"/><path d="M3.6 15.4 6.5 12.5l2.9 2.9"/></symbol>
   <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M8.6 15.6a6 6 0 1 1 6.8 0v2.8H8.6z"/><path d="M10.3 21.2h3.4"/></symbol>
   <symbol id="i-steer" viewBox="0 0 24 24"><path d="M13.5 2.5 5 13.5h6l-1.5 8 8.5-11h-6z"/></symbol>
+  <symbol id="i-background" viewBox="0 0 24 24"><path d="M12 3.5v10.5"/><path d="m7.8 10 4.2 4.2 4.2-4.2"/><path d="M4.5 16.5v3h15v-3"/></symbol>
   <symbol id="i-reap" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="m6.2 6.2 11.6 11.6"/></symbol>
 </svg>
   <canvas id="matrix-canvas"></canvas>
@@ -2623,6 +2624,14 @@
             stops the turn, not the tasks it started.</p>
           </div>
           <div class="feature-card" data-category="background">
+            <div class="feature-icon"><svg><use href="#i-background"/></svg></div>
+            <h3>Ctrl+B from the chat</h3>
+            <p>Claude waiting on a slow test run? <code>/ctrlb</code> presses Claude Code's
+            Ctrl+B: the command moves to the background, the turn carries on at once, and the
+            result comes in when the command ends. The status line offers it while Claude Code
+            does, one tap away.</p>
+          </div>
+          <div class="feature-card" data-category="background">
             <div class="feature-icon"><svg><use href="#i-relay"/></svg></div>
             <h3>Live event relay</h3>
             <p>Log tails, file watches and subagents report into the chat between turns — all onto
@@ -3216,6 +3225,10 @@ CCR_AUTOSTART=true</pre>
             <div class="command-row">
               <code class="command-code">/later [text]</code>
               <span class="command-desc">Set an idea aside without it reaching Claude, mid-turn or while nothing is running. Once Claude is done — or, if it was idle, once the next turn has run — the bot asks below the reply whether to send it, with Send and Drop; a question left unanswered is asked again below each new reply. Edit the message in the meantime and the edit is what goes out. To send it before the question, tap <code>⚡ Interrupt &amp; send</code> on its notice, which stops the turn and sends it in its place as /steer does, or <code>📤 Send now</code> when nothing is running. On its own, lists what's set aside in the chat. Same store as <code>🔔 Ask me after</code>, so it survives restarts.</span>
+            </div>
+            <div class="command-row">
+              <code class="command-code">/ctrlb</code>
+              <span class="command-desc">Move the shell command or subagent Claude is waiting on to the background, as Ctrl+B does in Claude Code. The command keeps running, the turn carries on without it, and Claude is told the result when it ends. The status line shows <code>/ctrlb to run in background</code> under the running command for as long as Claude Code's own screen offers the key; sent at any other moment it presses nothing. Afterwards the command is a background task like any other, under <code>/tasks</code>.</span>
             </div>
             <div class="command-row">
               <code class="command-code">/tasks</code>

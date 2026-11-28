@@ -45,6 +45,7 @@ import {
 import { getModelsForBinary } from './model-catalog.js';
 import { scrapePromptSuggestion } from './prompt-suggestion-scraper.js';
 import { scrapeTip } from './tip-scraper.js';
+import { scrapeBackgroundHint, backgroundKeystroke } from './background-hint.js';
 import {
   clearPresses,
   hasInputBox,
@@ -273,6 +274,24 @@ const OVERLAY_MAX_MS = 8_000;
 const OVERLAY_KEY_SETTLE_MS = 400;
 
 /**
+ * How long moveToBackground watches for Claude Code's hint to leave the screen
+ * after the key press. The task row is redrawn within a few hundred ms.
+ */
+const BACKGROUND_KEY_MS = 3_000;
+const BACKGROUND_POLL_MS = 100;
+
+/**
+ * Outcome of moveToBackground. Each failure reads differently to the user:
+ * nothing is running here at all, nothing that can be moved, a dialog has the
+ * keys, the key is one the bot can't press, or it was pressed and the task
+ * stayed where it was.
+ */
+export type MoveToBackgroundResult =
+  | { ok: true }
+  | { ok: false; reason: 'no-session' | 'not-offered' | 'dialog-open' | 'still-running' }
+  | { ok: false; reason: 'unknown-key'; key: string };
+
+/**
  * Outcome of runOverlayCommand. The failures are all "ask again later"
  * conditions rather than errors, and each maps to different user-facing
  * advice, so they stay distinguishable instead of collapsing to null.
@@ -389,6 +408,10 @@ interface PtySession {
   onTip?: (tip: string | null) => void;
   /** Last tip value pushed via onTip; gates redundant callbacks. */
   lastTip: string | null;
+  /** Told when Claude Code starts or stops offering its move-to-background key. See background-hint.ts. */
+  onBackgroundHint?: (offered: boolean) => void;
+  /** Whether the key was on offer when onBackgroundHint was last told. */
+  lastBackgroundHint: boolean;
   /**
    * True once the current turn's Stop hook has fired. While true, the
    * end-of-turn check uses POST_STOP_SETTLE_MS instead of IDLE_MS and stops
@@ -657,6 +680,43 @@ export class PtyProvider implements Provider {
     }
     markSelfTurnInterrupted(sessionKey);
     return true;
+  }
+
+  /**
+   * Press Claude Code's move-to-background key (Ctrl+B) for this session: the
+   * shell command or subagent running in the foreground carries on in the
+   * background, and the turn goes on without waiting for it.
+   *
+   * Only while Claude Code offers the key on screen, and with the key it
+   * names; see background-hint.ts. Whose turn it is doesn't matter, so this
+   * works in one claude started itself too. Done once the offer has left the
+   * screen: the tool call then returns with a background task id, which the
+   * PostToolUse hook picks up for /tasks.
+   */
+  async moveToBackground(sessionKey: string): Promise<MoveToBackgroundResult> {
+    const session = this.sessions.get(sessionKey);
+    if (!session) return { ok: false, reason: 'no-session' };
+    const key = scrapeBackgroundHint(session.xterm);
+    if (key === null) return { ok: false, reason: 'not-offered' };
+    // A dialog over the running task takes the keys, and Ctrl+B means
+    // something else in it or nothing.
+    if (parseModal(this._getScreenText(session), screenMarks(session.xterm))) {
+      return { ok: false, reason: 'dialog-open' };
+    }
+    const keystroke = backgroundKeystroke(key);
+    if (keystroke === null) return { ok: false, reason: 'unknown-key', key };
+
+    try {
+      session.term.write(keystroke);
+    } catch {
+      return { ok: false, reason: 'no-session' }; // pty already gone
+    }
+    const deadline = Date.now() + BACKGROUND_KEY_MS;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, BACKGROUND_POLL_MS));
+      if (scrapeBackgroundHint(session.xterm) === null) return { ok: true };
+    }
+    return { ok: false, reason: 'still-running' };
   }
 
   /**
@@ -1201,6 +1261,7 @@ export class PtyProvider implements Provider {
         existing.lastUsedAt = Date.now();
         existing.onProgress = options?.onProgress;
         existing.onTip = options?.onTip;
+        existing.onBackgroundHint = options?.onBackgroundHint;
         if (existing.idUnclaimed && !ahead) {
           existing.idUnclaimed = false;
           sessionManager.setClaudeSessionId(sessionKey, existing.claudeSessionId, options?.providerName);
@@ -1394,6 +1455,8 @@ export class PtyProvider implements Provider {
       stream: null,
       onTip: options?.onTip,
       lastTip: null,
+      onBackgroundHint: options?.onBackgroundHint,
+      lastBackgroundHint: false,
       stopReceived: false,
       inflightTools: 0,
       submitTimeMs: 0,
@@ -1456,6 +1519,16 @@ export class PtyProvider implements Provider {
       if (tip !== session.lastTip) {
         session.lastTip = tip;
         session.onTip(tip);
+      }
+    }
+
+    // The same for the line that offers to move a running command to the
+    // background: the chat's status line carries it while Claude Code's does.
+    if (session.onBackgroundHint) {
+      const offered = scrapeBackgroundHint(session.xterm) !== null;
+      if (offered !== session.lastBackgroundHint) {
+        session.lastBackgroundHint = offered;
+        session.onBackgroundHint(offered);
       }
     }
 
@@ -1622,6 +1695,7 @@ export class PtyProvider implements Provider {
       // Each turn gets a fresh Telegram status message (StreamState.tip starts
       // null), so clear lastTip to force a re-push of the current tip.
       session.lastTip = null;
+      session.lastBackgroundHint = false;
       session.endOfTurnResolver = resolve;
       session.endOfTurnRejector = reject;
       session.idleTimer = setTimeout(() => this._checkEndOfTurn(session), IDLE_MS);
@@ -2676,6 +2750,9 @@ registerIpcHandler('/hook/preToolUse', async (turn, body) => {
     try {
       turn.onToolStart?.();
       fireAndForget('onToolStart', () => turn.options.onToolStart?.(toolName, toolInput));
+      if (typeof body.tool_use_id === 'string' && body.tool_use_id) {
+        (turn.toolStartedAt ??= new Map()).set(body.tool_use_id, Date.now());
+      }
 
       // Arm the relay so any task-notifications that fire AFTER this turn ends
       // still get routed to Telegram, and register the task with the tracker
@@ -2729,10 +2806,14 @@ registerIpcHandler('/hook/postToolUse', (turn, body) => {
   // where the rest of this hook has no UI to drive.
   //
   // A Bash call that ran into claude's foreground cap carries on in the
-  // background. Track it from here, dated from when it actually started.
+  // background, and so does one the user moved there with /ctrlb. Track it
+  // from here, dated from when it actually started: the cap's response says
+  // how long it ran, and for the user's move the PreToolUse hook noted when.
+  const startedAt = turn.toolStartedAt?.get(toolUseId);
+  turn.toolStartedAt?.delete(toolUseId);
   if (!turn.selfStarted && movedToBackground(toolName, toolInput, body.tool_response)) {
     const ranForMs = Number((body.tool_response as { timedOutAfterMs?: unknown }).timedOutAfterMs) || 0;
-    armAsyncTool(turn, 'bash_background', toolInput, body.tool_use_id, Date.now() - ranForMs);
+    armAsyncTool(turn, 'bash_background', toolInput, body.tool_use_id, ranForMs > 0 ? Date.now() - ranForMs : startedAt ?? Date.now());
   }
   // A backgrounded Bash call's response carries claude's own id for the task,
   // which is what a later TaskStop names it by.
@@ -2782,6 +2863,7 @@ registerIpcHandler('/hook/postToolUseFailure', (turn, body) => {
   const toolInput = (body.tool_input ?? {}) as Record<string, unknown>;
   const toolUseId = String(body.tool_use_id ?? '');
 
+  turn.toolStartedAt?.delete(toolUseId);
   turn.onToolEnd?.();
   fireAndForget('onToolEnd', () => turn.options.onToolEnd?.());
   const event: ToolResultEvent = {
