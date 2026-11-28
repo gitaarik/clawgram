@@ -7,6 +7,7 @@ import {
   isNativeCompactCommand,
   registerBotCommandName,
   getBotCommandNames,
+  nativeCommandIn,
 } from '../../src/claude/command-parser.js';
 
 describe('parseClaudeCommand', () => {
@@ -71,6 +72,33 @@ describe('isClaudeCommand', () => {
     // /provider any more, so it has to go on to Claude Code like any other.
     expect(isClaudeCommand('/provider')).toBe(false);
     expect(parseClaudeCommand('/provider ccr').command).toBeNull();
+  });
+});
+
+describe('nativeCommandIn', () => {
+  it('turns /cc and a name into that command, as typed at Claude Code', () => {
+    expect(nativeCommandIn('/cc status')).toBe('/status');
+    expect(nativeCommandIn('/cc permissions')).toBe('/permissions');
+    expect(nativeCommandIn('  /cc   recap  ')).toBe('/recap');
+  });
+
+  it('keeps the arguments, line breaks included', () => {
+    expect(nativeCommandIn('/cc fork look into the flaky test')).toBe('/fork look into the flaky test');
+    expect(nativeCommandIn('/cc schedule every day\nat nine')).toBe('/schedule every day\nat nine');
+  });
+
+  it('takes the name with its slash, and in a group with the bot named', () => {
+    expect(nativeCommandIn('/cc /status')).toBe('/status');
+    expect(nativeCommandIn('/cc@MyBot status')).toBe('/status');
+    expect(nativeCommandIn('/cc plugin:skill arg')).toBe('/plugin:skill arg');
+  });
+
+  it('is null when no command is named', () => {
+    expect(nativeCommandIn('/cc')).toBeNull();
+    expect(nativeCommandIn('/cc   ')).toBeNull();
+    expect(nativeCommandIn('/cc ../etc')).toBeNull();
+    expect(nativeCommandIn('/ccr status')).toBeNull();
+    expect(nativeCommandIn('hello /cc status')).toBeNull();
   });
 });
 

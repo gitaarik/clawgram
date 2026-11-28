@@ -458,6 +458,8 @@ export function buildProjectCommandsMessage(input: {
       line();
       line(commandList(shadowed));
       line();
+      line((b) => b.add("For Claude Code's own, put ").code('/cc').add(' in front: ').code('/cc status').add('.'));
+      line();
     }
   } else {
     line((b) => b.italic("Claude Code's own command list is unavailable right now."));

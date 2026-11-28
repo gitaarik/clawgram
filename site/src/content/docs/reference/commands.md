@@ -13,7 +13,7 @@ Every command TeleCoder registers. `/commands` lists them in Telegram, and Teleg
 | `/start` | Welcome message |
 | `/project` | Set working directory (interactive picker) — admin-only |
 | `/newbot [project]` | Create a bot for a project (this chat's if none is given) without BotFather. Needs Bot Management Mode on the bot you send it to ([details](../guides/multiple-bots.md)) — admin-only |
-| `/projectcommands` | List every slash command available here — project, built-in skills, plugins — and the ones TeleCoder shadows |
+| `/projectcommands` | List every slash command available here — project, built-in skills, plugins — and the ones TeleCoder shadows, which `/cc` still reaches |
 | `/clear` | Clear conversation history (project stays selected) |
 | `/status` | Current session info: project, topic, the effort and model that served the last reply and whether you or Claude Code picked them, provider and context |
 | `/resume [words\|id]` | Pick, search or open any Claude Code session, like Claude Code's own `/resume` |
@@ -65,6 +65,7 @@ Every command TeleCoder registers. `/commands` lists them in Telegram, and Teleg
 | `/context` | Claude Code's own `/context`: what fills the context window, by category, plus MCP tools and skills. It goes to the chat's Claude Code like a prompt, so it waits for a running turn |
 | `/cost` | Show usage limits and cost as Claude Code reports them — session/weekly limits on a subscription, dollar totals on API billing |
 | `/compact` | Compact the context window, reporting the token reduction |
+| `/cc <command>` | Run Claude Code's own command of that name, where the bot has a command called the same: `/cc status` opens Claude Code's status dialog, `/cc permissions` its allow and deny rules. Arguments go along. Claude Code's other commands need no `/cc` |
 | `/statusline` | Toggle the status line that closes every reply (project, effort, model, context %). On by default (`STATUS_LINE_DEFAULT`), with the topic; your last prompts and a `claude --resume` command are sub-toggles |
 | `/botname [name\|reset]` | Rename the bot in Telegram. The name is kept per bot and wins over `BOT_NAME`; `reset` goes back to it. Telegram throttles renames hard, so a refused one is reported and sent again when the cooldown ends. Alone, shows the name Telegram has and any pending cooldown — admin-only |
 | `/topic` | Set or clear the conversation topic |

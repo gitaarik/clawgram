@@ -31,7 +31,15 @@
  * open — pressing it there on the belief that Esc always cancels is how a
  * probe session silently turned off auto-compact. Offer what the dialog says
  * it offers, and nothing else.
+ *
+ * Two things a dialog says in colour alone, and plain text loses: which of its
+ * tabs is open, and whether its list is the part taking keys. Those come from
+ * a second reading of the screen, its marks (screen-marks.ts), which the
+ * parse takes when the caller has one. Without it a dialog reads as it always
+ * did, with no tabs and a list assumed to be listening.
  */
+
+import { FILLED, MUTED } from './screen-marks.js';
 
 /** One selectable row of a numbered dialog. */
 export interface ModalOption {
@@ -99,6 +107,19 @@ export interface TuiModal {
   /** Affordances parsed from the footer, in the order claude listed them. */
   hints: ModalKeyHint[];
   /**
+   * The dialog's tabs, when its heading is a row of them and the screen's
+   * marks say which is open: `Settings  Status   Config   Usage   Stats`.
+   * {@link TuiModal.title} is then the heading alone.
+   */
+  tabs?: ModalTabs;
+  /**
+   * Set when the cursor's glyph is drawn grey: the list shows where its cursor
+   * was, and the keys are going somewhere else. `/config` opens like that,
+   * typing into its search box, and its first ↓ moves to the list without
+   * moving down it. A walk counted from here would stop a row short.
+   */
+  resting?: true;
+  /**
    * The dialog's text field, when it draws one: `/add-dir`'s path, `/export`'s
    * file name, `/config`'s search. `value` is what the field shows, which for
    * an empty one is its placeholder — the two look the same in plain text.
@@ -108,6 +129,14 @@ export interface TuiModal {
   body: string;
   /** The body read into prose, drawn blocks and the option list, in screen order. */
   parts: ModalPart[];
+}
+
+/** A dialog's row of tabs. See {@link readTabs}. */
+export interface ModalTabs {
+  /** Every tab's name, in the order drawn. */
+  names: string[];
+  /** Index of the open one. */
+  active: number;
 }
 
 /** The seam rule between the transcript and a dialog's body. */
@@ -173,8 +202,12 @@ const LIST_HEADING = /^\s*(?:[\w.-]+(?: [\w.-]+)* MCPs(?: \(.*\))?|claude\.ai)\s
  * `↑/↓ to select`, `s to use this session only` — a key, the word "to", and a
  * verb phrase. Keys are matched narrowly so a sentence in the body that
  * happens to contain " to " cannot pose as one.
+ *
+ * A lone arrow is a key of its own. A dialog with tabs has more than one
+ * place its keys can go, and names the way between them: `↓ to select` under
+ * `/permissions`' tabs, `↑ to tabs` and `↓ to return` in `/config`.
  */
-const KEY_HINT = /^(Enter(?:\/[^\s]+)?|Esc|Tab|Space|[a-z]|↑\/↓|←\/→|\/)\s+to\s+(.+)$/u;
+const KEY_HINT = /^(Enter(?:\/[^\s]+)?|Esc|Tab|Space|[a-z]|↑\/↓|←\/→(?:\/tab)?|[↑↓]|\/)\s+to\s+(.+)$/u;
 /** How far up from the footer a dialog's body can reach. */
 const MAX_BODY_ROWS = 30;
 /**
@@ -202,23 +235,33 @@ const MAX_LABEL = 48;
  * The screen's non-blank rows, the bottom {@link MAX_BODY_ROWS} of them, and
  * for each whether a blank row sat above it. The parse reads only the rows;
  * the gaps are for showing the result, since they are how claude splits a
- * dialog into its title, command, reason and question.
+ * dialog into its title, command, reason and question. `styles` is each kept
+ * row's marks, empty strings when the caller had none to give.
  */
-function bodyLines(screenText: string): { lines: string[]; gaps: boolean[] } {
+function bodyLines(
+  screenText: string, marks?: string,
+): { lines: string[]; gaps: boolean[]; styles: string[] } {
   const lines: string[] = [];
   const gaps: boolean[] = [];
+  const styles: string[] = [];
+  const markRows = marks?.split('\n');
   let gap = false;
-  for (const raw of screenText.split('\n')) {
+  screenText.split('\n').forEach((raw, row) => {
     const line = raw.trimEnd();
     if (!line.trim()) {
       gap = true;
-      continue;
+      return;
     }
     lines.push(line);
     gaps.push(gap);
+    styles.push(markRows?.[row] ?? '');
     gap = false;
-  }
-  return { lines: lines.slice(-MAX_BODY_ROWS), gaps: gaps.slice(-MAX_BODY_ROWS) };
+  });
+  return {
+    lines: lines.slice(-MAX_BODY_ROWS),
+    gaps: gaps.slice(-MAX_BODY_ROWS),
+    styles: styles.slice(-MAX_BODY_ROWS),
+  };
 }
 
 function collapse(text: string): string {
@@ -272,6 +315,21 @@ function findListEnd(lines: string[], width: number): { index: number; hints: Mo
 }
 
 /**
+ * Where a tab with no footer ends: the bottom of the screen.
+ *
+ * The Settings dialog's Stats tab draws a chart and names no key at all. Read
+ * as no dialog, it was a screen the chat could open (`/stats`, or a tap on
+ * the tab) and never leave. Its row of tabs, with one of them open, says it is
+ * a dialog, and the tabs are the way out of it: every other one has a button,
+ * and the tabs it leads to name their Esc.
+ */
+function findTabbedEnd(lines: string[], styles: string[]): { index: number; hints: ModalKeyHint[] } | null {
+  const seam = lastRuleBefore(lines, lines.length);
+  if (seam < 0 || seam + 2 >= lines.length) return null;
+  return readTabs(lines[seam + 1], styles[seam + 1]) ? { index: lines.length, hints: [] } : null;
+}
+
+/**
  * Split the footer into its hints. Returns [] for a line that is prose rather
  * than chrome, which is what keeps a dialog we cannot drive from being offered
  * buttons that do nothing.
@@ -293,21 +351,25 @@ export function parseKeyHints(footer: string): ModalKeyHint[] {
  * with no input box means a screen we cannot drive — mid-render, or a dialog
  * shaped in a way this parser does not know — and the caller should relay it
  * verbatim rather than press anything.
+ *
+ * `marks` is the screen's second reading (screen-marks.ts), for the tabs and
+ * the resting cursor. With it, one more screen reads as a dialog: a tab that
+ * draws no footer ({@link findTabbedEnd}).
  */
-export function parseModal(screenText: string): TuiModal | null {
-  const { lines, gaps } = bodyLines(screenText);
+export function parseModal(screenText: string, marks?: string): TuiModal | null {
+  const { lines, gaps, styles } = bodyLines(screenText, marks);
   if (lines.length === 0) return null;
   // The terminal's width, near enough: the seam is drawn edge to edge.
   const width = Math.max(...lines.map((l) => l.length));
 
-  const footer = findFooter(lines) ?? findListEnd(lines, width);
+  const footer = findFooter(lines) ?? findListEnd(lines, width) ?? findTabbedEnd(lines, styles);
   if (!footer) return null;
   const { hints, index: footerIndex } = footer;
 
   // Body starts below the seam rule when there is one; a dialog that redrew
   // the whole screen has no seam, and everything we kept is its body.
   let seam = lastRuleBefore(lines, footerIndex);
-  let body = lines.slice(seam + 1, footerIndex);
+  let body: string[] = lines.slice(seam + 1, footerIndex);
 
   // A rule can also sit *inside* a dialog. Auto mode draws one between its
   // numbered choices and a trailing "Chat about this", which left a body of a
@@ -331,6 +393,12 @@ export function parseModal(screenText: string): TuiModal | null {
     }
   }
   if (body.length === 0) return null;
+  const bodyStyles = styles.slice(seam + 1, footerIndex);
+
+  // Read the rows with only the live cursor's glyph on them.
+  const cursors = readCursors(body, bodyStyles);
+  const drawn = body;
+  body = cursors.body;
 
   const { options, highlighted, more, rows, list } = extractOptions(body, width);
   // A cursor we could not resolve into rows is the one state that must not
@@ -344,17 +412,105 @@ export function parseModal(screenText: string): TuiModal | null {
   // their heading, and one that opens straight onto its list has none.
   const title = body.find((_, i) => !rows.has(i));
   const field = readField(body);
+  // A row of tabs is the dialog's first line, and its first word the heading.
+  const strip = rows.has(0) ? null : readTabs(body[0], bodyStyles[0]);
+  const shown = strip
+    ? [body[0].slice(0, indentOf(body[0])) + strip.title, ...body.slice(1)]
+    : body;
 
   return {
-    title: title ? clip(title, 120) : clip(body[0], 120),
+    title: strip ? clip(strip.title, 120) : title ? clip(title, 120) : clip(body[0], 120),
     options,
     highlighted,
     more,
     hints,
+    ...(strip ? { tabs: strip.tabs } : {}),
+    ...(cursors.resting && highlighted >= 0 ? { resting: true as const } : {}),
     ...(field ? { field } : {}),
-    body: body.join('\n'),
-    parts: readParts(body, gaps.slice(seam + 1, footerIndex), list, width),
+    body: drawn.join('\n'),
+    parts: readParts(shown, gaps.slice(seam + 1, footerIndex), list, width),
   };
+}
+
+/**
+ * A dialog's row of tabs, read off its first line: the heading, then each
+ * tab's name, two or more spaces apart, with the open one filled in.
+ *
+ *     Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace
+ *                                    #######
+ *
+ * Measured on `/permissions`, the Settings dialog (`/status`, `/config`,
+ * `/usage`) and `/plugin`, Claude Code 2.1.326. The fill covers the name and
+ * a space either side, in the dialog's colour while the tabs take the keys
+ * and in reverse video while something below them does.
+ *
+ * Null unless exactly one stretch of the line is filled and it is one of the
+ * names. Without the marks there is no telling which tab is open, and a row
+ * of tabs with no open one is a heading like any other.
+ */
+export function readTabs(line: string, marks: string | undefined): { title: string; tabs: ModalTabs } | null {
+  if (!marks) return null;
+  const filled: { start: number; end: number }[] = [];
+  for (let i = 0; i < line.length; i++) {
+    if (marks[i] !== FILLED) continue;
+    const last = filled[filled.length - 1];
+    if (last && last.end === i) last.end = i + 1;
+    else filled.push({ start: i, end: i + 1 });
+  }
+  if (filled.length !== 1) return null;
+
+  const [title, ...names] = line.trim().split(/\s{2,}/);
+  if (!title || names.length < 2) return null;
+  const active = names.indexOf(line.slice(filled[0].start, filled[0].end).trim());
+  return active < 0 ? null : { title, tabs: { names, active } };
+}
+
+/**
+ * The row of tabs alone, for watching a walk along them. A step is checked
+ * the moment its tab is drawn open, before what the tab holds has loaded.
+ */
+export function tabsOn(screenText: string, marks: string | undefined): ModalTabs | null {
+  const { lines, styles } = bodyLines(screenText, marks);
+  const seam = lastRuleBefore(lines, lines.length);
+  const first = lines[seam + 1];
+  return first === undefined ? null : readTabs(first, styles[seam + 1])?.tabs ?? null;
+}
+
+/**
+ * The body with only the live cursor's glyph left on it, and whether that
+ * cursor is resting.
+ *
+ * A dialog with two lists draws a `❯` in each. `/memory` has its Auto-memory
+ * switch above its list of files, and whichever of the two isn't taking keys
+ * keeps its glyph, in grey:
+ *
+ *     ❯ Auto-memory  on                  ← grey while the list has the keys
+ *     ❯ User instructions   Saved in …
+ *       Project instructions   …
+ *
+ * Read as text, that is two cursors, and the walk out from the first one
+ * stopped at the second: one row offered out of four. With the grey glyph
+ * blanked, its row is a row like the others, and ↑ from the top of the list
+ * does reach it.
+ *
+ * A grey glyph with no other on screen is the dialog's one cursor all the
+ * same, and stays. It marks a list that isn't taking keys just now, see
+ * {@link TuiModal.resting}.
+ */
+function readCursors(body: string[], styles: string[]): { body: string[]; resting: boolean } {
+  const glyphs = body.flatMap((line, row) => {
+    const match = CURSOR_ROW.exec(line);
+    return match ? [{ row, col: match[1].length }] : [];
+  });
+  const muted = glyphs.filter(({ row, col }) => styles[row]?.[col] === MUTED);
+  if (muted.length === 0) return { body, resting: false };
+  if (muted.length === glyphs.length) return { body, resting: glyphs.length === 1 };
+
+  const out = [...body];
+  for (const { row, col } of muted) {
+    out[row] = `${out[row].slice(0, col)} ${out[row].slice(col + 1)}`;
+  }
+  return { body: out, resting: false };
 }
 
 /** Index of the last rule strictly above `before`, or -1 when there is none. */
@@ -689,6 +845,11 @@ export function keystrokeFor(key: string): string | null {
   if (key === 'Esc') return '\x1b';
   if (key === 'Space') return ' ';
   if (/^[a-z]$/.test(key)) return key;
+  // `↓ to select`, under a dialog's tabs, is the one way into its list: there
+  // is no cursor on any row until it is pressed, so no row can be offered.
+  // Its opposite, `↑ to tabs`, is no use as a button. What it leads to is
+  // ←/→, and a tab's own button makes that whole trip.
+  if (key === '↓') return '\x1b[B';
   // ↑/↓, ←/→ and / are navigation or search affordances, not answers.
   return null;
 }

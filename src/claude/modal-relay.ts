@@ -33,6 +33,11 @@
  * and a permission prompt takes one as the note that goes with No. Both are
  * ordinary messages sent while the dialog is open, as a typed answer to
  * telecoder_ask_user is (typed-answer.ts). See {@link typedInput}.
+ *
+ * A dialog with tabs is several dialogs behind one heading. `/permissions`
+ * keeps its allow, ask and deny rules on a tab each, and `/status` is the
+ * first tab of the dialog `/config` and `/usage` open further along. Each tab
+ * gets a button, and the relay does the walking there ({@link switchTab}).
  */
 
 import * as path from 'path';
@@ -42,7 +47,9 @@ import {
   closeAnsweredQuestion, closeExpiredQuestion, createPendingQuestion, questionTimeoutMinutes,
   resolvePendingQuestionWithText,
 } from './ask-user.js';
-import { arrowsTo, keystrokeFor, parseModal, type ModalOption, type TuiModal } from './tui-modal.js';
+import {
+  arrowsTo, keystrokeFor, parseModal, tabsOn, type ModalOption, type ModalTabs, type TuiModal,
+} from './tui-modal.js';
 import { hasInputBox, screenSignature } from './tui-state.js';
 import { acceptTypedAnswers, acknowledgeTypedAnswer, shownTypedAnswer } from './typed-answer.js';
 import { clip, EntityText, type EntityMessage } from '../telegram/entities.js';
@@ -64,6 +71,15 @@ const ARROW_GAP_MS = 20;
 const PRESS_POLL_MS = 100;
 /** How long one arrow of a scroll gets to show up on screen before the scroll gives up. */
 const REDRAW_MS = 500;
+/** How long a tab gets to open after the arrow that asks for it. */
+const TAB_SWITCH_MS = 1_500;
+/**
+ * Most presses of ↓ spent getting a resting list to take the cursor. `/config`
+ * needs two from its tabs: one to the search box, one more to the list.
+ */
+const MAX_WAKE_STEPS = 3;
+/** Tab buttons to a row. Their names are short, and a dialog can have six. */
+const TABS_PER_ROW = 2;
 /**
  * Most rows offered as buttons: a whole screenful, which at 40 rows is about
  * twenty. A list longer than that scrolls, and its scroll buttons reach the
@@ -88,6 +104,13 @@ export type ModalOutcome =
 export interface ModalPty {
   write(data: string): void;
   screen(): string;
+  /** The screen's marks (screen-marks.ts), when the pty can read how it is drawn. */
+  marks?(): string;
+}
+
+/** The dialog on screen, read with everything the pty can say about it. */
+function read(pty: ModalPty, screen = pty.screen()): TuiModal | null {
+  return parseModal(screen, pty.marks?.());
 }
 
 /** What a button presses. */
@@ -97,7 +120,9 @@ export type ModalChoice =
   /** Press a key the dialog's footer names. */
   | { kind: 'key'; label: string; key: string }
   /** Scroll a list too long for the screen on to the rows it isn't drawing. */
-  | { kind: 'page'; label: string; direction: 'up' | 'down' };
+  | { kind: 'page'; label: string; direction: 'up' | 'down' }
+  /** Open another of the dialog's tabs. */
+  | { kind: 'tab'; label: string; index: number };
 
 /**
  * The buttons a dialog earns. Numbered rows first, in the dialog's own order,
@@ -110,8 +135,17 @@ export type ModalChoice =
  * gets a scroll button at each end it continues beyond, placed at that end,
  * and each row it draws gets a button of its own. The cap of seven this used
  * to have left `/mcp`'s 111-tool list reachable as far as its seventh tool.
+ *
+ * Tabs come first, one button for each the dialog isn't on. A lone `↓` in
+ * the footer is the way from the tabs into the list, and gets a button only
+ * while the list has no cursor to offer rows by. Once it has, a row's own
+ * button makes that step.
  */
 export function buildChoices(modal: TuiModal): ModalChoice[] {
+  const tabs: ModalChoice[] = (modal.tabs?.names ?? []).flatMap((name, index) => (
+    index === modal.tabs!.active ? [] : [{ kind: 'tab' as const, label: `Tab: ${name}`, index }]
+  ));
+
   const rows: ModalChoice[] = [];
   if (modal.highlighted >= 0) {
     for (const option of modal.options.slice(0, MAX_ROW_BUTTONS)) {
@@ -131,12 +165,38 @@ export function buildChoices(modal: TuiModal): ModalChoice[] {
   const keys: ModalChoice[] = [];
   for (const hint of modal.hints) {
     if (rows.length > 0 && /^Enter/.test(hint.key)) continue;
+    if (hint.key === '↓' && rows.length > 0) continue;
     const key = keystrokeFor(hint.key);
     if (key === null) continue;
     keys.push({ kind: 'key', label: `${hint.key} — ${hint.action}`, key });
   }
 
-  return [...rows, ...keys];
+  return [...tabs, ...rows, ...keys];
+}
+
+/**
+ * The buttons as Telegram lays them out: one to a row, except tabs, which sit
+ * side by side as they do in the dialog. `data` gives each button's callback
+ * by its index in `labels`.
+ */
+export function layOut(
+  choices: ModalChoice[], labels: string[], data: (index: number) => string,
+): { text: string; callback_data: string }[][] {
+  const rows: { text: string; callback_data: string }[][] = [];
+  let tabRow: { text: string; callback_data: string }[] | null = null;
+  labels.forEach((text, index) => {
+    const button = { text, callback_data: data(index) };
+    if (choices[index]?.kind !== 'tab') {
+      tabRow = null;
+      rows.push([button]);
+    } else if (tabRow && tabRow.length < TABS_PER_ROW) {
+      tabRow.push(button);
+    } else {
+      tabRow = [button];
+      rows.push(tabRow);
+    }
+  });
+  return rows;
 }
 
 /**
@@ -195,8 +255,18 @@ function appendDialog(b: EntityText, modal: TuiModal): void {
         b.newline(n > 0 ? 1 : 0);
         if (heading) b.bold(line);
         else b.add(line);
+        if (i === 0 && n === 0 && modal.tabs) appendTabs(b.newline(), modal.tabs);
       });
     }
+  });
+}
+
+/** The dialog's tabs on one line, the open one in bold and brackets. */
+function appendTabs(b: EntityText, tabs: ModalTabs): void {
+  tabs.names.forEach((name, i) => {
+    if (i > 0) b.add(' · ');
+    if (i === tabs.active) b.bold(`[${name}]`);
+    else b.add(name);
   });
 }
 
@@ -308,7 +378,7 @@ export async function relayModal(
   cwd: string,
   stage: RelayStage,
 ): Promise<ModalOutcome> {
-  const modal = parseModal(pty.screen());
+  const modal = read(pty);
   if (!modal) return { kind: 'declined', why: 'the screen could not be read as a dialog' };
 
   const choices = buildChoices(modal);
@@ -322,7 +392,7 @@ export async function relayModal(
 
   // Waits QUESTION_TIMEOUT_MINUTES, like any other question the turn asks.
   const { id, promise } = createPendingQuestion(labels, undefined, sessionKey);
-  const keyboard = labels.map((label, idx) => [{ text: label, callback_data: `q:${id}:${idx}` }]);
+  const keyboard = layOut(choices, labels, (idx) => `q:${id}:${idx}`);
   const { sent, entities } = await send(ctx, sessionKey, message, keyboard);
 
   // A message sent now is for the dialog, when it has a place for one.
@@ -359,7 +429,7 @@ export async function relayModal(
   // dialog means something else anywhere else — at the input box, `s` is a
   // letter typed into the next message — so look again before pressing it.
   const screen = pty.screen();
-  const current = hasInputBox(screen) ? null : parseModal(screen);
+  const current = hasInputBox(screen) ? null : read(pty, screen);
   if (!current || !sameDialog(current, modal)) {
     return { kind: 'failed', why: 'the dialog changed before your answer reached it' };
   }
@@ -373,10 +443,13 @@ export async function relayModal(
     pty.write(choice.key);
     return { kind: 'answered', label: choice.label, dialog: current };
   }
+  if (choice.kind === 'tab') return switchTab(pty, current, choice.index, choice.label);
   if (choice.kind === 'page') {
-    return current.more.uncounted
-      ? reveal(pty, current, choice.direction, choice.label)
-      : scroll(pty, current, choice.direction, choice.label);
+    const awake = await wake(pty, current);
+    if ('kind' in awake) return awake;
+    return awake.more.uncounted
+      ? reveal(pty, awake, choice.direction, choice.label)
+      : scroll(pty, awake, choice.direction, choice.label);
   }
   return pressOption(pty, current, choice.index, choice.label);
 }
@@ -384,11 +457,12 @@ export async function relayModal(
 /**
  * True when two reads are of the same dialog, whatever has changed inside it.
  * A row can be redrawn while the dialog waits for its answer without changing
- * what that answer presses. A different heading, a different number of rows
- * or different keys in the footer would.
+ * what that answer presses. A different heading, a different number of rows,
+ * different keys in the footer or another tab would.
  */
 function sameDialog(a: TuiModal, b: TuiModal): boolean {
-  return a.title === b.title && a.options.length === b.options.length && sameHints(a, b);
+  return a.title === b.title && a.options.length === b.options.length && sameHints(a, b)
+    && a.tabs?.active === b.tabs?.active;
 }
 
 /** True when two reads show the dialog exactly as it was: same rows, same cursor, same keys. */
@@ -422,7 +496,11 @@ async function pressOption(
 async function walkTo(
   pty: ModalPty, modal: TuiModal, index: number,
 ): Promise<TuiModal | Extract<ModalOutcome, { kind: 'failed' }>> {
-  const arrows = arrowsTo(modal, index);
+  // A list that isn't taking keys has to be given them before a walk along it
+  // can be counted.
+  const from = await wake(pty, modal);
+  if ('kind' in from) return from;
+  const arrows = arrowsTo(from, index);
   if (arrows === null) return { kind: 'failed', why: 'the dialog\'s cursor position could not be read' };
 
   for (const arrow of arrows) {
@@ -431,7 +509,7 @@ async function walkTo(
   }
   await delay(KEY_SETTLE_MS);
 
-  const landed = parseModal(pty.screen());
+  const landed = read(pty);
   if (!landed) return { kind: 'failed', why: 'the dialog changed shape while being answered' };
 
   // Which row the cursor is on is read off what the row says. A list that
@@ -443,13 +521,108 @@ async function walkTo(
   const wanted = modal.options[index];
   const reached = landed.options[landed.highlighted];
   const scrolled = landed.more.above !== modal.more.above || landed.more.below !== modal.more.below;
-  if (!reached || !sameRow(reached, wanted) || (!scrolled && landed.highlighted !== index)) {
+  if (!reached || landed.resting || !sameRow(reached, wanted) || (!scrolled && landed.highlighted !== index)) {
     return {
       kind: 'failed',
       why: `the cursor stopped on "${reached?.label ?? 'no row'}", not "${wanted.label}"`,
     };
   }
   return landed;
+}
+
+/**
+ * Give a resting list the keys: ↓ until its cursor is drawn live.
+ *
+ * `/config` opens with its keys going to the search box and its list's cursor
+ * drawn grey on the first row. The first ↓ there moves to the list and leaves
+ * the cursor where it is, so a walk of three arrows to the fourth row ended
+ * on the third, and the row tapped was refused. From the dialog's tabs it is
+ * two presses, the search box being on the way. How many is read off the
+ * screen, not counted: the glyph turns from grey to its colour when the list
+ * has the keys.
+ *
+ * Returns the dialog as it then stands, which is `modal` itself for a list
+ * that was listening all along.
+ */
+async function wake(
+  pty: ModalPty, modal: TuiModal,
+): Promise<TuiModal | Extract<ModalOutcome, { kind: 'failed' }>> {
+  let now = modal;
+  for (let presses = 0; now.resting && presses < MAX_WAKE_STEPS; presses++) {
+    pty.write('\x1b[B');
+    await delay(KEY_SETTLE_MS);
+    const next = read(pty);
+    if (!next || next.highlighted < 0) {
+      return { kind: 'failed', why: 'the dialog changed shape while being answered' };
+    }
+    now = next;
+  }
+  return now.resting ? { kind: 'failed', why: 'the dialog\'s list didn\'t take the cursor' } : now;
+}
+
+/** True when ←/→ will move along the dialog's tabs as it stands. */
+function tabsListening(modal: TuiModal): boolean {
+  if (modal.hints.some((hint) => hint.key.startsWith('←/→') && /^switch\b/.test(hint.action))) return true;
+  // A tab with nothing to pick (`/status`) names no arrows at all, and its
+  // tabs take them: there is nowhere else for them to go.
+  return modal.highlighted < 0 && !modal.hints.some((hint) => /[↑↓←→]/u.test(hint.key));
+}
+
+/**
+ * Open the tab at `index`: get the keys to the row of tabs, then step along
+ * it, watching each step land.
+ *
+ * Where ←/→ go depends on which part of the dialog has the keys. With them on
+ * a list or in a search box they do something else, or nothing, and the tabs
+ * are reached by going up: `/config` says `↑ to tabs` from its search box,
+ * which is itself one ↑ above the top of its list. So ↑ is pressed until the
+ * footer says the arrows switch tabs, for at most the rows above the cursor
+ * and the two steps past them. A list that wraps at its top never gets
+ * there, and the switch is given up with the cursor moved and nothing else.
+ *
+ * Then one arrow for each tab between here and there, never round the end,
+ * and each has to open the tab next to the last. A tab opens before its
+ * content has loaded, so the steps are checked on the row of tabs alone.
+ */
+async function switchTab(pty: ModalPty, modal: TuiModal, index: number, label: string): Promise<ModalOutcome> {
+  const failed = (why: string): ModalOutcome => ({ kind: 'failed', why });
+  if (!modal.tabs || index < 0 || index >= modal.tabs.names.length) {
+    return failed('the dialog has no such tab');
+  }
+
+  let now = modal;
+  const climb = (now.highlighted >= 0 ? now.highlighted + now.more.above : 0) + 2;
+  for (let presses = 0; !tabsListening(now) && presses < climb; presses++) {
+    pty.write('\x1b[A');
+    const next = await redrawn(pty, now);
+    if (!next?.tabs) return failed('the dialog\'s tabs couldn\'t be reached');
+    now = next;
+  }
+  if (!tabsListening(now) || !now.tabs) return failed('the dialog\'s tabs couldn\'t be reached');
+
+  let at = now.tabs.active;
+  const arrow = index > at ? '\x1b[C' : '\x1b[D';
+  while (at !== index) {
+    const want = at + (index > at ? 1 : -1);
+    pty.write(arrow);
+    const opened = await tabOpened(pty, at);
+    if (opened !== want) {
+      return failed(`the dialog didn't open "${modal.tabs.names[want]}" when asked`);
+    }
+    at = want;
+  }
+  return { kind: 'answered', label, dialog: modal };
+}
+
+/** The tab that opened in place of `was`, or null if none did in time. */
+async function tabOpened(pty: ModalPty, was: number): Promise<number | null> {
+  const deadline = Date.now() + TAB_SWITCH_MS;
+  while (Date.now() < deadline) {
+    await delay(ARROW_GAP_MS);
+    const tabs = tabsOn(pty.screen(), pty.marks?.());
+    if (tabs && tabs.active !== was) return tabs.active;
+  }
+  return null;
 }
 
 /**
@@ -469,6 +642,11 @@ function keyable(text: string): string {
   return text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+/** The footer's `/ to search`: the list has the keys, and `/` hands them to the search box. */
+function searchKey(hint: { key: string; action: string }): boolean {
+  return hint.key === '/' && /^search\b/.test(hint.action);
+}
+
 /** How much of a typed message has to show up on screen to count as typed. */
 const TYPED_NEEDLE = 16;
 
@@ -480,17 +658,32 @@ const TYPED_NEEDLE = 16;
  * does nothing. Then the field is read back, because text that didn't arrive
  * is a dialog about to be confirmed with something else in it. A field
  * narrower than the text shows the end of it, so either end counts.
+ *
+ * Before any of it, the keys have to be going to the field. `/config` keeps
+ * them on its list once a row has been picked, and says `/ to search`.
  */
 async function typeIntoField(pty: ModalPty, modal: TuiModal, text: string): Promise<ModalOutcome> {
   const line = keyable(text);
   if (!line) return { kind: 'failed', why: 'the message had no text to type' };
+
+  // With the keys on a list, text is keys pressed at it, and `/config` reads
+  // Space as "change this setting". Where the footer names the key that moves
+  // to the search box, that comes first, and has to have worked.
+  if (modal.hints.some(searchKey)) {
+    pty.write('/');
+    await delay(KEY_SETTLE_MS);
+    const focused = read(pty);
+    if (!focused?.field || focused.hints.some(searchKey)) {
+      return { kind: 'failed', why: 'the dialog\'s search box didn\'t take the keys' };
+    }
+  }
 
   pty.write('\x15');
   await delay(KEY_SETTLE_MS);
   pty.write(line);
   await delay(KEY_SETTLE_MS);
 
-  const shown = parseModal(pty.screen())?.field?.value.replace(/\s+/g, ' ');
+  const shown = read(pty)?.field?.value.replace(/\s+/g, ' ');
   if (!shown || !(shown.includes(line.slice(0, TYPED_NEEDLE)) || shown.includes(line.slice(-TYPED_NEEDLE)))) {
     return { kind: 'failed', why: 'the dialog\'s field didn\'t take the text' };
   }
@@ -515,7 +708,7 @@ async function refuseWithNote(pty: ModalPty, modal: TuiModal, text: string): Pro
 
   pty.write('\t');
   await delay(KEY_SETTLE_MS);
-  const amended = parseModal(pty.screen());
+  const amended = read(pty);
   const field = amended?.options[amended.highlighted];
   if (!amended || !field || field.number !== no.number || field.text === no.text || !/^No\b/.test(field.text)) {
     return { kind: 'failed', why: 'the dialog didn\'t open a note on its No row' };
@@ -523,7 +716,7 @@ async function refuseWithNote(pty: ModalPty, modal: TuiModal, text: string): Pro
 
   pty.write(line);
   await delay(KEY_SETTLE_MS);
-  const typed = parseModal(pty.screen());
+  const typed = read(pty);
   const row = typed?.options[typed.highlighted];
   if (!typed || !row || row.number !== no.number || !row.text.includes(line.slice(0, TYPED_NEEDLE))) {
     return { kind: 'failed', why: 'the dialog didn\'t take the note' };
@@ -609,7 +802,7 @@ async function redrawn(pty: ModalPty, before: TuiModal): Promise<TuiModal | null
   while (Date.now() < deadline) {
     await delay(ARROW_GAP_MS);
     const screen = pty.screen();
-    const next = hasInputBox(screen) ? null : parseModal(screen);
+    const next = hasInputBox(screen) ? null : read(pty, screen);
     if (next && !drawnAlike(next, before)) return next;
   }
   return null;
@@ -626,9 +819,9 @@ async function redrawn(pty: ModalPty, before: TuiModal): Promise<TuiModal | null
  * Split out from the caller because this is the judgement that decides whether
  * a turn gets interrupted, and it is worth being able to point real screens at.
  */
-export function blockingModal(screenText: string): TuiModal | null {
+export function blockingModal(screenText: string, marks?: string): TuiModal | null {
   if (hasInputBox(screenText)) return null;
-  return parseModal(screenText);
+  return parseModal(screenText, marks);
 }
 
 /** One answer given to a dialog on the way through it: the screen it went into, and what was pressed there. */
@@ -715,7 +908,7 @@ export async function afterPress(
       seen = signature;
       stillSince = Date.now();
     } else if (Date.now() - stillSince >= timing.settleMs) {
-      const modal = parseModal(screen);
+      const modal = read(pty, screen);
       if (modal && !drawnAlike(modal, pressed)) return 'moved';
     }
     await delay(PRESS_POLL_MS);

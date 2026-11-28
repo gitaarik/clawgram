@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { Context } from 'grammy';
 import type { MessageEntity } from 'grammy/types';
 import {
-  blockingModal, buildChoices, buildModalMessage, openDialogError, relayDialog, relayModal, typedInput,
+  blockingModal, buildChoices, buildModalMessage, layOut, openDialogError, relayDialog, relayModal, typedInput,
   type ModalPty, type OpenDialog,
 } from '../../src/claude/modal-relay.js';
 import { parseModal } from '../../src/claude/tui-modal.js';
@@ -75,7 +75,10 @@ function fakePty(screens: string[]): ModalPty & { written: string[] } {
 interface Sent {
   text: string;
   keyboard?: string[][];
+  /** Every button's text, in reading order. */
   buttons?: string[];
+  /** The same texts as Telegram lays them out, row by row. */
+  layout?: string[][];
   entities?: MessageEntity[];
 }
 
@@ -101,7 +104,8 @@ function fakeCtx({ refuseEntities = false } = {}): {
         sent.push({
           text,
           keyboard: rows?.map((row) => row.map((b) => b.callback_data)),
-          buttons: rows?.map((row) => row[0].text),
+          buttons: rows?.flat().map((b) => b.text),
+          layout: rows?.map((row) => row.map((b) => b.text)),
           entities: opts?.entities,
         });
         return { message_id: sent.length, chat: { id: chat } };
@@ -128,7 +132,8 @@ async function tap(sent: Sent[], n: number, label: string): Promise<void> {
   const message = sent[n - 1];
   const index = message.buttons!.indexOf(label);
   expect(index, `"${label}" on message ${n}: ${message.buttons!.join(' | ')}`).toBeGreaterThanOrEqual(0);
-  resolvePendingQuestion(message.keyboard![index][0].split(':')[1], index);
+  const [, id, choice] = message.keyboard!.flat()[index].split(':');
+  resolvePendingQuestion(id, Number(choice));
 }
 
 /** Following a dialog with timings short enough for a test. */
@@ -1072,5 +1077,230 @@ describe('typing into a dialog', () => {
     expect(await pending).toMatchObject({ kind: 'answered', label: '1. Yes' });
     expect(pty.answer()).toBe('Yes');
     expect(pickTaker('42')).toBeUndefined();
+  });
+});
+
+/**
+ * The Settings dialog in a pty, as measured on 2.1.326: `/status`, `/config`
+ * and `/usage` are tabs of one dialog. The keys go to one of three places on
+ * the Config tab, the tabs, the search box or the list, and ↓ and ↑ move
+ * between them before they move the cursor. Only colour says which tab is
+ * open and whether the list has the keys, so this pty has marks too.
+ */
+function fakeSettings(
+  { tab = 1, focus = 'search' as 'tabs' | 'search' | 'list', stuckTabs = false } = {},
+): ModalPty & { written: string[]; marks(): string; values: () => string[]; where: () => string } {
+  const names = ['Status', 'Config', 'Usage'];
+  const rows = ['Auto-compact', 'Show tips', 'Reduce motion', 'Thinking mode', 'Verbose output'];
+  const values = ['on', 'on', 'off', 'on', 'off'];
+  let cursor = 0;
+  let query = '';
+  let closed = false;
+  const written: string[] = [];
+
+  const strip = (): string => `  Settings ${names.map((name) => ` ${name} `).join(' ')}`.trimEnd();
+  const lines = (): string[] => {
+    if (closed) return inputBox.split('\n');
+    if (tab !== 1) {
+      return ['❯ /status', SEP, strip(), `  ${names[tab]} of things:   fine`, '  Esc to cancel'];
+    }
+    const footer = {
+      tabs: '  ←/→/tab to switch · ↓ to return · Esc to close',
+      search: '  Type to filter · Enter/↓ to select · ↑ to tabs · Esc to clear',
+      list: '  Enter/Space to change · / to search · Esc to close',
+    }[focus];
+    return [
+      '❯ /config', SEP, strip(),
+      `  ╭${'─'.repeat(114)}╮`, `  │ ${`⌕ ${query || 'Search settings…'}`.padEnd(113)}│`, `  ╰${'─'.repeat(114)}╯`,
+      ...rows.map((row, i) => `  ${i === cursor ? '❯' : ' '} ${row.padEnd(40)}${values[i]}`),
+      footer,
+    ];
+  };
+
+  return {
+    written,
+    values: () => values,
+    where: () => (closed ? 'closed' : `${names[tab]}/${focus}/${cursor}`),
+    write(data: string) {
+      written.push(data);
+      const onTabs = tab !== 1 || focus === 'tabs';
+      if (data === '\x1b') closed = true;
+      else if (data === '\x1b[C' || data === '\x1b[D') {
+        if (!onTabs || stuckTabs) return;
+        tab = (tab + (data === '\x1b[C' ? 1 : names.length - 1)) % names.length;
+        focus = 'tabs';
+      } else if (tab !== 1) return;
+      else if (data === '\x1b[B') {
+        if (focus === 'tabs') focus = 'search';
+        else if (focus === 'search') focus = 'list';
+        else cursor = Math.min(rows.length - 1, cursor + 1);
+      } else if (data === '\x1b[A') {
+        if (focus === 'search') focus = 'tabs';
+        else if (focus === 'list' && cursor === 0) focus = 'search';
+        else if (focus === 'list') cursor -= 1;
+      } else if (data === '\r') {
+        if (focus === 'list') values[cursor] = values[cursor] === 'on' ? 'off' : 'on';
+        else focus = 'list';
+      } else if (data === '\x15') {
+        if (focus === 'search') query = '';
+      } else if (focus === 'list') {
+        // The list's own keys: `/` hands over to the search box, Space
+        // changes the setting under the cursor.
+        if (data === '/') focus = 'search';
+        for (const key of data) if (key === ' ') values[cursor] = values[cursor] === 'on' ? 'off' : 'on';
+      } else if (focus === 'search') {
+        query += data;
+      }
+    },
+    screen: () => lines().join('\n'),
+    marks: () => lines().map((line) => {
+      const marks = Array.from({ length: 120 }, () => ' ');
+      // The fill runs a space past the name, which for the last tab is past
+      // the end of the row's text.
+      const open = line.startsWith('  Settings ') ? line.indexOf(` ${names[tab]}`) : -1;
+      if (open >= 0) marks.fill('#', open, open + names[tab].length + 2);
+      if (focus !== 'list' && /^\s+❯/u.test(line)) marks[line.indexOf('❯')] = '.';
+      return marks.join('');
+    }).join('\n'),
+  };
+}
+
+describe('a dialog with tabs', () => {
+  afterEach(() => {
+    _resetTypedAnswersForTests();
+    vi.restoreAllMocks();
+  });
+
+  const readSettings = (pty: ReturnType<typeof fakeSettings>) => parseModal(pty.screen(), pty.marks())!;
+
+  it('offers the tabs it is not on, side by side above the rows', () => {
+    const modal = readSettings(fakeSettings());
+    const choices = buildChoices(modal);
+    expect(choices.map((c) => c.label)).toEqual([
+      'Tab: Status', 'Tab: Usage',
+      'Auto-compact on', 'Show tips on', 'Reduce motion off', 'Thinking mode on', 'Verbose output off',
+      'Esc — clear',
+    ]);
+    const labels = [...choices.map((c) => c.label), '✋ Leave it alone'];
+    const layout = layOut(choices, labels, (i) => `q:1:${i}`);
+    expect(layout[0].map((b) => b.text)).toEqual(['Tab: Status', 'Tab: Usage']);
+    expect(layout.slice(1).every((row) => row.length === 1)).toBe(true);
+    expect(layout.flat().map((b) => b.callback_data)).toEqual(labels.map((_, i) => `q:1:${i}`));
+  });
+
+  it('starts a new row of tab buttons after every second one', () => {
+    const tabs = ['A', 'B', 'C'].map((name, index) => ({ kind: 'tab' as const, label: name, index }));
+    const layout = layOut(tabs, ['A', 'B', 'C', 'Leave'], (i) => String(i));
+    expect(layout.map((row) => row.map((b) => b.text))).toEqual([['A', 'B'], ['C'], ['Leave']]);
+  });
+
+  it('shows the tabs under the heading, the open one marked', () => {
+    const { text, entities } = buildModalMessage(readSettings(fakeSettings()), '/tmp/x', 'mid-turn');
+    expect(text).toContain('Settings\nStatus · [Config] · Usage\n');
+    const bold = entities.filter((e) => e.type === 'bold').map((e) => text.slice(e.offset, e.offset + e.length));
+    expect(bold).toContain('[Config]');
+  });
+
+  it('offers no tabs when the screen cannot say which is open', () => {
+    const choices = buildChoices(parseModal(fakeSettings().screen())!);
+    expect(choices.some((c) => c.kind === 'tab')).toBe(false);
+  });
+
+  it('gives a resting list the keys before walking it', async () => {
+    // Opened by /config, the keys are in the search box. Three arrows from
+    // there would stop on the second row, not the third.
+    const pty = fakeSettings();
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await tap(sent, 1, 'Reduce motion off');
+
+    expect(await pending).toMatchObject({ kind: 'answered', option: { text: 'Reduce motion' } });
+    expect(pty.written).toEqual(['\x1b[B', '\x1b[B', '\x1b[B', '\r']);
+    expect(pty.values()[2]).toBe('on');
+  });
+
+  it('wakes the list from the tabs too, which are two steps above it', async () => {
+    const pty = fakeSettings({ focus: 'tabs' });
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await tap(sent, 1, 'Show tips on');
+
+    expect(await pending).toMatchObject({ kind: 'answered' });
+    expect(pty.values()[1]).toBe('off');
+  });
+
+  it('opens a tab from a tab that has nothing to pick', async () => {
+    const pty = fakeSettings({ tab: 0 });
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayDialog(pty, '42', ctx, '/tmp/x', 'mid-turn', QUICK);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0].layout![0]).toEqual(['Tab: Config', 'Tab: Usage']);
+    await tap(sent, 1, 'Tab: Usage');
+    await vi.waitFor(() => expect(sent).toHaveLength(2), { timeout: 3000 });
+
+    // Two tabs along, one arrow each, and the dialog is shown as it then stands.
+    expect(pty.written).toEqual(['\x1b[C', '\x1b[C']);
+    expect(sent[1].text).toContain('Status · Config · [Usage]');
+    await tap(sent, 2, 'Esc — cancel');
+    expect(await pending).toMatchObject({ kind: 'closed' });
+  });
+
+  it('climbs out of the list to the tabs before switching', async () => {
+    const pty = fakeSettings({ focus: 'list' });
+    pty.write('\x1b[B');
+    pty.write('\x1b[B');
+    pty.written.length = 0;
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await tap(sent, 1, 'Tab: Status');
+
+    expect(await pending).toMatchObject({ kind: 'answered', label: 'Tab: Status' });
+    // Two rows up to the top, one to the search box, one to the tabs, then left.
+    expect(pty.written).toEqual(['\x1b[A', '\x1b[A', '\x1b[A', '\x1b[A', '\x1b[D']);
+    expect(pty.where()).toBe('Status/tabs/0');
+  });
+
+  it('moves to the search box before typing, when the list has the keys', async () => {
+    // Typed at the list, the space in "show tips" would change a setting.
+    const pty = fakeSettings({ focus: 'list' });
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await type(sent, 1, 'show tips');
+
+    expect(await pending).toMatchObject({ kind: 'answered', label: 'typed “show tips”' });
+    expect(pty.written).toEqual(['/', '\x15', 'show tips']);
+    expect(pty.values()).toEqual(['on', 'on', 'off', 'on', 'off']);
+    expect(pty.where()).toBe('Config/search/0');
+  });
+
+  it('gives up on a tab that does not open, and presses nothing else', async () => {
+    const pty = fakeSettings({ tab: 0, stuckTabs: true });
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await tap(sent, 1, 'Tab: Config');
+
+    expect(await pending).toEqual({ kind: 'failed', why: 'the dialog didn\'t open "Config" when asked' });
+    expect(pty.written).toEqual(['\x1b[C']);
+  }, 10_000);
+
+  it('refuses a tap that arrives after the dialog moved to another tab', async () => {
+    const pty = fakeSettings({ tab: 0 });
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    pty.write('\x1b[C');
+    pty.write('\x1b[C');
+    pty.written.length = 0;
+    await tap(sent, 1, 'Esc — cancel');
+
+    expect(await pending).toMatchObject({ kind: 'failed' });
+    expect(pty.written).toEqual([]);
   });
 });

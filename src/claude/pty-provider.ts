@@ -71,6 +71,7 @@ import {
   type ModePty,
 } from './permission-mode.js';
 import { parseModal } from './tui-modal.js';
+import { screenMarks } from './screen-marks.js';
 import { restoredPromptNeedle, restoresConversation, rewindFailure, rewindIn, rewindReport, type Rewind } from './rewind.js';
 import { claudeSetupScreen, ClaudeNotLoggedInError } from './claude-auth.js';
 import { dialogResumeState, turnHold } from './turn-end.js';
@@ -638,7 +639,7 @@ export class PtyProvider implements Provider {
     const session = this.sessions.get(sessionKey);
     if (!session || session.endOfTurnResolver) return false;
     const screenText = this._getScreenText(session);
-    return !isGenerating(screenText) && hasInputBox(screenText) && !parseModal(screenText);
+    return !isGenerating(screenText) && hasInputBox(screenText) && !parseModal(screenText, screenMarks(session.xterm));
   }
 
   /**
@@ -1475,7 +1476,8 @@ export class PtyProvider implements Provider {
     // Ahead of the in-flight guard below, deliberately: claude asks for
     // permission *inside* a tool call, so inflightTools is >0 for exactly the
     // dialogs this catches, and checking after it would never see one.
-    if (isIdle && !session.relayingModal && blockingModal(this._getScreenText(session))) {
+    if (isIdle && !session.relayingModal
+      && blockingModal(this._getScreenText(session), screenMarks(session.xterm))) {
       this._relayMidTurn(session);
       session.idleTimer = setTimeout(() => this._checkEndOfTurn(session), idleMs);
       return;
@@ -1731,7 +1733,7 @@ export class PtyProvider implements Provider {
           // Settled on something that isn't the input box. A dialog is the
           // one case worth reporting separately: it will never clear on its
           // own, so waiting out the ceiling only delays telling someone.
-          if (parseModal(screenText)) return 'modal';
+          if (parseModal(screenText, screenMarks(session.xterm))) return 'modal';
         }
 
         const waited = Date.now() - waitingSince;
@@ -1925,7 +1927,7 @@ export class PtyProvider implements Provider {
   private async _relayModal(
     session: PtySession, sessionKey: string, options: AgentOptions | undefined, stage: RelayStage,
   ): Promise<void> {
-    const modal = parseModal(this._getScreenText(session));
+    const modal = parseModal(this._getScreenText(session), screenMarks(session.xterm));
     const ctx = (options as { telegramCtx?: Context } | undefined)?.telegramCtx;
     if (!ctx?.chat?.id) {
       // No chat to ask in — a scheduled run, or a turn started without a ctx.
@@ -1939,6 +1941,7 @@ export class PtyProvider implements Provider {
     const pty: ModalPty = {
       write: (data) => session.term.write(data),
       screen: () => this._getScreenText(session),
+      marks: () => screenMarks(session.xterm),
     };
     const outcome = await relayDialog(pty, sessionKey, ctx, session.cwd, stage, {
       clearMs: DIALOG_CLEAR_MS,

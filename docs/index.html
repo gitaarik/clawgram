@@ -2158,7 +2158,17 @@
             <p><code>/code-review</code>, <code>/security-review</code>, <code>/simplify</code>,
             <code>/init</code> — Claude Code's built-in commands work by typing them in chat, as
             do your <code>.claude/commands/</code> ones. <code>/projectcommands</code> lists what
-            this project has, and flags the few names TeleCoder claims for itself.</p>
+            this project has, and flags the few names TeleCoder claims for itself. Put
+            <code>/cc</code> in front of one of those for Claude Code's own:
+            <code>/cc status</code>, <code>/cc permissions</code>.</p>
+          </div>
+          <div class="feature-card" data-category="agent">
+            <div class="feature-icon"><svg><use href="#i-dialog"/></svg></div>
+            <h3>Dialogs with tabs</h3>
+            <p>Claude Code keeps its permission rules on a tab each (allow, ask, deny) and its
+            status, settings and usage behind one heading. The tabs come as buttons, side by
+            side, with the open one marked in the message. Add an allow rule from your phone:
+            open the tab, tap <em>Add a new rule…</em>, and send the rule as a message.</p>
           </div>
           <div class="feature-card" data-category="agent">
             <div class="feature-icon"><svg><use href="#i-plug"/></svg></div>
@@ -3091,7 +3101,7 @@ CCR_AUTOSTART=true</pre>
             </div>
             <div class="command-row">
               <code class="command-code">/projectcommands</code>
-              <span class="command-desc">List every slash command this project offers — <code>.claude/commands/*.md</code>, Claude Code's built-in skills like <code>/code-review</code>, and any plugin commands. They pass straight through, so typing one in chat just works. Also names the commands TeleCoder shadows, where the bot's version runs instead of Claude Code's.</span>
+              <span class="command-desc">List every slash command this project offers — <code>.claude/commands/*.md</code>, Claude Code's built-in skills like <code>/code-review</code>, and any plugin commands. They pass straight through, so typing one in chat just works. Also names the commands TeleCoder shadows, where the bot's version runs instead of Claude Code's; <code>/cc</code> reaches those.</span>
             </div>
           </div>
         </div>
@@ -3285,6 +3295,10 @@ CCR_AUTOSTART=true</pre>
             <div class="command-row">
               <code class="command-code">/rewind</code>
               <span class="command-desc">Claude Code's own <code>/rewind</code>: pick an earlier prompt, then restore the conversation, the files Claude edited since, or both, or summarize from there. Both screens arrive as buttons, and the bot reports what was restored. The prompt you went back to isn't sent again. Files changed by shell commands are not undone.</span>
+            </div>
+            <div class="command-row">
+              <code class="command-code">/cc &lt;command&gt;</code>
+              <span class="command-desc">Run Claude Code's own command of that name, where the bot has a command called the same: <code>/cc status</code> opens Claude Code's status dialog, <code>/cc permissions</code> its allow and deny rules. Arguments go along</span>
             </div>
             <div class="command-row">
               <code class="command-code">/cancel, /stop</code>

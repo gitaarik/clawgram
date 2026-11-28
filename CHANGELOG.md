@@ -7,6 +7,21 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Added
 
+- **Dialogs with tabs can be used.** Claude Code's `/permissions` keeps its
+  allow, ask and deny rules on a tab each, and `/status`, `/config` and
+  `/usage` are tabs of one settings dialog. The relay had no way along the
+  tabs, and `/permissions` opened with a single button, Esc. Each tab now has
+  a button. Which tab is open is drawn in colour only, so the bot reads how
+  the screen is drawn as well as what it says. The footer's `↓ to select`,
+  the way from the tabs into the list, is a button too. A tab that names no
+  keys at all, like Stats, is read as a dialog by its tabs, which are the way
+  back out of it.
+
+- **`/cc <command>` runs Claude Code's own command** where the bot has one of
+  the same name. The bot's `/status` and `/permissions` answered first, and
+  nothing could reach Claude Code's: `/cc status`, `/cc permissions`,
+  `/cc recap`. `/projectcommands` points to it under the names it shadows.
+
 - **`/rewind` works from the chat.** Claude Code's own command to go back to
   an earlier prompt and restore the conversation, the files Claude edited
   since, or both. Its dialog reached the chat before, but could not be used:
@@ -399,10 +414,26 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Fixed
 
+- **A row past the first in `/config` can be tapped.** The dialog opens with
+  its keys in the search box and the list's cursor resting, drawn grey, and
+  the first ↓ moves to the list without moving down it. The walk to a row was
+  counted from the cursor and stopped one short, so every row but the first
+  was refused. The bot now sees that the list is resting and gives it the keys
+  first.
+
+- **A search typed into `/config` after a row was picked is typed into the
+  search box.** Picking a row leaves the keys on the list, where Space means
+  "change this setting". The bot presses `/` first, as the footer says to.
+
+- **`/memory` offers all four of its rows.** It draws a cursor on its
+  Auto-memory switch and another on its list, one of them grey, and read as
+  text that was two cursors: one row was offered.
+
 - **A command sent by its alias goes through.** `/allowed-tools`, `/undo`,
   `/routines` and the like were refused with "Claude Code's input box didn't
   take your message". The menu under the box shows the command's own name,
   `/permissions (allowed-tools)`, and its marked row was read as the box.
+
 - **`/config` can be sent again, and so can any command with a long menu of
   matches.** While a slash command is typed, Claude Code draws the commands it
   could mean under the input box, in the footer's place. With plugins that

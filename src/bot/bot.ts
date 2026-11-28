@@ -71,7 +71,7 @@ import {
   handleVerbosity,
   handleVerbosityCallback,
 } from './handlers/command.handler.js';
-import { handleMessage } from './handlers/message.handler.js';
+import { handleMessage, handleNativeCommand } from './handlers/message.handler.js';
 import { handleSchedule, handleSchedules, handleUnschedule } from './handlers/schedule.handler.js';
 import { handleForkCallback, handleAcceptCommand, handleDeclineCommand, handleForkCommand, handleSpinoffCommand, forkPastRunningTurnIntoThread } from './handlers/fork.handler.js';
 import { askBtw } from './handlers/command/btw.js';
@@ -530,6 +530,10 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // and rewind.ts reports what was restored, since the command itself prints
   // nothing.
   cmd('rewind', handleMessage, { forwardsToAgent: true });
+  // /cc <command> is the way past a bot command to Claude Code's own of the
+  // same name: `/cc status`, `/cc permissions`. What goes to the agent is the
+  // command named, so it counts as forwarded, not as a command of the bot's.
+  cmd('cc', handleNativeCommand, { forwardsToAgent: true });
   cmd('update', adminOnly(handleUpdate));
 
   cmd('model', handleModelCommand);

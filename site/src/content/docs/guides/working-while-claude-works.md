@@ -72,6 +72,20 @@ A dialog with a text field (`/add-dir`'s path, `/export`'s file name, the search
 dialog then comes back as it stands, with the path's completions or the settings that
 matched, and nothing is added or saved until you tap.
 
+A dialog with tabs shows them under its heading, the open one in brackets, and has a
+button for each of the others. `/config` opens Claude Code's settings on its Config tab,
+with Status and Usage one tap away. Its permission rules are a dialog of this kind too:
+
+```
+/cc permissions
+```
+
+That is Claude Code's `/permissions`, with a tab each for the rules that allow, ask and
+deny. Tap **↓ — select** to move from the tabs into the list, then a rule to delete it, or
+*Add a new rule…* and send the rule as a message. `/cc` is there because the bot has a
+`/permissions` of its own, about its permission gate. It runs Claude Code's command of the
+same name for any command the bot has too: `/cc status`, `/cc recap`.
+
 ## Messages that have to wait
 
 A message you send while Claude is busy, and not waiting on an answer from you, waits for

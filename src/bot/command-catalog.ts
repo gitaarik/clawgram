@@ -43,6 +43,7 @@ export function buildCommandMenu(): CommandMenuEntry[] {
     { command: 'cost', description: '💰 Show usage limits and cost' },
     { command: 'compact', description: '🗜️ Compact the context window' },
     { command: 'rewind', description: '⏪ Go back to an earlier prompt: conversation, code, or both' },
+    { command: 'cc', description: "⤵️ Run Claude Code's own command where the bot has one too: /cc status" },
     { command: 'update', description: isCheckout() ? '⬆️ Update the Claude Code CLI' : '⬆️ Update TeleCoder or the Claude Code CLI' },
     { command: 'fork', description: '🍴 Fork this conversation to another bot' },
     { command: 'spinoff', description: '🍴 Split a task off into a new thread' },

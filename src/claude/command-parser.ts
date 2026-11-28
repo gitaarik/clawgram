@@ -119,6 +119,7 @@ export function getAvailableCommands(): EntityMessage {
       '• `/cost` - Show usage limits and cost from Claude Code',
       '• `/compact` - Compact the context window (reports the token reduction)',
       '• `/rewind` - Go back to an earlier prompt: restore the conversation, the code, or both',
+      '• `/cc <command>` - Run Claude Code\'s own command of that name, where the bot has one too (`/cc status`)',
       '• `/botstatus` - Show bot process status; answers mid-turn too (alias: `/ping`)',
       '• `/version` - Show the running version and whether it\'s the latest',
       `• \`/restartbot\` - Restart the bot process${adminTag}`,
@@ -142,7 +143,8 @@ export function getAvailableCommands(): EntityMessage {
       'command all work by typing them here.',
       '',
       '⚠️ Where a bot command shares the name, the bot wins — `/schedule` and',
-      '`/model` are TeleCoder\'s, not Claude Code\'s. The overlap shifts with',
+      '`/status` are TeleCoder\'s, not Claude Code\'s. `/cc` reaches the one',
+      'underneath: `/cc status`, `/cc permissions`. The overlap shifts with',
       'each Claude Code release, so `/projectcommands` reports the current one.',
       '',
       '• `/projectcommands` - List everything this project offers, shadowing included',
@@ -197,6 +199,22 @@ export function registerBotCommandName(name: string, forwardsToAgent = false): v
     return;
   }
   registeredBotCommands.add(name);
+}
+
+/**
+ * What `/cc <command>` types at Claude Code: `/cc status` is `/status`, and
+ * `/cc permissions` is `/permissions`, arguments and all. Null when no
+ * command was named.
+ *
+ * It is the way to a Claude Code command that a bot command of the same name
+ * stands in front of. grammY matches the bot's `/status` before the text can
+ * reach the agent, so the name alone can never get there; under `/cc` it is
+ * an argument, and goes through as typed. The slash is optional, since
+ * `/cc /status` is what half of people will write.
+ */
+export function nativeCommandIn(text: string): string | null {
+  const match = /^\/cc(?:@\w+)?\s+\/?([\w:-]+)(\s[\s\S]*)?$/.exec(text.trim());
+  return match ? `/${match[1]}${match[2] ?? ''}`.trimEnd() : null;
 }
 
 /** Names registered only to route into the agent, `/compact` among them. */

@@ -25,6 +25,8 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - `/mode` sets how much Claude asks before acting, from manual to bypass
 - `/compact`, `/context` and `/cost`, as in the CLI, and `/projectcommands` lists every slash
   command a project has
+- `/cc <command>` runs Claude Code's own command where the bot has one of the same name:
+  `/cc status`, `/cc permissions`
 - `/rewind`, as in the CLI: go back to an earlier prompt and restore the conversation, the
   files Claude edited since, or both
   ([Going back](threads-and-forks.md#going-back-in-the-same-thread))
@@ -32,6 +34,8 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
   `/export`, a search in `/config`. At a permission prompt, a message saying what Claude
   should do instead answers No with that note
   ([how](working-while-claude-works.md#answering-claude-codes-dialogs))
+- Dialogs with tabs get a button per tab: the allow, ask and deny rules in Claude Code's
+  `/permissions`, and the Status, Config and Usage tabs of its settings
 - `/commands <words>` searches the bot's commands by name and description, where Telegram's
   own `/` menu only matches the start of a name, and a mistyped command gets the likely ones
   as buttons instead of reaching Claude

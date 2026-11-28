@@ -18,7 +18,7 @@
 import { Context } from 'grammy';
 import { isDuplicate, markProcessed } from '../../telegram/deduplication.js';
 import { isStaleMessage } from '../middleware/stale-filter.js';
-import { isClaudeCommand, stripCommandBotMention } from '../../claude/command-parser.js';
+import { isClaudeCommand, nativeCommandIn, stripCommandBotMention } from '../../claude/command-parser.js';
 import { offerPendingForkIfAny } from './fork.handler.js';
 import { offerCommandFix } from './command-fallback.js';
 import { getSessionKeyFromCtx } from '../../utils/session-key.js';
@@ -32,19 +32,52 @@ export { runQueuedTurn } from './message/shared.js';
 export { dispatchPromptFromCallback } from './message/turn-runner.js';
 
 export async function handleMessage(ctx: Context): Promise<void> {
-  const keyInfo = getSessionKeyFromCtx(ctx);
   const rawText = ctx.message?.text;
-  const messageId = ctx.message?.message_id;
-  const messageDate = ctx.message?.date;
-
-  if (!keyInfo || !rawText || !messageId || !messageDate) return;
-  const { sessionKey } = keyInfo;
+  if (!rawText) return;
 
   // In group chats Telegram appends `@BotName` to slash commands
   // (`/compact@MyBot`). Strip it so command detection below — and native
   // slash commands forwarded to the agent, like /compact — see a clean token
   // rather than one the PTY TUI would type verbatim. No-op for ordinary text.
-  const text = stripCommandBotMention(rawText);
+  await deliver(ctx, stripCommandBotMention(rawText), false);
+}
+
+/**
+ * `/cc <command>`: Claude Code's own command of that name, typed at it as if
+ * the bot had no command called the same. `/cc status` opens the dialog the
+ * bot's `/status` stands in front of, and `/cc permissions` the allow and deny
+ * rules behind the bot's `/permissions`. From there it is a prompt like any
+ * other slash command the bot passes on: it waits its turn, and its dialog
+ * comes to the chat as buttons.
+ */
+export async function handleNativeCommand(ctx: Context): Promise<void> {
+  const rawText = ctx.message?.text;
+  if (!rawText) return;
+
+  const command = nativeCommandIn(rawText);
+  if (!command) {
+    await ctx.reply(
+      'Name the Claude Code command to run, as in /cc status or /cc permissions.\n\n'
+      + "It is for the commands a bot command of the same name hides. Claude Code's "
+      + 'other commands work by typing them as they are.',
+    );
+    return;
+  }
+  await deliver(ctx, command, true);
+}
+
+/**
+ * Take `text` through to the agent. `native` marks text that is a Claude Code
+ * command by the sender's own word (`/cc`), so it is neither checked for a
+ * typo of a bot command nor read as one.
+ */
+async function deliver(ctx: Context, text: string, native: boolean): Promise<void> {
+  const keyInfo = getSessionKeyFromCtx(ctx);
+  const messageId = ctx.message?.message_id;
+  const messageDate = ctx.message?.date;
+
+  if (!keyInfo || !messageId || !messageDate) return;
+  const { sessionKey } = keyInfo;
 
   // Filter stale messages (sent before bot started)
   if (isStaleMessage(messageDate)) {
@@ -69,12 +102,12 @@ export async function handleMessage(ctx: Context): Promise<void> {
   // A slash command the bot didn't register is on its way to Claude as a
   // prompt. If it looks like a typo of a bot command, and Claude Code doesn't
   // know it either, offer the likely commands instead.
-  if (await offerCommandFix(ctx, sessionKey, text)) {
+  if (!native && await offerCommandFix(ctx, sessionKey, text)) {
     return;
   }
 
   // Skip if this is a Claude command (handled by command handler)
-  if (isClaudeCommand(text)) {
+  if (!native && isClaudeCommand(text)) {
     return;
   }
 

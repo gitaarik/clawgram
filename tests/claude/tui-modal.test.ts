@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { arrowsTo, keystrokeFor, parseKeyHints, parseModal } from '../../src/claude/tui-modal.js';
+import { arrowsTo, keystrokeFor, parseKeyHints, parseModal, readTabs, tabsOn } from '../../src/claude/tui-modal.js';
 
 const SEP = '─'.repeat(120);
 
@@ -630,7 +630,14 @@ describe('keystrokeFor', () => {
   it('refuses navigation affordances, which answer nothing', () => {
     expect(keystrokeFor('↑/↓')).toBeNull();
     expect(keystrokeFor('←/→')).toBeNull();
+    expect(keystrokeFor('←/→/tab')).toBeNull();
     expect(keystrokeFor('/')).toBeNull();
+  });
+
+  it('presses a lone ↓, the way from a dialog\'s tabs into its list, and not a lone ↑', () => {
+    expect(keystrokeFor('↓')).toBe('\x1b[B');
+    // `↑ to tabs` leads only to ←/→, which a tab's own button presses.
+    expect(keystrokeFor('↑')).toBeNull();
   });
 
   it('refuses Tab, which opens a text field instead of answering', () => {
@@ -821,5 +828,200 @@ describe('a dialog with a text field', () => {
   it('finds none in a dialog that draws no box', () => {
     expect(parseModal(modelDialog)!.field).toBeUndefined();
     expect(parseModal(trustDialog)!.field).toBeUndefined();
+  });
+});
+
+/**
+ * Marks for a screen, as screen-marks.ts would give them: `open` is the tab
+ * drawn filled, a space either side included, and `grey` picks the rows whose
+ * `❯` is drawn grey.
+ */
+function marksOf(screen: string, { open, grey }: { open?: string; grey?: RegExp } = {}): string {
+  return screen.split('\n').map((line) => {
+    const marks = Array.from({ length: 120 }, () => ' ');
+    const at = open && /^ {2}\S+ {1,2}\S/u.test(line) ? line.indexOf(` ${open}`) : -1;
+    if (at >= 0 && open) marks.fill('#', at, at + open.length + 2);
+    if (grey?.test(line)) marks[line.indexOf('❯')] = '.';
+    return marks.join('');
+  }).join('\n');
+}
+
+/** `/permissions` as it opens on 2.1.326: the keys on its tabs, no cursor on any rule. */
+const permissionsDialog = [
+  '❯ /permissions',
+  SEP,
+  '  Permissions  Recently blocked   Allow   Ask   Deny   Auto mode   Workspace',
+  "  Claude Code won't ask before using allowed tools.",
+  `  ╭${'─'.repeat(46)}╮`,
+  `  │ ${'⌕ Search…'.padEnd(45)}│`,
+  `  ╰${'─'.repeat(46)}╯`,
+  '    Add a new rule…',
+  '    Bash(cat:*)',
+  '    Bash(find:*)',
+  '    ↓ 7 more',
+  '  ←/→ to switch · ↓ to select · Esc to cancel',
+].join('\n');
+
+/** `/status`: the first tab of the Settings dialog, with nothing to pick. */
+const statusDialog = [
+  '❯ /status',
+  SEP,
+  '  Settings  Status   Config   Usage   Stats',
+  '  Version:           2.1.326',
+  '  Model:             claude-haiku-5-5',
+  '  Esc to cancel',
+].join('\n');
+
+/** `/config` reached from its tabs: the list drawn, the keys still on the tabs. */
+const configFromTabs = [
+  '❯ /config',
+  SEP,
+  '  Settings  Status   Config   Usage   Stats',
+  `  ╭${BOX}╮`,
+  `  │ ${'⌕ Search settings…'.padEnd(113)}│`,
+  `  ╰${BOX}╯`,
+  '  ❯ Auto-compact                                    on',
+  '    Idle compaction                                 on',
+  '    Show tips                                       on',
+  '  ←/→/tab to switch · ↓ to return · Esc to close',
+].join('\n');
+
+/** `/memory`: a switch above a list, each with a `❯` of its own. */
+const memoryDialog = [
+  '❯ /memory',
+  SEP,
+  '  Memory',
+  '',
+  '  ❯ Auto-memory  on',
+  '',
+  '  ❯ User instructions      Saved in ~/.claude/CLAUDE.md',
+  '    Project instructions   Checked in at ./CLAUDE.md',
+  '    Open auto-memory folder',
+  '',
+  '  Learn more: https://code.claude.com/docs/en/memory',
+  '',
+  '  ↑/↓ to navigate · Enter to select · Esc to close',
+].join('\n');
+
+describe('a dialog with tabs', () => {
+  it('reads the heading, the tabs and which one is open', () => {
+    const modal = parseModal(permissionsDialog, marksOf(permissionsDialog, { open: 'Allow' }))!;
+    expect(modal.title).toBe('Permissions');
+    expect(modal.tabs).toEqual({
+      names: ['Recently blocked', 'Allow', 'Ask', 'Deny', 'Auto mode', 'Workspace'],
+      active: 1,
+    });
+  });
+
+  it('reads the open tab when it is the last, whose fill runs past the row\'s text', () => {
+    const modal = parseModal(statusDialog, marksOf(statusDialog, { open: 'Stats' }))!;
+    expect(modal.tabs?.active).toBe(3);
+  });
+
+  it('shows the heading alone where the row of tabs was', () => {
+    const modal = parseModal(statusDialog, marksOf(statusDialog, { open: 'Status' }))!;
+    expect(modal.parts[0]).toMatchObject({ kind: 'text', lines: ['Settings', 'Version:           2.1.326', 'Model:             claude-haiku-5-5'] });
+    // What the dialog drew is kept as drawn.
+    expect(modal.body).toContain('Settings  Status   Config   Usage   Stats');
+  });
+
+  it('has no tabs without the marks that say which is open', () => {
+    const modal = parseModal(permissionsDialog)!;
+    expect(modal.tabs).toBeUndefined();
+    expect(modal.title).toBe('Permissions Recently blocked Allow Ask Deny Auto mode Workspace');
+  });
+
+  it('takes no heading for tabs unless exactly one stretch of it is filled, and it names a tab', () => {
+    const line = '  Settings  Status   Config   Usage   Stats';
+    const fill = (from: number, to: number): string => ' '.repeat(from) + '#'.repeat(to - from);
+    expect(readTabs(line, fill(11, 19))?.tabs.active).toBe(0);
+    expect(readTabs(line, '')).toBeNull();
+    expect(readTabs(line, undefined)).toBeNull();
+    // Two filled stretches, and a fill over half a name.
+    expect(readTabs(line, `${fill(11, 19)}  ${'#'.repeat(8)}`)).toBeNull();
+    expect(readTabs(line, fill(12, 16))).toBeNull();
+    // A heading with one word after it is a heading and a note, not tabs.
+    expect(readTabs('  Hooks  3 configured', fill(8, 21))).toBeNull();
+  });
+
+  it('reads the keys that move between the tabs and the list', () => {
+    const fromTabs = parseModal(permissionsDialog, marksOf(permissionsDialog, { open: 'Allow' }))!;
+    expect(fromTabs.hints).toEqual([
+      { key: '←/→', action: 'switch' }, { key: '↓', action: 'select' }, { key: 'Esc', action: 'cancel' },
+    ]);
+    expect(fromTabs.options).toEqual([]);
+    expect(parseKeyHints('←/→/tab to switch · ↓ to return · Esc to close').map((h) => h.key))
+      .toEqual(['←/→/tab', '↓', 'Esc']);
+    expect(parseKeyHints('Type to filter · Enter/↓ to select · ↑ to tabs · Esc to clear').map((h) => h.key))
+      .toEqual(['Enter/↓', '↑', 'Esc']);
+  });
+
+  it('reads a tab that draws no footer as a dialog, by its row of tabs', () => {
+    // The Stats tab of the Settings dialog, off a live 2.1.326 pty: a chart
+    // and figures, and not one key named.
+    const stats = [
+      '❯ /stats', SEP,
+      '  Settings  Status   Config   Usage   Stats',
+      '   Overview   Models',
+      '      Less ░ ▒ ▓ █ More',
+      '  All time · Last 7 days · Last 30 days',
+      '  Favorite model: Opus 5.5        Total tokens: 32.6b',
+      '    ↓ stats',
+    ].join('\n');
+    expect(parseModal(stats)).toBeNull();
+
+    const modal = parseModal(stats, marksOf(stats, { open: 'Stats' }))!;
+    expect(modal.title).toBe('Settings');
+    expect(modal.tabs?.active).toBe(3);
+    expect(modal.hints).toEqual([]);
+    expect(modal.options).toEqual([]);
+    expect(modal.body).toContain('Favorite model: Opus 5.5');
+  });
+
+  it('does not take the input box for one, whatever is marked under it', () => {
+    const idle = [SEP, '❯ ', SEP, '  ⏵⏵ auto mode on   ← for agents   ◐ medium'].join('\n');
+    expect(parseModal(idle, idle.replace(/[^\n]/g, '#'))).toBeNull();
+  });
+
+  it('finds the row of tabs alone, for watching a step along it land', () => {
+    const loading = ['❯ /stats', SEP, '  Settings  Status   Config   Usage   Stats', '  ✢ Loading your Claude Code stats…'].join('\n');
+    expect(tabsOn(loading, marksOf(loading, { open: 'Stats' }))).toMatchObject({ active: 3 });
+    expect(tabsOn(loading, undefined)).toBeNull();
+    expect(tabsOn([SEP, '❯ ', SEP, '  ⏵⏵ auto mode on'].join('\n'), ' \n \n \n ')).toBeNull();
+  });
+});
+
+describe('a cursor drawn grey', () => {
+  it('marks a list that is not taking keys', () => {
+    const resting = parseModal(configFromTabs, marksOf(configFromTabs, { open: 'Config', grey: /❯ Auto-compact/u }))!;
+    expect(resting.resting).toBe(true);
+    expect(resting.highlighted).toBe(0);
+    expect(resting.options.map((o) => o.text)).toEqual(['Auto-compact', 'Idle compaction', 'Show tips']);
+
+    const live = parseModal(configFromTabs, marksOf(configFromTabs, { open: 'Config' }))!;
+    expect(live.resting).toBeUndefined();
+  });
+
+  it('is not a cursor at all beside a live one: its row is a row of the list', () => {
+    // Read as text, /memory has two cursors and offered one row out of four.
+    expect(parseModal(memoryDialog)!.options.map((o) => o.text)).toEqual(['Auto-memory']);
+
+    const onList = parseModal(memoryDialog, marksOf(memoryDialog, { grey: /Auto-memory/u }))!;
+    expect(onList.options.map((o) => o.text)).toEqual([
+      'Auto-memory', 'User instructions', 'Project instructions', 'Open auto-memory folder',
+    ]);
+    expect(onList.options[0].detail).toBe('on');
+    expect(onList.highlighted).toBe(1);
+    expect(onList.resting).toBeUndefined();
+
+    const onSwitch = parseModal(memoryDialog, marksOf(memoryDialog, { grey: /User instructions/u }))!;
+    expect(onSwitch.options).toHaveLength(4);
+    expect(onSwitch.highlighted).toBe(0);
+  });
+
+  it('leaves two grey cursors as they were read before', () => {
+    const modal = parseModal(memoryDialog, marksOf(memoryDialog, { grey: /❯/u }))!;
+    expect(modal.options.map((o) => o.text)).toEqual(['Auto-memory']);
+    expect(modal.resting).toBeUndefined();
   });
 });
