@@ -399,6 +399,10 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Fixed
 
+- **A command sent by its alias goes through.** `/allowed-tools`, `/undo`,
+  `/routines` and the like were refused with "Claude Code's input box didn't
+  take your message". The menu under the box shows the command's own name,
+  `/permissions (allowed-tools)`, and its marked row was read as the box.
 - **`/config` can be sent again, and so can any command with a long menu of
   matches.** While a slash command is typed, Claude Code draws the commands it
   could mean under the input box, in the footer's place. With plugins that

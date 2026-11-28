@@ -350,6 +350,13 @@ export function newPastePlaceholder(
  * how every such command longer than a word was reported as never having
  * reached the editor, with the command sitting in the box on screen.
  *
+ * One more row wears the glyph under a rule: the first of the menu claude
+ * draws beneath the box while a command is typed. Being last, it was taken
+ * for the box, and what it says is the command's own name. So `/config` was
+ * found in it and went through, while a command typed by its alias was not:
+ * under `/allowed-tools` the menu reads `❯ /permissions (allowed-tools)`,
+ * and the alias was reported as never having reached the editor.
+ *
  * Undefined when no box is drawn at all — an overlay has replaced it, or the
  * TUI is still starting. That is not the same answer as an empty box, and a
  * caller about to send a keystroke needs to tell them apart.
@@ -359,6 +366,9 @@ export function inputBoxText(screenText: string): string | undefined {
   let inputRow = -1;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
+    // The command menu's marked row has the glyph and a rule right above it
+    // as well: the rule is the box's own closing one.
+    if (inputRow === i - 2 && inputRow >= 0 && COMMAND_MENU_ROW.test(line)) continue;
     if (SIDE_BORDERED_INPUT.test(line)
       || ((INPUT_ROW.test(line) || SHELL_INPUT_ROW.test(line)) && RULE.test(lines[i - 1] ?? ''))) inputRow = i;
   }
@@ -375,8 +385,11 @@ export function inputBoxText(screenText: string): string | undefined {
  *       ❯ /config            Open settings
  *         /update-config     Change settings: hooks, permissions, environment
  *                            variables
+ *
+ * A command with other names lists them after its own:
+ * `❯ /permissions (allowed-tools)      Manage allow and deny …`.
  */
-const COMMAND_MENU_ROW = /^\s{2}(?:❯ | {2})\/\S+(?:\s{2,}\S.*)?$/u;
+const COMMAND_MENU_ROW = /^\s{2}(?:❯ | {2})\/\S+(?: \([^)]*\))?(?:\s{2,}\S.*)?$/u;
 /** The rest of a menu row's description, wrapped under it in the descriptions' column. */
 const COMMAND_MENU_WRAP = /^\s{20,}\S/u;
 /** Rows a command menu can run to. Measured: ten, for a `/config` that seven other commands also matched. */

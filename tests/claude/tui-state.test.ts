@@ -692,3 +692,25 @@ describe('the input box above a long command menu', () => {
     expect(inputBoxText(dialogUnderOldBox)).toBeUndefined();
   });
 });
+
+describe('the input box above the menu of a command typed by its alias', () => {
+  // Off a live 2.1.326 pty. The menu's one row is marked, sits right under the
+  // box's closing rule, and names the command, not what was typed.
+  const aliasMenu = [
+    '● ok',
+    RULE_120,
+    '❯ /allowed-tools',
+    RULE_120,
+    '  ❯ /permissions (allowed-tools)      Manage allow and deny tool permission rules',
+  ].join('\n');
+
+  it('is the box, not the menu row under it', () => {
+    expect(inputBoxText(aliasMenu)!.split('\n')[0]).toBe('❯ /allowed-tools');
+    expect(inputBoxHolds(aliasMenu, '/allowed-tools')).toBe(true);
+  });
+
+  it('still reads a box whose own text looks like a menu row', () => {
+    const box = [RULE_120, '❯ /config', RULE_120, '  ⏵⏵ auto mode on (shift+tab to cycle)'].join('\n');
+    expect(inputBoxText(box)!.split('\n')[0]).toBe('❯ /config');
+  });
+});
