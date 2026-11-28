@@ -184,7 +184,7 @@ const install = 'npm install -g telecoder';
         <p class="intro">Claude Code works in the chat the way it does in your terminal. On top of that, TeleCoder makes use of what Telegram is good at.</p>
         <div class="tabs" role="tablist" aria-label="Examples">
           <button role="tab" id="t-threads" aria-controls="p-threads" aria-selected="true">Threads</button>
-          <button role="tab" id="t-forks" aria-controls="p-forks" aria-selected="false">Forks</button>
+          <button role="tab" id="t-forks" aria-controls="p-forks" aria-selected="false">Branches</button>
           <button role="tab" id="t-spinoff" aria-controls="p-spinoff" aria-selected="false">Spinoffs</button>
           <button role="tab" id="t-projects" aria-controls="p-projects" aria-selected="false">Projects</button>
           <button role="tab" id="t-bots" aria-controls="p-bots" aria-selected="false">More bots</button>
@@ -202,23 +202,23 @@ const install = 'npm install -g telecoder';
               <li><b>webapp · Dark mode toggle</b><span>Done. The toggle follows the system theme…</span><time>14:09</time></li>
               <li><b>webapp · Signup emails</b><span>⏳ 💻 Running → npm test</span><time>14:11</time></li>
               <li><b>api · Rate limits</b><span>Which limit do you want for logged-out users?</span><time>13:40</time></li>
-              <li><b>🍴 webapp · Dark mode toggle</b><span>Trying CSS variables instead of a theme context</span><time>12:55</time></li>
+              <li><b>🌱 webapp · Dark mode toggle</b><span>Trying CSS variables instead of a theme context</span><time>12:55</time></li>
             </ul>
           </div>
         </div>
 
         <div class="panel" role="tabpanel" id="p-forks" aria-labelledby="t-forks">
           <div class="say">
-            <h3>Fork to try another way</h3>
+            <h3>Branch to try another way</h3>
             <p><code>/branch</code> copies the conversation into a new thread. <code>/tree</code> shows the branches and takes you to any of them.</p>
-            <a href="/guides/features/#forks">Forks</a>
+            <a href="/guides/features/#branches">Branches</a>
           </div>
           <div class="tg">
             <ol class="tg-body">
               <li class="msg mine">/branch<time>12:51</time></li>
               <li class="msg theirs">
-                <b>✅ Forked into a new thread</b><br />
-                <u>🍴 webapp · Dark mode toggle</u> carries on from that point in <b>webapp</b>.
+                <b>✅ Branched into a new thread</b><br />
+                <u>🌱 webapp · Dark mode toggle</u> carries on from that point in <b>webapp</b>.
                 <i>This thread carries on here unchanged.</i>
               </li>
               <li class="msg theirs">
@@ -242,9 +242,9 @@ const install = 'npm install -g telecoder';
             <ol class="tg-body">
               <li class="msg mine">/spinoff write the database migration for the theme column<time>14:15</time></li>
               <li class="msg theirs">
-                <b>🍴 Spun off into <u>🍴 webapp · Theme migration</u></b><br />
+                <b>🌱 Spun off into <u>🌱 webapp · Theme migration</u></b><br />
                 <i>It compacts this conversation around the task, then starts on it. This thread carries on unchanged.</i>
-                <span class="keys"><span class="key wide">Open 🍴 webapp · Theme migration</span></span>
+                <span class="keys"><span class="key wide">Open 🌱 webapp · Theme migration</span></span>
               </li>
             </ol>
           </div>

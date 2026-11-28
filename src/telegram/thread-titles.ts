@@ -39,7 +39,7 @@ const titleSchema = z.object({
   /** 'user' names are never touched; 'implicit' and 'bot' ones are ours to replace. */
   owner: z.enum(['implicit', 'bot', 'user']),
   name: z.string().optional(),
-  /** Goes in front of every name we give the thread, e.g. 🍴 for a fork's. */
+  /** Goes in front of every name we give the thread, e.g. 🌱 for a fork's. */
   prefix: z.string().optional(),
 });
 const fileSchema = z.object({ threads: z.record(z.string(), titleSchema) });
@@ -193,7 +193,7 @@ export function syncThreadTitle(sessionKey: string, topic: string, project?: str
  * Put `mark` in front of the thread's name, or take it off, and rename the
  * thread now rather than after the cooldown: it's what the user just asked
  * for. The mark joins the prefix, so every later rename keeps it, next to a
- * fork's 🍴. A name the user chose is left as it is.
+ * fork's 🌱. A name the user chose is left as it is.
  *
  * 'renamed' when the thread now has the name, 'user-named' for a name that's
  * the user's, 'unnamed' for a thread the bot doesn't name (a group's topic,

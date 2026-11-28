@@ -30,7 +30,7 @@ rather than letting the request hang on a refused connection.
 
 Sessions can't cross backends — one model can't replay another's thinking blocks, and
 attempting it fails with a signature error. So a switch that would abandon a live session
-asks for confirmation first, then **forks**: a fresh session starts on the new backend,
+asks for confirmation first, then **branches**: a fresh session starts on the new backend,
 carrying a plain-text summary of the conversation so far. The model preference is cleared
 at the same time, since `opus`/`sonnet`/`haiku` don't map 1:1 once CCR's router decides
 the real backend per request.

@@ -65,7 +65,7 @@ async function check(bot: Bot): Promise<void> {
   if (state.chatId !== undefined) {
     await bot.api.sendMessage(
       state.chatId,
-      '✅ Threads are on. Start one from the bot\'s "All" view, or with 🍴 Fork; each is its own conversation, named after what it\'s about.',
+      '✅ Threads are on. Start one from the bot\'s "All" view, or with 🌱 Branch; each is its own conversation, named after what it\'s about.',
     );
   }
 }

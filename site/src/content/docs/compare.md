@@ -22,7 +22,7 @@ needs, and some of them combine well with TeleCoder.
 The official Telegram and Discord plugin. It pushes chat messages into a Claude Code
 session you started in a terminal, which makes it a good fit for nudging one running
 session. TeleCoder starts and keeps its own sessions, so you get as many as you have
-threads, plus forks, resume, voice and the full set of commands.
+threads, plus branches, resume, voice and the full set of commands.
 
 ## Remote Control
 
@@ -34,7 +34,7 @@ session you already have, on Anthropic’s own UI.
 [claude-code-telegram](https://github.com/RichardAtCT/claude-code-telegram) is the most
 popular community bot: Python, built on the Agent SDK, with cost caps and webhooks.
 TeleCoder drives the full CLI itself (your `CLAUDE.md`, skills, plugins and slash
-commands), and adds threads, forks and multiple bots.
+commands), and adds threads, branches and multiple bots.
 
 ## Web UIs
 

@@ -12,7 +12,7 @@
  *   🌱 New branch from here   carry on just after that reply, in a new
  *                             conversation; this one stays in /resume
  *
- * which is the 🍴 Fork button under that reply, without scrolling up to it.
+ * which is the 🌱 Branch button under that reply, without scrolling up to it.
  * A prompt another branch already splits off at is marked 🌿, and 🌳 shows
  * the tree, where that branch can be carried on.
  *
@@ -367,7 +367,7 @@ export async function handlePromptsCallback(ctx: Context): Promise<void> {
 /**
  * Start a conversation in this chat from the transcript cut just after
  * `prompt`'s reply: a branch, loaded straight away, the way /tree branches
- * from a point and the 🍴 under a reply does.
+ * from a point and the 🌱 under a reply does.
  */
 async function onBranch(
   ctx: Context,

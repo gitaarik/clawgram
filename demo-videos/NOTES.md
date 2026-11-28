@@ -9,7 +9,7 @@ each section.
   `.input-message-input`, inline buttons `.reply-markup-button`, bubbles
   `.bubble.is-in` / `.is-out`.
 - Emoji are images: match text without them.
-- A reply is done when the status-line message with the Fork button arrives.
+- A reply is done when the status-line message with the Branch button arrives.
   A chat's first status line can be short (`mealplan · Auto`, no model or
   cost); `statusLines` in `lib/telegram.mjs` accepts both.
 - Typing in "All Messages" starts a new thread and the view moves into it.

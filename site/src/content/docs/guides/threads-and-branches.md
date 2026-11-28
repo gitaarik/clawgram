@@ -1,6 +1,6 @@
 ---
-title: Threads and forks
-description: A Claude session per thread, forks to try another approach, and the tree that keeps track of the branches.
+title: Threads and branches
+description: A Claude session per thread, branches to try another approach, and the tree that keeps track of the branches.
 sidebar:
   order: 2
 ---
@@ -48,7 +48,7 @@ and then tap **All threads here** or **Everywhere** to keep it. `/effort` works 
 way: `/effort high new`.
 
 A wider level clears the narrower choices under it. After `/model opus all` every thread
-is on Opus, whatever it or its forks picked before. Forks and spinoffs carry over a model
+is on Opus, whatever it or its branches picked before. Branches and spinoffs carry over a model
 picked in their thread, and otherwise follow the chat's.
 
 To start one thread on another model, type `/model fable` in the **All** view. Telegram
@@ -61,22 +61,22 @@ A thread in the middle of a reply finishes it on the old model and switches afte
 `/model` with no argument and `/info` say where the current model comes from: this
 thread, the chat's default, the default everywhere, or Claude Code's own default.
 
-## Forks
+## Branches
 
-A fork copies the conversation up to some point into a new session. The original carries
+A branch copies the conversation up to some point into a new session. The original carries
 on unchanged.
 
-- **`🍴 Fork` under a reply** forks from that reply. Every reply ends with one, including
+- **`🌱 Branch` under a reply** branches from that reply. Every reply ends with one, including
   a reply to a background task that reported back between your messages.
-- **`/branch`** forks from where the conversation is now.
+- **`/branch`** branches from where the conversation is now.
 
-With threads on, the fork opens straight away in a new thread named `🍴 project · topic`,
+With threads on, the branch opens straight away in a new thread named `🌱 project · topic`,
 starting with a banner that recaps where it picks up. Without threads, you choose between
-a **new branch here** (your current conversation goes to `/resume`) or handing the fork
+a **new branch here** (your current conversation goes to `/resume`) or handing the branch
 to one of your [other bots](multiple-bots.md), which gets an offer to accept it.
 
-A message you send while Claude is busy gets a **`🍴 Ask in a fork`** button: it asks in
-a fork of the conversation as it was before the running turn, so you don't have to wait.
+A message you send while Claude is busy gets a **`🌱 Ask in a branch`** button: it asks in
+a branch of the conversation as it was before the running turn, so you don't have to wait.
 
 ## Spinoffs
 
@@ -107,7 +107,7 @@ Tap a letter to open that point, then:
 - **🌱 New branch from here**, at any point.
 
 These load in the current chat, replacing its conversation (which goes to `/resume`).
-Only `🍴 Fork`, `/branch` and `/spinoff` open new threads.
+Only `🌱 Branch`, `/branch` and `/spinoff` open new threads.
 
 ## Getting back to earlier work
 
@@ -115,7 +115,7 @@ Only `🍴 Fork`, `/branch` and `/spinoff` open new threads.
   started in a terminal. Add words to search, or `🌐 All projects` to look wider.
 - **`/history`** re-sends the last few exchanges in full.
 - **`/prompts`** lists your prompts, and branches from any of them.
-- **`/terminal`** gives you the line to carry on in a terminal. It forks the session, so
+- **`/terminal`** gives you the line to carry on in a terminal. It branches the session, so
   the chat keeps going too.
 - **`/clear`** starts fresh in the same project. The old conversation stays in `/resume`.
 

@@ -115,8 +115,8 @@ export async function waitForButton(page, pattern, timeout = 240_000) {
 
 export const tapButton = (page, text) => pointAndClick(page, page.locator('.reply-markup-button', { hasText: text }).last());
 
-/** A reply is finished when its closing status line arrives: the message with the Fork button. */
-export const waitForReplyDone = (page, timeout = 300_000) => waitForButton(page, /^Fork$/, timeout);
+/** A reply is finished when its closing status line arrives: the message with the Branch button. */
+export const waitForReplyDone = (page, timeout = 300_000) => waitForButton(page, /^Branch$/, timeout);
 
 /** How many status lines (the closing "project · mode · model · context · cost" message) the chat shows. */
 export const statusLines = (page) =>
@@ -126,7 +126,7 @@ export const statusLines = (page) =>
 
 /**
  * Wait for the next status line. Use where the chat has no threads, since the
- * status line carries no Fork button there. `before` is statusLines() from before the prompt.
+ * status line carries no Branch button there. `before` is statusLines() from before the prompt.
  */
 export async function waitForStatusLine(page, before, timeout = 300_000) {
   const end = Date.now() + timeout;

@@ -96,7 +96,7 @@ function command(chatId: number, text: string, opts: { topics?: boolean; replyTo
     update: { update_id: 1, message },
     me: { username: 'telecoder_bot', has_topics_enabled: opts.topics ?? true },
     api: {
-      createForumTopic: vi.fn(async () => ({ message_thread_id: 21, name: '🍴 project', icon_color: 0 })),
+      createForumTopic: vi.fn(async () => ({ message_thread_id: 21, name: '🌱 project', icon_color: 0 })),
       sendMessage: vi.fn(async () => ({ message_id: 600 })),
     },
     reply: vi.fn(async () => ({ message_id: 81 })),
@@ -179,7 +179,7 @@ describe('/spinoff', () => {
 
     // Asked without the source's topic, so its general half can't stick.
     expect(summarizeTopicWithHaiku).toHaveBeenLastCalledWith('Build the Z endpoint', undefined, 'project');
-    expect(threadNameOf(ctx)).toBe('🍴 project · Feature Z');
+    expect(threadNameOf(ctx)).toBe('🌱 project · Feature Z');
   });
 
   it('spins off from the point of the reply it was sent as', async () => {
@@ -201,7 +201,7 @@ describe('/spinoff', () => {
 
     await handleSpinoffCommand(asCtx(ctx));
 
-    expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('no fork point on that message'));
+    expect(ctx.reply).toHaveBeenCalledWith(expect.stringContaining('no branch point on that message'));
     expect(ctx.api.createForumTopic).not.toHaveBeenCalled();
   });
 

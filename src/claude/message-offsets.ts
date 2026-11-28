@@ -2,7 +2,7 @@
  * Index from a Telegram assistant message_id → the JSONL truncation point
  * that recreates the conversation state at the moment that message was sent.
  *
- * Used by /branch: the user taps a "🍴 Fork" button on a past assistant message,
+ * Used by /branch: the user taps a "🌱 Branch" button on a past assistant message,
  * we look up the recorded {claudeSessionId, lineCount, projectPath} for that
  * message, and slice the source JSONL to lineCount to build the truncated
  * transcript that gets handed off to the target bot.

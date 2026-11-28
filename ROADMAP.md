@@ -8,12 +8,12 @@ when daily use turns up something more urgent.
 
 ### 1. `/tree` follow-ups (8–12 h)
 
-`/tree` draws a conversation's fork tree and can branch from its split points and branch
+`/tree` draws a conversation's branch tree and can branch from its split points and branch
 ends. Next, in order:
 
 - Pick any turn inside a stretch, not only split points and branch ends
 - Give each stretch a short, cached label that reads better than the prompt excerpt
-- Name or pin a point when forking from it
+- Name or pin a point when branching from it
 - Zoom into a subtree, for trees too large to fit on a phone screen
 
 ### 2. Make the PTY transport sturdier across CLI updates (8–12 h)
@@ -58,7 +58,7 @@ OpenAI's documented path for clients, so scraping a second TUI would buy nothing
   Telegram prompt the Claude pty already has
 - Load TeleCoder's stdio MCP server (`src/bin/mcp-server.ts`) into Codex, and support
   `/model`, reasoning effort and images
-- Give Codex a switch of its own, as `/ccr` is for CCR. A switch forks the
+- Give Codex a switch of its own, as `/ccr` is for CCR. A switch branches the
   conversation with a summary, as switching to CCR does
 - Give Claude-only features such as `/tree`, background tasks and plugins a clear "not on
   Codex" reply, and list what stays behind, as [`site/src/content/docs/guides/providers.md`](site/src/content/docs/guides/providers.md) does for CCR

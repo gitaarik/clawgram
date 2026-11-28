@@ -356,9 +356,9 @@ export function renderTreeList(projectPath: string, intro?: string): View {
     return {
       text: joinMessages([
         ...(intro ? [plain(intro), plain('')] : []),
-        new EntityText().add('🌳 No conversation in ').bold(project).add(' has been forked yet.').build(),
+        new EntityText().add('🌳 No conversation in ').bold(project).add(' has been branched yet.').build(),
         plain(''),
-        plain('Tap 🍴 Fork under a reply to branch one.'),
+        plain('Tap 🌱 Branch under a reply to start one.'),
       ], '\n'),
       keyboard: [],
     };
@@ -371,7 +371,7 @@ export function renderTreeList(projectPath: string, intro?: string): View {
   return {
     text: joinMessages([
       ...(intro ? [plain(intro), plain('')] : []),
-      new EntityText().add('🌳 ').bold('Forked conversations').add(` · ${project}`).build(),
+      new EntityText().add('🌳 ').bold('Branched conversations').add(` · ${project}`).build(),
       plain(''),
       ...letteredOptionLines(options).map(plain),
     ], '\n'),
@@ -390,7 +390,7 @@ function currentView(sessionKey: string): View | undefined {
   const intro = !where.sessionId
     ? undefined
     : where.live
-      ? "This conversation hasn't been forked yet."
+      ? "This conversation hasn't been branched yet."
       : "The conversation this chat left off in hasn't been forked.";
   return renderTreeList(where.projectPath, intro);
 }

@@ -1916,7 +1916,7 @@ describe('asking a waiting message some other way', () => {
   beforeEach(() => {
     btwAsked = [];
     forkFor = [];
-    forkResult = Promise.resolve({ threadId: 77, name: '🍴 topic', link: 'https://t.me/probe_bot/77' });
+    forkResult = Promise.resolve({ threadId: 77, name: '🌱 topic', link: 'https://t.me/probe_bot/77' });
     setQueuedDiverters({
       btw: async (_ctx, _key, question) => { btwAsked.push(question); },
       fork: (_ctx, _key, message) => { forkFor.push(message.text ?? ''); return forkResult; },
@@ -1944,7 +1944,7 @@ describe('asking a waiting message some other way', () => {
         ],
         [
           { text: '💬 Ask as /btw', callback_data: `queued:btw:${id}` },
-          { text: '🍴 Ask in a fork', callback_data: `queued:fork:${id}` },
+          { text: '🌱 Ask in a branch', callback_data: `queued:fork:${id}` },
         ],
         [{ text: '⚡ Interrupt & send', callback_data: `queued:steer:${id}` }],
       ],
@@ -1995,8 +1995,8 @@ describe('asking a waiting message some other way', () => {
     expect(arrivedIn).toEqual([{ text: 'first', thread: undefined }, { text: 'second', thread: 77 }]);
     expect(callsTo('editMessageText').at(-1)?.payload).toMatchObject({
       message_id: 5000,
-      text: '🍴 Asked in a fork instead: 🍴 topic',
-      reply_markup: { inline_keyboard: [[{ text: 'Open 🍴 topic', url: 'https://t.me/probe_bot/77' }]] },
+      text: '🌱 Asked in a branch instead: 🌱 topic',
+      reply_markup: { inline_keyboard: [[{ text: 'Open 🌱 topic', url: 'https://t.me/probe_bot/77' }]] },
     });
 
     turns.get('first')!.release();
@@ -2016,7 +2016,7 @@ describe('asking a waiting message some other way', () => {
     await advance();
     expect(started).toEqual(['first']);
 
-    finish({ threadId: 77, name: '🍴 topic' });
+    finish({ threadId: 77, name: '🌱 topic' });
     await tap;
     await advance();
     expect(started).toEqual(['first']);
@@ -2029,7 +2029,7 @@ describe('asking a waiting message some other way', () => {
     await tapButton(`queued:fork:${id}`, { ackId: 5000 });
 
     expect(callsTo('editMessageText').at(-1)?.payload).toMatchObject({
-      text: '⏳ Queued behind the running turn.\n🍴 Could not open a new thread.',
+      text: '⏳ Queued behind the running turn.\n🌱 Could not open a new thread.',
     });
     expect((callsTo('editMessageText').at(-1)?.payload.reply_markup as { inline_keyboard: unknown[][] }).inline_keyboard)
       .toHaveLength(3);
@@ -2050,8 +2050,8 @@ describe('asking a waiting message some other way', () => {
 
     expect(forkFor).toEqual(['second']);
     expect(btwAsked).toEqual([]);
-    expect(answers().slice(1)).toEqual(['Already opening a fork.', 'Already opening a fork.']);
-    finish({ threadId: 77, name: '🍴 topic' });
+    expect(answers().slice(1)).toEqual(['Already opening a branch.', 'Already opening a branch.']);
+    finish({ threadId: 77, name: '🌱 topic' });
     await tap;
   });
 

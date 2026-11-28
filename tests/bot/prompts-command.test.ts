@@ -258,11 +258,11 @@ describe('branching from a prompt', () => {
     expect(uuidsIn(branched)).toEqual(['p1', 'q1', 's1']);
     expect(fs.readFileSync(sessionJsonlPath(PROJECT, sessionId), 'utf-8')).toBe(before);
 
-    // The banner where the branch starts, with its own 🍴 and 🌳.
+    // The banner where the branch starts, with its own 🌱 and 🌳.
     expect(branch.text).toContain('New branch');
     expect(branch.text).toContain('*You:* Plan the parser');
     expect(branch.text).toContain("What's above is the conversation you branched from");
-    expect(buttonTexts(branch)).toEqual([['🍴 Fork', '🌳 Tree']]);
+    expect(buttonTexts(branch)).toEqual([['🌱 Branch', '🌳 Tree']]);
     expect(messageOffsets.lookup(key, 700)).toMatchObject({ claudeSessionId: branched, lineCount: 3 });
     expect(branch.fake.answerCallbackQuery).toHaveBeenCalledWith({ text: 'Branched.' });
 

@@ -3,7 +3,7 @@
 # TeleCoder
 
 **Claude Code in Telegram.** The real agent runs on your machine; you drive it from Telegram's
-native apps, with a thread per conversation, forks and the full CLI.
+native apps, with a thread per conversation, branches and the full CLI.
 
 [![CI](https://github.com/telecoderbot/telecoder/actions/workflows/ci.yml/badge.svg)](https://github.com/telecoderbot/telecoder/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/telecoder?color=cc785c)](https://www.npmjs.com/package/telecoder)
@@ -14,7 +14,7 @@ native apps, with a thread per conversation, forks and the full CLI.
 
 </div>
 
-<!-- Demo GIF goes here: a thread, a fork into a new thread, a permission prompt, a voice note. -->
+<!-- Demo GIF goes here: a thread, a branch into a new thread, a permission prompt, a voice note. -->
 
 ---
 
@@ -30,7 +30,7 @@ TeleCoder puts Claude Code inside them.
 - **A thread per conversation.** Each thread is its own Claude session, in groups and in
   private chats. Start a thread and you have a new session; run five tasks side by side and
   switch between them like chats.
-- **Forks.** `/branch` copies the conversation into a new thread; `/spinoff` splits a task off
+- **Branches.** `/branch` copies the conversation into a new thread; `/spinoff` splits a task off
   with a compacted copy of the context; `/tree` draws the branches and lets you jump between
   them.
 - **The full CLI, not a subset.** TeleCoder drives the real `claude` TUI, so a project's
@@ -57,12 +57,12 @@ The full list is on the [Features](site/src/content/docs/guides/features.md) pag
 - **Claude Code Channels** (the official Telegram and Discord plugin) pushes chat messages
   into a Claude Code session you started in a terminal. It's a good fit for nudging one running
   session. TeleCoder starts and keeps its own sessions, so you get as many as you have
-  threads, plus forks, resume, voice and the commands above.
+  threads, plus branches, resume, voice and the commands above.
 - **Remote Control** lets you look in on a terminal session from the Claude app. Use it when
   you want the session you already have, on Anthropic's own UI.
 - **[claude-code-telegram](https://github.com/RichardAtCT/claude-code-telegram)** is the
   most popular community bot: Python, SDK-based, with cost caps and webhooks. TeleCoder
-  drives the full CLI itself, and adds threads, forks and multiple bots.
+  drives the full CLI itself, and adds threads, branches and multiple bots.
 - **Web UIs** such as [CloudCLI](https://github.com/siteboon/claudecodeui) give you a
   browser dashboard with file trees and diffs. TeleCoder gives up the dashboard for native
   apps, notifications and voice.

@@ -148,7 +148,7 @@ const SENT_IN_PLACE = '⚡ Sent in place of the turn.';
 const DROPPED = '🗑 Dropped before it reached Claude.';
 const NOT_YOURS = 'Only the person who sent this, or an admin, can do that.';
 const ASKED_AS_BTW = '💬 Asked as /btw instead. The answer is below.';
-const ASKED_IN_FORK = '🍴 Asked in a fork instead:';
+const ASKED_IN_FORK = '🌱 Asked in a branch instead:';
 
 /** An update carrying a message, the only kind this file holds on to. */
 type MessageUpdate = Update & { message: NonNullable<Update['message']> };
@@ -288,7 +288,7 @@ function ackKeyboard(entry: QueuedMessage) {
     second.push({ text: '💬 Ask as /btw', callback_data: `${CALLBACK_PREFIX}btw:${entry.messageId}` });
   }
   if (entry.canFork && diverters) {
-    second.push({ text: '🍴 Ask in a fork', callback_data: `${CALLBACK_PREFIX}fork:${entry.messageId}` });
+    second.push({ text: '🌱 Ask in a branch', callback_data: `${CALLBACK_PREFIX}fork:${entry.messageId}` });
   }
   // Last, as the one that stops something.
   const steer = [{ text: '⚡ Interrupt & send', callback_data: `${CALLBACK_PREFIX}steer:${entry.messageId}` }];
@@ -937,7 +937,7 @@ async function claimWaiting(ctx: Context, key: string): Promise<QueuedMessage | 
     await ctx.answerCallbackQuery({
       text: entry.takenBack ? 'Already taken back.'
         : entry.parked ? 'Already set aside.'
-          : entry.diverting ? 'Already opening a fork.'
+          : entry.diverting ? 'Already opening a branch.'
             : 'Already stopping the turn for it.',
     });
     return undefined;
@@ -1065,13 +1065,13 @@ async function handleForkTap(ctx: Context, key: string): Promise<void> {
   // Holds its place while the thread is opened, so it can go back in line if
   // that fails, and doesn't slip through to the running conversation meanwhile.
   entry.diverting = true;
-  await ctx.answerCallbackQuery({ text: 'Opening a fork…' });
+  await ctx.answerCallbackQuery({ text: 'Opening a branch…' });
   let opened: Awaited<ReturnType<QueuedDiverters['fork']>>;
   try {
     opened = await diverters.fork(ctx, entry.sessionKey, entry.update.message);
   } catch (err) {
     console.error(`[Queued] Fork for message ${entry.messageId} failed:`, sanitizeError(err));
-    opened = { error: 'Could not open a fork.' };
+    opened = { error: 'Could not open a branch.' };
   }
 
   if ('error' in opened) {
@@ -1079,7 +1079,7 @@ async function handleForkTap(ctx: Context, key: string): Promise<void> {
     // Cancelled meanwhile, so there's no place in line to give back.
     if (entry.takenBack) return;
     try {
-      await ctx.editMessageText(`${ackText(entry)}\n🍴 ${opened.error}`, { reply_markup: ackKeyboard(entry) });
+      await ctx.editMessageText(`${ackText(entry)}\n🌱 ${opened.error}`, { reply_markup: ackKeyboard(entry) });
     } catch (err) {
       console.warn('[Queued] Could not update the ack:', sanitizeError(err));
     }

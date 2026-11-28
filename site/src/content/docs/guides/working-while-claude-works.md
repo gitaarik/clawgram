@@ -122,8 +122,8 @@ the turn to end, and the bot says so:
 - **🗑 Take back**: withdraw it.
 - **🔔 Ask me after**: set it aside, as `/later` does.
 - **💬 Ask as /btw**: ask it on the side instead.
-- **🍴 Ask in a fork**: ask it in a fork of the conversation as it was before this turn,
-  in a new thread. ([Threads and forks](threads-and-forks.md))
+- **🌱 Ask in a branch**: ask it in a branch of the conversation as it was before this turn,
+  in a new thread. ([Threads and branches](threads-and-branches.md))
 - **⚡ Interrupt & send**: stop the turn and send it now, as `/steer` does.
 
 Editing a waiting message changes what gets sent.

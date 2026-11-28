@@ -173,7 +173,7 @@ async function withTranscripts(files: Record<string, string>, body: () => unknow
 
 const BRANCH_MARKER_KEYBOARD = {
   inline_keyboard: [[
-    { text: '🍴 Fork', callback_data: 'fork:pick' },
+    { text: '🌱 Branch', callback_data: 'fork:pick' },
     { text: '🌳 Tree', callback_data: 'tree:show' },
   ]],
 };
@@ -301,7 +301,7 @@ describe('/tree', () => {
     await handleTreeCommand(asCtx(command));
 
     const [, options] = command.reply.mock.lastCall as unknown as [string, { reply_markup: { inline_keyboard: Array<Array<{ callback_data: string }>> } }];
-    expect(lastSent(command.reply)).toContain("This conversation hasn't been forked yet.");
+    expect(lastSent(command.reply)).toContain("This conversation hasn't been branched yet.");
     expect(lastSent(command.reply)).toContain('A. Plan the parser — 3 branches');
     expect(options.reply_markup.inline_keyboard.flat()[0]!.callback_data).toBe('tree:f:u1');
   });
@@ -348,7 +348,7 @@ describe('carrying on a branch', () => {
       MARKER_OPTIONS(),
     );
     expect(lastSent(carry.editMessageText)).toContain('Added the tests.');
-    // The banner's 🍴 forks the branch where it stands.
+    // The banner's 🌱 forks the branch where it stands.
     expect(messageOffsets.lookup(key, 600)).toMatchObject({ claudeSessionId: 'tests', lineCount: 6 });
   });
 
@@ -395,7 +395,7 @@ describe('carrying on a branch', () => {
     expect(uuids).toEqual(['u1', 'a1', 'u5', 'a5']);
     expect(fs.readFileSync(regexFile, 'utf-8')).toBe(before);
     expect(carry.editMessageText).toHaveBeenCalledWith(
-      expect.stringContaining('Forked from Research bot'),
+      expect.stringContaining('Branched from Research bot'),
       MARKER_OPTIONS(),
     );
   });

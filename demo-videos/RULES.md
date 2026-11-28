@@ -60,7 +60,7 @@ each time. The beats, the look and the order do not.
 |---|---|---|
 | 1 | `setup`: from nothing to a first conversation | rehearsed, in review; real take open |
 | 2 | `first-task`: a task, one approval, the result | recorded, approved for now |
-| 3 | threads and forks, `/tree` | to do |
+| 3 | threads and branches, `/tree` | to do |
 | 4 | `/spinoff` | to do |
 | 5 | `/btw` and `/steer` | to do |
 | 6 | voice note | to do |

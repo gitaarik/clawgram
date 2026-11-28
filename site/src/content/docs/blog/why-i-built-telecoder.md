@@ -17,7 +17,7 @@ to reach it from wherever I was.
 
 I tried the web UIs for Claude Code first. They work, but on a phone they're web pages:
 slow to load, quick to lose their state, with few keyboard shortcuts on the desktop. When
-I tried them, none could fork a conversation. <!-- TODO: which ones, and when (CloudCLI, late 2025?) -->
+I tried them, none could branch a conversation. <!-- TODO: which ones, and when (CloudCLI, late 2025?) -->
 
 Meanwhile I already had an app open all day that's fast on every device, keeps drafts in
 sync, does notifications and voice notes properly, and has keyboard shortcuts for
@@ -31,7 +31,7 @@ hundred commits later, it's become its own thing:
 
 - **A thread per task.** Each Telegram thread is its own Claude session, so I run several
   tasks side by side and switch between them like chats.
-- **Forks.** When I want to try another approach, `/branch` copies the conversation into a
+- **Branches.** When I want to try another approach, `/branch` copies the conversation into a
   new thread, and `/tree` shows the branches.
 - **The official Claude Code.** TeleCoder can drive the real `claude` CLI, so my
   `CLAUDE.md`, skills and slash commands work as in my terminal, and it uses my Claude

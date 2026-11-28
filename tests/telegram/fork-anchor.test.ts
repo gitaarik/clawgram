@@ -1,5 +1,5 @@
 /**
- * Where the 🍴 Fork button goes when a turn ends.
+ * Where the 🌱 Branch button goes when a turn ends.
  *
  * It marks the end of the reply, so it belongs under the reply's last message:
  * the last part of a reply edited into the live bubble, the last part of one

@@ -191,6 +191,13 @@ reasoning — the commit bodies are the long form, this is the index.
   [commands page](site/src/content/docs/reference/commands.md#renamed-commands)
   has the whole table. Entries below this one use the names of their time.
 
+- **A copy of a conversation is a branch, not a fork.** Claude Code calls it
+  that, and its `/fork` now starts a background agent. The button under every
+  reply is `🌱 Branch`, a waiting message has `🌱 Ask in a branch`, and the
+  bot's messages, the docs and the guide (now *Threads and branches*) say
+  branch throughout. New branch threads are named with 🌱 in front; threads
+  made before keep their 🍴.
+
 - **`/teleport` is `/terminal` now.** Claude Code has a `/teleport` of its
   own (alias `/tp`): send the session to the cloud, or resume one from
   claude.ai. The bot's command of that name is older, a Claudegram one, and

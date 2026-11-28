@@ -40,7 +40,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { isClaudeAuthError } from '../claude/claude-auth.js';
 
-export const FORK_KEYBOARD = { inline_keyboard: [[{ text: '🍴 Fork', callback_data: 'fork:pick' }]] };
+export const FORK_KEYBOARD = { inline_keyboard: [[{ text: '🌱 Branch', callback_data: 'fork:pick' }]] };
 
 /**
  * The buttons on the banner where a chat switched conversations: fork that
@@ -48,7 +48,7 @@ export const FORK_KEYBOARD = { inline_keyboard: [[{ text: '🍴 Fork', callback_
  */
 export const BRANCH_MARKER_KEYBOARD = {
   inline_keyboard: [[
-    { text: '🍴 Fork', callback_data: 'fork:pick' },
+    { text: '🌱 Branch', callback_data: 'fork:pick' },
     { text: '🌳 Tree', callback_data: 'tree:show' },
   ]],
 };
@@ -369,7 +369,7 @@ export class MessageSender {
   }
 
   /**
-   * Attach a "🍴 Fork" button to a past assistant message and record the
+   * Attach a "🌱 Branch" button to a past assistant message and record the
    * JSONL truncation point that corresponds to it. Idempotent: calling this
    * twice on the same message just re-records the offset (Telegram returns
    * "message is not modified" on the second edit, which we swallow).
@@ -411,7 +411,7 @@ export class MessageSender {
         callback_data: `sgt:${suggestion.id}`,
       }]);
     }
-    rows.push([{ text: '🍴 Fork', callback_data: 'fork:pick' }]);
+    rows.push([{ text: '🌱 Branch', callback_data: 'fork:pick' }]);
     const replyMarkup = rows.length === 1 ? FORK_KEYBOARD : { inline_keyboard: rows };
 
     try {

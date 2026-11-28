@@ -60,7 +60,7 @@ running, you can of course use it from Telegram on any device, Windows included.
 Claude Code Channels, the official
 Telegram and Discord plugin, pushes chat messages into a Claude Code session you
 started in a terminal. It's a good fit for nudging one running session. TeleCoder
-starts and keeps its own sessions, so you get as many as you have threads, plus forks,
+starts and keeps its own sessions, so you get as many as you have threads, plus branches,
 resume, voice and the full set of commands.
 
 **Remote Control** lets you look in on a terminal session from the Claude app. Use it

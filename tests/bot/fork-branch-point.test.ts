@@ -1,5 +1,5 @@
 /**
- * A fork's confirmations carry a 🍴 Fork button of their own — in the chat
+ * A fork's confirmations carry a 🌱 Branch button of their own — in the chat
  * that received the fork and in the one it was sent from — so the same point
  * can be forked again without scrolling back to the message it was taken from.
  *
@@ -62,12 +62,12 @@ afterAll(() => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-const FORK_BUTTON = { reply_markup: { inline_keyboard: [[{ text: '🍴 Fork', callback_data: 'fork:pick' }]] } };
-/** A loaded fork's marker: 🍴 to fork that point again, 🌳 for the tree it is part of. */
+const FORK_BUTTON = { reply_markup: { inline_keyboard: [[{ text: '🌱 Branch', callback_data: 'fork:pick' }]] } };
+/** A loaded fork's marker: 🌱 to fork that point again, 🌳 for the tree it is part of. */
 const MARKER_BUTTONS = {
   reply_markup: {
     inline_keyboard: [[
-      { text: '🍴 Fork', callback_data: 'fork:pick' },
+      { text: '🌱 Branch', callback_data: 'fork:pick' },
       { text: '🌳 Tree', callback_data: 'tree:show' },
     ]],
   },
@@ -154,7 +154,7 @@ describe('the confirmation of a loaded fork', () => {
     await handleForkCallback(asCtx(accept));
 
     expect(accept.editMessageText).toHaveBeenCalledWith(
-      expect.stringContaining('Forked from Research bot'),
+      expect.stringContaining('Branched from Research bot'),
       MARKER_OPTIONS,
     );
     expect(messageOffsets.lookup(String(chatId), 55)).toMatchObject({
@@ -204,7 +204,7 @@ describe('the confirmation of a loaded fork', () => {
     };
     await handleAcceptCommand(asCtx(command));
 
-    expect(command.reply).toHaveBeenCalledWith(expect.stringContaining('Forked from Research bot'), MARKER_OPTIONS);
+    expect(command.reply).toHaveBeenCalledWith(expect.stringContaining('Branched from Research bot'), MARKER_OPTIONS);
     expect(messageOffsets.lookup(String(chatId), 71)).toMatchObject({
       claudeSessionId: loadedSessionId(chatId),
       lineCount: 3,
@@ -226,7 +226,7 @@ describe('the confirmation of a loaded fork', () => {
 
     // Left as it was, the offer would go on showing Accept and Decline.
     expect(accept.editMessageText).toHaveBeenLastCalledWith(
-      expect.stringContaining('Forked from Research bot'),
+      expect.stringContaining('Branched from Research bot'),
       { ...MARKER_BUTTONS, entities: [] },
     );
     const plain = accept.editMessageText.mock.lastCall?.[0] as string;
@@ -261,7 +261,7 @@ describe('buildForkMarker', () => {
     const marker = buildForkMarker(fork());
     expect(shown(marker)).toBe([
       '━━━━━━━━━━━━━━━━',
-      '*🍴 Forked from Research bot*',
+      '*🌱 Branched from Research bot*',
       '━━━━━━━━━━━━━━━━',
       'telecoder · Split the parser',
       '',
@@ -383,7 +383,7 @@ describe('the confirmation in the chat a fork was sent from', () => {
     const confirm = tap(chatId, 5, 'fork:confirm:b2:40', 41);
     await handleForkCallback(asCtx(confirm));
     expect(confirm.editMessageText).toHaveBeenCalledWith(
-      expect.stringContaining('Forked to Research bot'),
+      expect.stringContaining('Branched to Research bot'),
       expect.objectContaining(FORK_BUTTON),
     );
     // Unlike the chat the fork lands in, this one is still the same conversation.
@@ -404,7 +404,7 @@ describe('a fork into a new thread', () => {
     const chatId = 404;
     sourceChat(chatId, 70);
     const before = sessionManager.getSession(String(chatId))?.claudeSessionId;
-    const createForumTopic = vi.fn(async () => ({ message_thread_id: 9, name: '🍴 project', icon_color: 0 }));
+    const createForumTopic = vi.fn(async () => ({ message_thread_id: 9, name: '🌱 project', icon_color: 0 }));
     const sendMessage = vi.fn(async () => ({ message_id: 501 }));
     const base = tap(chatId, 1, 'fork:confirm:thread:70', 80);
     const confirm = {
@@ -417,7 +417,7 @@ describe('a fork into a new thread', () => {
     await handleForkCallback(asCtx(confirm));
 
     // Named after the project when the conversation has no topic yet.
-    expect(createForumTopic).toHaveBeenCalledWith(chatId, '🍴 project');
+    expect(createForumTopic).toHaveBeenCalledWith(chatId, '🌱 project');
     const thread = sessionManager.getSession(`${chatId}:9`)!;
     expect(uuidsIn(sessionJsonlPath(PROJECT, thread.claudeSessionId!))).toEqual(['u1', 'a1', 'a2']);
     // The banner goes into the new thread, not this one.
@@ -429,7 +429,7 @@ describe('a fork into a new thread', () => {
     expect(sessionManager.getSession(String(chatId))?.claudeSessionId).toBe(before);
     // And the picker here turns into a link to it, keeping the fork point.
     expect(confirm.editMessageText).toHaveBeenCalledWith(
-      expect.stringContaining('🍴 project carries on from that point'),
+      expect.stringContaining('🌱 project carries on from that point'),
       expect.objectContaining(FORK_BUTTON),
     );
     expect(confirm.editMessageText).toHaveBeenCalledWith(expect.any(String), linkTo('https://t.me/telecoder_bot/9'));
@@ -440,7 +440,7 @@ describe('a fork into a new thread', () => {
     const chatId = 405;
     sourceChat(chatId, 72);
     const before = sessionManager.getSession(String(chatId))?.claudeSessionId;
-    const createForumTopic = vi.fn(async () => ({ message_thread_id: 11, name: '🍴 project', icon_color: 0 }));
+    const createForumTopic = vi.fn(async () => ({ message_thread_id: 11, name: '🌱 project', icon_color: 0 }));
     const base = tap(chatId, 1, 'fork:pick', 72);
     const pick = {
       ...base,
@@ -453,14 +453,14 @@ describe('a fork into a new thread', () => {
     await handleForkCallback(asCtx(pick));
 
     // No picker and no confirmation: the thread is open with the fork in it.
-    expect(createForumTopic).toHaveBeenCalledWith(chatId, '🍴 project');
+    expect(createForumTopic).toHaveBeenCalledWith(chatId, '🌱 project');
     const thread = sessionManager.getSession(`${chatId}:11`)!;
     expect(uuidsIn(sessionJsonlPath(PROJECT, thread.claudeSessionId!))).toEqual(['u1', 'a1', 'a2']);
     expect(sessionManager.getSession(String(chatId))?.claudeSessionId).toBe(before);
     // The reply it was taken from stays; the link goes under it, keeping the fork point.
     expect(pick.editMessageText).not.toHaveBeenCalled();
     expect(pick.reply).toHaveBeenCalledWith(
-      expect.stringContaining('Forked into a new thread'),
+      expect.stringContaining('Branched into a new thread'),
       expect.objectContaining({ ...FORK_BUTTON, reply_parameters: { message_id: 72 } }),
     );
     expect(pick.reply).toHaveBeenCalledWith(expect.any(String), linkTo('https://t.me/telecoder_bot/11'));
@@ -471,7 +471,7 @@ describe('a fork into a new thread', () => {
     const chatId = 406;
     sourceChat(chatId, 74);
     sessionManager.createSession(String(chatId), PROJECT).claudeSessionId = `source-${chatId}`;
-    const createForumTopic = vi.fn(async () => ({ message_thread_id: 12, name: '🍴 project', icon_color: 0 }));
+    const createForumTopic = vi.fn(async () => ({ message_thread_id: 12, name: '🌱 project', icon_color: 0 }));
     const command = {
       chat: { id: chatId, type: 'private' },
       from: { id: 1 },
@@ -488,7 +488,7 @@ describe('a fork into a new thread', () => {
     expect(uuidsIn(sessionJsonlPath(PROJECT, thread.claudeSessionId!))).toEqual(['u1', 'a1', 'a2', 'u2', 'a3']);
     expect(command.reply).toHaveBeenCalledTimes(1);
     expect(command.reply).toHaveBeenCalledWith(
-      expect.stringContaining('Forked into a new thread'),
+      expect.stringContaining('Branched into a new thread'),
       expect.objectContaining({ reply_parameters: { message_id: 75 } }),
     );
     expect(command.reply).toHaveBeenCalledWith(expect.any(String), linkTo('https://t.me/telecoder_bot/12'));

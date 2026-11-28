@@ -1,6 +1,6 @@
 ---
 title: Features
-description: Everything TeleCoder does, from threads and forks to voice and background tasks.
+description: Everything TeleCoder does, from threads and branches to voice and background tasks.
 sidebar:
   order: 1
 ---
@@ -21,7 +21,7 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - `!command` runs a shell command yourself, in Claude Code's shell mode: start a message
   with `!` and Claude sees the output, as in the terminal
 - Model and effort pickers (`/model`, `/effort`) for one thread, new threads, every thread
-  in a chat, or everywhere ([how](threads-and-forks.md#model-and-effort))
+  in a chat, or everywhere ([how](threads-and-branches.md#model-and-effort))
 - `/mode` sets how much Claude asks before acting, from manual to bypass
 - `/compact`, `/context` and `/usage`, as in the CLI, and `/projectcommands` lists every slash
   command a project has
@@ -29,7 +29,7 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
   `/cc model`, `/cc usage`
 - `/rewind`, as in the CLI: go back to an earlier prompt and restore the conversation, the
   files Claude edited since, or both
-  ([Going back](threads-and-forks.md#going-back-in-the-same-thread))
+  ([Going back](threads-and-branches.md#going-back-in-the-same-thread))
 - A dialog that takes text takes a message: a path for `/add-dir`, a file name for
   `/export`, a search in `/config`. At a permission prompt, a message saying what Claude
   should do instead answers No with that note
@@ -54,15 +54,15 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - `/terminal` continues a session in your terminal
 - Chats carry on by themselves after a restart
 - Project-based working directories, picked with `/dir`
-- [Threads and forks](threads-and-forks.md)
+- [Threads and branches](threads-and-branches.md)
 
-## Forks
+## Branches
 
 - `/branch` copies the conversation into a new thread on a bot with threads, or a new branch on
   this one, or hands it to a sibling bot
 - `/spinoff <task>` splits a task off into a new thread, with the context compacted around it
   and the task as its first prompt
-- `/tree` draws the conversation's fork tree; tap a point to carry on that branch or branch
+- `/tree` draws the conversation's branch tree; tap a point to carry on that branch or branch
   from it
 - `/threaddelete` deletes a thread and ends its session. A thread deleted by hand is noticed
   the first time something is sent into it, and an idle PTY session's `claude` is ended after
@@ -73,7 +73,7 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - Claude Code starts as soon as the conversation is chosen, with `/dir`, `/clear` or
   `/resume`, so the first message doesn't wait for it to start. Skipped when memory is
   short, and `PREWARM_CLAUDE=false` turns it off
-- [Threads and forks](threads-and-forks.md)
+- [Threads and branches](threads-and-branches.md)
 
 ## Working while Claude works
 

@@ -140,7 +140,7 @@ describe('thread titles', () => {
   it("keeps a forked thread's prefix through later renames", async () => {
     vi.useFakeTimers();
     const t = await load();
-    t.adoptThread(KEY, '🍴 Thread naming', '🍴 ');
+    t.adoptThread(KEY, '🌱 Thread naming', '🌱 ');
 
     // The topic it inherited gives the name it was created with: no rename.
     t.syncThreadTitle(KEY, 'Thread naming · Whatever came next');
@@ -148,7 +148,7 @@ describe('thread titles', () => {
     expect(t.editForumTopic).not.toHaveBeenCalled();
 
     t.syncThreadTitle(KEY, 'Fork to thread · Testing it');
-    expect(t.editForumTopic).toHaveBeenCalledWith(CHAT, THREAD, { name: '🍴 Fork to thread' });
+    expect(t.editForumTopic).toHaveBeenCalledWith(CHAT, THREAD, { name: '🌱 Fork to thread' });
   });
 
   it('puts the project in front, so threads in different projects tell apart', async () => {
@@ -176,8 +176,8 @@ describe('thread titles', () => {
   it("puts a fork's prefix before the project", async () => {
     const t = await load();
 
-    expect(t.threadName('Fork tree · Labels', '🍴 ', 'telecoder')).toBe('🍴 telecoder · Fork tree');
-    expect(t.threadName('', '🍴 ', 'telecoder')).toBe('🍴 telecoder');
+    expect(t.threadName('Fork tree · Labels', '🌱 ', 'telecoder')).toBe('🌱 telecoder · Fork tree');
+    expect(t.threadName('', '🌱 ', 'telecoder')).toBe('🌱 telecoder');
   });
 
   it('puts a keep mark in front of the name at once, and later renames keep it', async () => {
@@ -201,13 +201,13 @@ describe('thread titles', () => {
 
   it("puts the keep mark next to a fork's prefix", async () => {
     const t = await load();
-    t.adoptThread(KEY, '🍴 Thread naming', '🍴 ');
+    t.adoptThread(KEY, '🌱 Thread naming', '🌱 ');
 
     await t.markThreadName(KEY, '📌 ', true);
-    expect(t.editForumTopic).toHaveBeenLastCalledWith(CHAT, THREAD, { name: '📌 🍴 Thread naming' });
+    expect(t.editForumTopic).toHaveBeenLastCalledWith(CHAT, THREAD, { name: '📌 🌱 Thread naming' });
 
     await t.markThreadName(KEY, '📌 ', false);
-    expect(t.editForumTopic).toHaveBeenLastCalledWith(CHAT, THREAD, { name: '🍴 Thread naming' });
+    expect(t.editForumTopic).toHaveBeenLastCalledWith(CHAT, THREAD, { name: '🌱 Thread naming' });
   });
 
   it('sends a held rename with the mark rather than after it', async () => {
