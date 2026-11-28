@@ -2106,7 +2106,7 @@
             <h3>Pick the model</h3>
             <p>Switch between Fable, Opus, Sonnet and Haiku with <code>/model</code> — including
             <code>opusplan</code>, <code>best</code> and the 1M-context variants — and set reasoning
-            effort. Until you pick, Claude Code's own default applies. While Fable is on, the live status and the status line
+            effort. Until you pick, Claude Code's own default applies. While Fable is on, the live status and the footer
             carry a 💎 so it doesn't quietly eat your plan's limits after the task you picked it for.</p>
           </div>
           <div class="feature-card" data-category="agent">
@@ -2190,8 +2190,8 @@
           <div class="feature-card" data-category="agent">
             <div class="feature-icon"><svg><use href="#i-levels"/></svg></div>
             <h3>How much you see</h3>
-            <p>One setting per chat, quiet through debug, controls how much each turn shows. An
-            status line closes every reply with topic, project, model and context — the context stat turning 🟡 then 🔴 once it grows big enough to be worth a /clear — and can add your last five prompts.</p>
+            <p>One setting per chat, quiet through debug, controls how much each turn shows. A
+            footer closes every reply with topic, project, model and context — the context stat turning 🟡 then 🔴 once it grows big enough to be worth a /clear — and can add your last five prompts.</p>
           </div>
           <div class="feature-card" data-category="agent">
             <div class="feature-icon"><svg><use href="#i-gauge"/></svg></div>
@@ -2629,7 +2629,7 @@
             <h3>Ctrl+B from the chat</h3>
             <p>Claude waiting on a slow test run? <code>/ctrlb</code> presses Claude Code's
             Ctrl+B: the command moves to the background, the turn carries on at once, and the
-            result comes in when the command ends. The status line offers it while Claude Code
+            result comes in when the command ends. The live status message offers it while Claude Code
             does, one tap away.</p>
           </div>
           <div class="feature-card" data-category="background">
@@ -3102,8 +3102,8 @@ CCR_AUTOSTART=true</pre>
               <span class="command-desc">Create a bot for a project without going through BotFather: one tap on Telegram's create-a-bot screen, and it starts in that project. Needs Bot Management Mode on the bot you send it to. Admin-only.</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/clear [-y]</code>
-              <span class="command-desc">Clear conversation history (project stays selected); pass -y to skip the confirmation prompt</span>
+              <code class="command-code">/clear [name], /reset, /new</code>
+              <span class="command-desc">Start a new conversation in the same project, at once, as Claude Code's <code>/clear</code> does. The previous one stays in /resume, with a ↩️ button back to it; a name becomes the new conversation's topic</span>
             </div>
             <div class="command-row">
               <code class="command-code">/info</code>
@@ -3123,7 +3123,7 @@ CCR_AUTOSTART=true</pre>
           </h3>
           <div class="commands-grid">
             <div class="command-row">
-              <code class="command-code">/resume [words|id]</code>
+              <code class="command-code">/resume [words|id], /continue</code>
               <span class="command-desc">Pick any conversation Claude Code has for this project (or all projects), search them by title, or open one by session id</span>
             </div>
             <div class="command-row">
@@ -3139,8 +3139,8 @@ CCR_AUTOSTART=true</pre>
               <span class="command-desc">Resend the latest assistant reply from the session log if Telegram missed any of it</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/branch</code>
-              <span class="command-desc">Branch the current conversation — straight into a new thread on a bot with threads; otherwise into a new branch on this same bot, or hand it off to a sibling bot (alternative to tapping the 🌱 Branch button on a past assistant message)</span>
+              <code class="command-code">/branch [name]</code>
+              <span class="command-desc">Branch the current conversation — straight into a new thread on a bot with threads; otherwise into a new branch on this same bot, or hand it off to a sibling bot (alternative to tapping the 🌱 Branch button on a past assistant message). A name becomes the branch's topic, and so its thread's name</span>
             </div>
             <div class="command-row">
               <code class="command-code">/spinoff &lt;task&gt;</code>
@@ -3201,15 +3201,15 @@ CCR_AUTOSTART=true</pre>
             </div>
             <div class="command-row">
               <code class="command-code">/model [new|chat|all]</code>
-              <span class="command-desc">Switch AI model (provider-aware). Offers every alias Claude Code's <code>--model</code> accepts — fable, opus, sonnet, haiku, opusplan, best and the fable/opus/sonnet 1M-context variants — filtered to what your installed CLI actually supports, so an alias your binary predates never reaches a turn. Pass a full model ID instead (<code>/model claude-opus-4-8</code>) to pin an exact release; unrecognised names are forwarded to the CLI as-is with a warning. Sets the thread you're in; add <code>new</code> for this thread and new ones, <code>chat</code> for every thread in the chat, or <code>all</code> for every chat on every bot (admins), or tap the matching button on the confirmation. A wider level clears the narrower picks under it, branches' included. Typed in the All view it sets just the thread that opens, so one thread can try a model while new threads keep the default. Idle threads restart on their next message and busy ones when their reply ends, keeping the conversation. The picker and /info say where the current model comes from. Fable, the premium tier, gets a 💎 on the live status and the status line for as long as it's on.</span>
+              <span class="command-desc">Switch AI model (provider-aware). Offers every alias Claude Code's <code>--model</code> accepts — fable, opus, sonnet, haiku, opusplan, best and the fable/opus/sonnet 1M-context variants — filtered to what your installed CLI actually supports, so an alias your binary predates never reaches a turn. Pass a full model ID instead (<code>/model claude-opus-4-8</code>) to pin an exact release; unrecognised names are forwarded to the CLI as-is with a warning. Sets the thread you're in; add <code>new</code> for this thread and new ones, <code>chat</code> for every thread in the chat, or <code>all</code> for every chat on every bot (admins), or tap the matching button on the confirmation. A wider level clears the narrower picks under it, branches' included. Typed in the All view it sets just the thread that opens, so one thread can try a model while new threads keep the default. Idle threads restart on their next message and busy ones when their reply ends, keeping the conversation. The picker and /info say where the current model comes from. Fable, the premium tier, gets a 💎 on the live status and the footer for as long as it's on.</span>
             </div>
             <div class="command-row">
               <code class="command-code">/effort &lt;level&gt; [new|chat|all]</code>
-              <span class="command-desc">Set reasoning effort (low/medium/high/xhigh/max/auto), for this thread or, with the same <code>new</code>, <code>chat</code> and <code>all</code> words and buttons as /model, further. Claude Code restarts on your next message to pick it up, keeping the conversation. The status line shows the current level's icon (🐇/⚖️/🧠/🔬/🚀) after each turn.</span>
+              <span class="command-desc">Set reasoning effort (low/medium/high/xhigh/max/auto), for this thread or, with the same <code>new</code>, <code>chat</code> and <code>all</code> words and buttons as /model, further. Claude Code restarts on your next message to pick it up, keeping the conversation. The footer shows the current level's icon (🐇/⚖️/🧠/🔬/🚀) after each turn.</span>
             </div>
             <div class="command-row">
               <code class="command-code">/verbosity &lt;tier&gt;</code>
-              <span class="command-desc">Pick how much detail TeleCoder surfaces per turn (quiet / normal / verbose / debug). Verbose adds the per-turn usage footer (at the bottom of the status line when that's on), untruncated tool inputs, and a consolidated action log that streams live, with the turn's status line and the prompt it's working on at its bottom, and the time it last updated (in your own timezone) at both ends, next to how many of its actions are showing, moving down to a new message under your answer when Claude stops to ask you something. Debug extends the action log with longer previews (40 lines vs 20); quiet suppresses the completion ping. Per-chat — overrides VERBOSITY_DEFAULT.</span>
+              <span class="command-desc">Pick how much detail TeleCoder surfaces per turn (quiet / normal / verbose / debug). Verbose adds the per-turn usage line (at the bottom of the footer when that's on), untruncated tool inputs, and a consolidated action log that streams live, with the turn's live status and the prompt it's working on at its bottom, and the time it last updated (in your own timezone) at both ends, next to how many of its actions are showing, moving down to a new message under your answer when Claude stops to ask you something. Debug extends the action log with longer previews (40 lines vs 20); quiet suppresses the completion ping. Per-chat — overrides VERBOSITY_DEFAULT.</span>
             </div>
             <div class="command-row">
               <code class="command-code">!command</code>
@@ -3229,10 +3229,10 @@ CCR_AUTOSTART=true</pre>
             </div>
             <div class="command-row">
               <code class="command-code">/ctrlb</code>
-              <span class="command-desc">Move the shell command or subagent Claude is waiting on to the background, as Ctrl+B does in Claude Code. The command keeps running, the turn carries on without it, and Claude is told the result when it ends. The status line shows <code>/ctrlb to run in background</code> under the running command for as long as Claude Code's own screen offers the key; sent at any other moment it presses nothing. Afterwards the command is a background task like any other, under <code>/tasks</code>.</span>
+              <span class="command-desc">Move the shell command or subagent Claude is waiting on to the background, as Ctrl+B does in Claude Code. The command keeps running, the turn carries on without it, and Claude is told the result when it ends. The live status message shows <code>/ctrlb to run in background</code> under the running command for as long as Claude Code's own screen offers the key; sent at any other moment it presses nothing. Afterwards the command is a background task like any other, under <code>/tasks</code>.</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/tasks</code>
+              <code class="command-code">/tasks, /bashes</code>
               <span class="command-desc">List active background work — subagents, monitors, backgrounded shells and workflows — grouped by kind, with elapsed time; tap a number to view details. Entries that have gone silent for 15 minutes are flagged <strong>⚠️</strong> — a finished task normally drops off the list, so a long-quiet one usually means its completion event never arrived; monitors are exempt, since idling until an event fires is exactly what they do. <strong>📄 Output</strong> on a task shows what it has printed so far, as Enter on a task in Claude Code's own <code>/tasks</code> does; <strong>🔎 Ask claude</strong> types <code>/tasks</code> into the live TUI and relays Claude Code's own background view, with a button per row that opens that row's output, which also covers shells it started on its own and anything armed before the last bot restart. <strong>📍 Show live card here</strong> moves the activity card, with its log, to the bottom of the chat.</span>
             </div>
             <div class="command-row">
@@ -3245,7 +3245,7 @@ CCR_AUTOSTART=true</pre>
             </div>
             <div class="command-row">
               <code class="command-code">/footer</code>
-              <span class="command-desc">Toggle the status line that closes every reply (project, effort, model, context %). On by default (<code>STATUS_LINE_DEFAULT</code>) and sent silently, with sub-toggles for topic, your last five prompts (a long one by its start and its end), and a copy-pasteable claude --resume command. It follows a typed message, a voice note, an upload, a command and the reply Claude writes on its own when a background task reports back; a scheduled fire gets the stats and the context bar alone</span>
+              <span class="command-desc">Toggle the footer that closes every reply (project, effort, model, context %). On by default (<code>STATUS_LINE_DEFAULT</code>) and sent silently, with sub-toggles for topic, your last five prompts (a long one by its start and its end), and a copy-pasteable claude --resume command. It follows a typed message, a voice note, an upload, a command and the reply Claude writes on its own when a background task reports back; a scheduled fire gets the stats and the context bar alone</span>
             </div>
             <div class="command-row">
               <code class="command-code">/botname [name|reset]</code>
@@ -3257,7 +3257,7 @@ CCR_AUTOSTART=true</pre>
             </div>
             <div class="command-row">
               <code class="command-code">/topic &lt;text&gt;</code>
-              <span class="command-desc">Set or clear the conversation topic (shown in the status line)</span>
+              <span class="command-desc">Set or clear the conversation topic (shown in the footer)</span>
             </div>
           </div>
         </div>
@@ -3299,7 +3299,7 @@ CCR_AUTOSTART=true</pre>
               <span class="command-desc">Claude Code's own <code>/context</code>: what fills the context window, by category, plus MCP tools and skills. It goes to the chat's Claude Code like a prompt, so it waits for a running turn.</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/usage, /cost</code>
+              <code class="command-code">/usage, /cost, /stats</code>
               <span class="command-desc">Show what Claude Code's own <code>/cost</code> reports, from two sources at once. A spawned probe gives the account-wide limits view — how much of the session and weekly windows is spent and when each resets, the same text <code>/usage</code> prints — which it can answer with no session, before a project is even open. Your chat's live session is asked too, and the Session block is read off the panel it draws: total cost, API and wall durations, code changes, per-model token counts and the prompt-cache line. Those are the numbers a probe can never have — the cost counter belongs to the process that spent it and no session log preserves it — so when they arrive the probe's own totals are dropped rather than printed beside them. Bypasses the queue to answer mid-turn; the Session block is the one part that waits, since reading it needs the TUI keyboard. Asks the same <code>claude</code> your chats run.</span>
             </div>
             <div class="command-row">
@@ -3307,7 +3307,7 @@ CCR_AUTOSTART=true</pre>
               <span class="command-desc">Compact the context window — runs native Claude Code compaction and replies with the token reduction. When the context is already small enough to skip, it says so instead.</span>
             </div>
             <div class="command-row">
-              <code class="command-code">/rewind</code>
+              <code class="command-code">/rewind, /undo, /checkpoint</code>
               <span class="command-desc">Claude Code's own <code>/rewind</code>: pick an earlier prompt, then restore the conversation, the files Claude edited since, or both, or summarize from there. Both screens arrive as buttons, and the bot reports what was restored. The prompt you went back to isn't sent again. Files changed by shell commands are not undone.</span>
             </div>
             <div class="command-row">

@@ -66,7 +66,6 @@ export {
 } from './command/admin.js';
 export {
   handleClear,
-  handleClearCallback,
   handleHistory,
   handleResend,
   handleTerminal,

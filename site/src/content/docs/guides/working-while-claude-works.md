@@ -50,7 +50,7 @@ terminal, Ctrl+B moves that command to the background. Here `/ctrlb` does it. Th
 keeps running, Claude carries on with the rest of the turn at once, and it is told the
 result when the command ends.
 
-While that's possible, the status line says so under the running command:
+While that's possible, the live status message says so under the running command:
 
 ```
 ⏳ 💻 Running [42s]

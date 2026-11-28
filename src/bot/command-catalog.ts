@@ -81,7 +81,7 @@ export function buildCommandMenu(): CommandMenuEntry[] {
     ...(config.CCR_ENABLED ? [{ command: 'ccr', description: '🔌 Switch between Claude and CCR (alt providers)' }] : []),
     { command: 'mode', description: '🔐 How much Claude asks before acting' },
     { command: 'autoapprove', description: '⚡ Approve guarded commands for a while' },
-    { command: 'footer', description: '📍 Toggle the status line under each reply' },
+    { command: 'footer', description: '📍 Toggle the footer under each reply' },
     { command: 'botname', description: '✏️ Rename the bot (admins)' },
     { command: 'topic', description: '💬 Set the conversation topic' },
     { command: 'commands', description: '📜 List all commands' },

@@ -11,18 +11,28 @@ const state: {
   history: Array<{ conversationId: string; projectName: string; topic?: string; claudeSessionId?: string; lastActivity: string }>;
 } = { history: [] };
 
+const startNewConversation = vi.fn();
 vi.mock('../../src/claude/session-manager.js', () => ({
   sessionManager: {
     getSession: () => state.session,
     getOrRestoreSession: () => state.session,
     getSessionHistory: () => state.history,
+    startNewConversation,
   },
 }));
 
+const clearConversation = vi.fn();
+vi.mock('../../src/providers/provider-router.js', () => ({
+  clearConversation,
+  getCachedUsage: vi.fn(),
+}));
+vi.mock('../../src/claude/prewarm.js', () => ({ prewarmClaude: vi.fn(async () => {}) }));
+
 const setSessionTopic = vi.fn();
+const clearTopic = vi.fn();
 vi.mock('../../src/bot/handlers/command/topic-store.js', () => ({
   setSessionTopic,
-  clearTopic: vi.fn(),
+  clearTopic,
   restoreTopic: vi.fn(),
   getSessionTopic: vi.fn(),
   getMsSinceTopicSet: vi.fn(),
@@ -47,6 +57,7 @@ function spans(text: string, opts?: Record<string, unknown>): Array<[string, str
 beforeEach(() => {
   state.session = undefined;
   state.history = [];
+  vi.clearAllMocks();
 });
 
 describe('/topic', () => {
@@ -60,22 +71,35 @@ describe('/topic', () => {
 });
 
 describe('/clear', () => {
-  it('asks before clearing, naming the project as typed', async () => {
+  it('starts a new conversation at once, as Claude Code does, and says where the old one is', async () => {
     state.session = { workingDirectory: '/work/my_app.v2', conversationId: 'c1', lastActivity: new Date() };
     const { ctx, reply } = chat('/clear');
     await handleClear(ctx);
+    expect(clearConversation).toHaveBeenCalledOnce();
+    expect(startNewConversation).toHaveBeenCalledOnce();
+    expect(clearTopic).toHaveBeenCalledOnce();
     const [text, opts] = reply.mock.calls[0];
-    expect(text).toBe(
-      '⚠️ Clear conversation?\n\nThis wipes the conversation history for my_app.v2. The project stays selected.\n\n' +
-      'This cannot be undone.\n\n💡 Tip: /clear -y skips this confirmation.',
-    );
-    expect(spans(text, opts)).toEqual([
-      ['bold', 'Clear conversation?'],
-      ['bold', 'my_app.v2'],
-      ['italic', 'This cannot be undone.'],
-      ['code', '/clear -y'],
-    ]);
-    expect(opts?.reply_markup).toBeDefined();
+    expect(text).toBe('🔄 New conversation. Project my_app.v2 is still selected. The previous conversation stays in /resume.');
+    expect(spans(text, opts)).toEqual([['bold', 'my_app.v2']]);
+  });
+
+  it('takes a name, as the new conversation\'s topic, verbatim', async () => {
+    state.session = { workingDirectory: '/work/app', conversationId: 'c1', lastActivity: new Date() };
+    const { ctx, reply } = chat('/new fix_the (parser)');
+    await handleClear(ctx);
+    expect(setSessionTopic).toHaveBeenCalledWith('77', 'fix_the (parser)');
+    expect(clearTopic).not.toHaveBeenCalled();
+    const [text, opts] = reply.mock.calls[0];
+    expect(text).toBe('🔄 New conversation: fix_the (parser). Project app is still selected. The previous conversation stays in /resume.');
+    expect(spans(text, opts)).toEqual([['bold', 'fix_the (parser)'], ['bold', 'app']]);
+  });
+
+  it('ignores the -y that used to skip a confirmation', async () => {
+    state.session = { workingDirectory: '/work/app', conversationId: 'c1', lastActivity: new Date() };
+    const { ctx } = chat('/clear -y');
+    await handleClear(ctx);
+    expect(setSessionTopic).not.toHaveBeenCalled();
+    expect(clearTopic).toHaveBeenCalledOnce();
   });
 });
 

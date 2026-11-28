@@ -174,7 +174,7 @@ function appendPremiumNote(confirmation: EntityText, model: string, provider: Pr
   if (provider === 'ccr' || !isPremiumModel(model)) return;
   confirmation.newline(2).italic(
     `${PREMIUM_MODEL_ICON} ${model} costs more per turn than opus, so it uses up your plan's limits faster. ` +
-      `The status line shows ${PREMIUM_MODEL_ICON} while it's on; /model opus to switch back.`,
+      `The footer shows ${PREMIUM_MODEL_ICON} while it's on; /model opus to switch back.`,
   );
 }
 

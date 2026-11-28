@@ -68,7 +68,7 @@ on unchanged.
 
 - **`🌱 Branch` under a reply** branches from that reply. Every reply ends with one, including
   a reply to a background task that reported back between your messages.
-- **`/branch`** branches from where the conversation is now.
+- **`/branch`** branches from where the conversation is now. `/branch <name>` names the branch, and so its thread, as Claude Code's `/branch <name>` does.
 
 With threads on, the branch opens straight away in a new thread named `🌱 project · topic`,
 starting with a banner that recaps where it picks up. Without threads, you choose between
@@ -117,7 +117,7 @@ Only `🌱 Branch`, `/branch` and `/spinoff` open new threads.
 - **`/prompts`** lists your prompts, and branches from any of them.
 - **`/terminal`** gives you the line to carry on in a terminal. It branches the session, so
   the chat keeps going too.
-- **`/clear`** starts fresh in the same project. The old conversation stays in `/resume`.
+- **`/clear`** starts fresh in the same project, at once. The old conversation stays in `/resume`, and `/clear <name>` gives the new one a topic.
 
 ## Going back in the same thread
 

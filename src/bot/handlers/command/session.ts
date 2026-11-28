@@ -28,7 +28,6 @@ import {
 import { getSessionKeyFromCtx } from '../../../utils/session-key.js';
 import {
   replyMd,
-  parseCallback,
   projectStatusSuffix,
   resumeCommandMessage,
   withBackToPrevious,
@@ -36,9 +35,21 @@ import {
 import {
   clearTopic,
   restoreTopic,
+  setSessionTopic,
 } from './topic.js';
 import { sendStatusLine } from './settings.js';
 
+/** What `-y` and its spellings were for: skipping a confirmation /clear no longer asks. */
+const OLD_SKIP_FLAGS = new Set(['-y', '--yes', 'yes', 'force']);
+
+/**
+ * /clear [name] (and /reset, /new, Claude Code's names for it): a new
+ * conversation in the same project, at once, as in Claude Code. Nothing is
+ * lost: the previous conversation stays on disk, behind the ↩️ Back button and
+ * in /resume. A name starts the new one under that topic, which names the
+ * thread as /topic does; Claude Code's `/clear <name>` titles the new session
+ * the same way. `-y` from when /clear asked first is accepted and ignored.
+ */
 export async function handleClear(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   if (!keyInfo) return;
@@ -51,81 +62,31 @@ export async function handleClear(ctx: Context): Promise<void> {
   // any restorable project on disk should come back.
   sessionManager.getOrRestoreSession(sessionKey, Number.MAX_SAFE_INTEGER);
 
-  const text = ctx.message?.text || '';
-  const arg = text.split(' ').slice(1).join(' ').trim().toLowerCase();
-  const skipConfirm = arg === '-y' || arg === '--yes' || arg === 'yes' || arg === 'force';
+  const arg = (ctx.message?.text ?? '').replace(/^\/\S*\s*/, '').trim();
+  const name = OLD_SKIP_FLAGS.has(arg.toLowerCase()) ? '' : arg;
 
-  if (skipConfirm) {
-    clearConversation(sessionKey);
-    sessionManager.startNewConversation(sessionKey);
-    clearTopic(sessionKey);
-
-    const session = sessionManager.getSession(sessionKey);
-    const projectName = session ? path.basename(session.workingDirectory) : null;
-    const back = withBackToPrevious(clearedMessage(projectName), sessionKey, session?.conversationId);
-    await replyFormatted(ctx, back.text, back.options);
-    void prewarmClaude(ctx, sessionKey);
-    return;
-  }
+  // Preserve the working directory (project) — only the conversation is new,
+  // matching Claude Code's /clear.
+  clearConversation(sessionKey);
+  sessionManager.startNewConversation(sessionKey);
+  if (name) setSessionTopic(sessionKey, name);
+  else clearTopic(sessionKey);
 
   const session = sessionManager.getSession(sessionKey);
-  const projectName = session ? path.basename(session.workingDirectory) : 'current session';
-
-  const confirm = new EntityText()
-    .add('⚠️ ').bold('Clear conversation?')
-    .add('\n\nThis wipes the conversation history for ').bold(projectName)
-    .add('. The project stays selected.\n\n')
-    .italic('This cannot be undone.')
-    .add('\n\n💡 Tip: ').code('/clear -y').add(' skips this confirmation.')
-    .build();
-
-  await replyFormatted(ctx, confirm, {
-    reply_markup: {
-      inline_keyboard: [
-        [
-          { text: '✓ Yes, clear it', callback_data: 'clear:confirm' },
-          { text: '✗ Cancel', callback_data: 'clear:cancel' },
-        ],
-      ],
-    },
-  });
+  const projectName = session ? path.basename(session.workingDirectory) : null;
+  const back = withBackToPrevious(clearedMessage(projectName, name), sessionKey, session?.conversationId);
+  await replyFormatted(ctx, back.text, back.options);
+  void prewarmClaude(ctx, sessionKey);
 }
 
-/** The confirmation once a conversation is cleared, naming the project kept. */
-function clearedMessage(projectName: string | null): EntityMessage {
-  const msg = new EntityText().add('🔄 Conversation cleared.');
+/** The note once a conversation is cleared: the project kept, the topic given, where the old one went. */
+function clearedMessage(projectName: string | null, name = ''): EntityMessage {
+  const msg = new EntityText().add('🔄 New conversation');
+  if (name) msg.add(': ').bold(name);
+  msg.add('.');
   if (projectName) msg.add(' Project ').bold(projectName).add(' is still selected.');
+  msg.add(' The previous conversation stays in /resume.');
   return msg.build();
-}
-
-export async function handleClearCallback(ctx: Context): Promise<void> {
-  const cb = parseCallback(ctx, 'clear:');
-  if (!cb) return;
-  const { sessionKey, data } = cb;
-
-  const action = data.replace('clear:', '');
-
-  if (action === 'confirm') {
-    // Same restore-from-disk guard as handleClear: a bot restart between the
-    // confirm prompt and the tap would otherwise drop the project on confirm.
-    sessionManager.getOrRestoreSession(sessionKey, Number.MAX_SAFE_INTEGER);
-    // Preserve the working directory (project) — only wipe the conversation,
-    // matching Claude Code's /clear semantics.
-    clearConversation(sessionKey);
-    sessionManager.startNewConversation(sessionKey);
-    clearTopic(sessionKey);
-
-    const session = sessionManager.getSession(sessionKey);
-    const projectName = session ? path.basename(session.workingDirectory) : null;
-
-    await ctx.answerCallbackQuery({ text: 'Conversation cleared!' });
-    const back = withBackToPrevious(clearedMessage(projectName), sessionKey, session?.conversationId);
-    await editCallbackMessage(ctx, back.text, back.options);
-    void prewarmClaude(ctx, sessionKey);
-  } else {
-    await ctx.answerCallbackQuery({ text: 'Cancelled' });
-    await editCallbackMessage(ctx, '👍 Clear cancelled. Your session is intact.');
-  }
 }
 
 /**

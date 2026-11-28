@@ -23,7 +23,6 @@ import {
 import {
   handleStart,
   handleClear,
-  handleClearCallback,
   handleDir,
   handleDirCallback,
   handleInfo,
@@ -413,13 +412,15 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   cmd('history', withRunningNote(handleHistory));
   cmd('projectcommands', handleProjectCommands);
   cmd('tasks', handleTasks); // Read-only; must bypass queue so it works mid-stream
+  cmd('bashes', handleTasks); // Claude Code's alias of /tasks
   // Claude Code's Ctrl+B: moves what the turn is waiting on to the background, so it is for mid-turn only.
   cmd('ctrlb', handleCtrlB);
   // Read-only probe + a peek at the live TUI panel; bypasses the queue so it
-  // answers mid-turn. Two names because Claude Code has both: /cost is its
-  // alias of /usage.
+  // answers mid-turn. Three names because Claude Code has all three: /cost
+  // and /stats are its aliases of /usage.
   cmd('usage', withRunningNote(handleUsage));
   cmd('cost', withRunningNote(handleUsage));
+  cmd('stats', withRunningNote(handleUsage));
   cmd('shells', withRunningNote(handleShells)); // Lists/kills OS-level bg processes; must bypass queue to rescue hung sessions
   cmd('members', handleMembers);
   // /resend exists for the "I think a reply went missing" scenario, which by
@@ -538,7 +539,13 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   bot.use(holdQueuedMessage);
 
   // Bot command handlers (sequentialized per chat)
+  //
+  // Where the bot has a command of Claude Code's, it answers to Claude Code's
+  // aliases of it too, so that /new does what /clear does rather than
+  // reaching Claude Code past the bot's bookkeeping.
   cmd('clear', handleClear);
+  cmd('reset', handleClear);
+  cmd('new', handleClear);
   // Admin-only now that a group can hold contributors: repointing the bot
   // moves everyone's session, and /terminal and /gate reach the
   // guardrails rather than the conversation.
@@ -560,6 +567,8 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // and rewind.ts reports what was restored, since the command itself prints
   // nothing.
   cmd('rewind', handleMessage, { forwardsToAgent: true });
+  cmd('undo', handleMessage, { forwardsToAgent: true });
+  cmd('checkpoint', handleMessage, { forwardsToAgent: true });
   // /cc <command> is the way past a bot command to Claude Code's own of the
   // same name: `/cc model`, `/cc usage`. What goes to the agent is the
   // command named, so it counts as forwarded, not as a command of the bot's.
@@ -573,6 +582,7 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   }
   // Session resume commands
   cmd('resume', handleResume);
+  cmd('continue', handleResume); // Claude Code's alias of /resume
 
   // /branch copies the conversation as it stands; /branchaccept and /branchdecline are the
   // slash-command equivalents of the target-side inline buttons.
@@ -600,8 +610,6 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
       await handlePrefsScopeCallback(ctx);
     } else if (data.startsWith('model:')) {
       await handleModelCallback(ctx);
-    } else if (data.startsWith('clear:')) {
-      await handleClearCallback(ctx);
     } else if (data.startsWith('dir:')) {
       await adminOnly(handleDirCallback)(ctx);
     } else if (data.startsWith('restart:')) {

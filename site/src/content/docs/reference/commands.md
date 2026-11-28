@@ -14,14 +14,14 @@ Every command TeleCoder registers. `/commands` lists them in Telegram, and Teleg
 | `/dir` | Set working directory (interactive picker) — admin-only |
 | `/newbot [project]` | Create a bot for a project (this chat's if none is given) without BotFather. Needs Bot Management Mode on the bot you send it to ([details](../guides/multiple-bots.md)) — admin-only |
 | `/projectcommands` | List every slash command available here — project, built-in skills, plugins — and the ones TeleCoder shadows, which `/cc` still reaches |
-| `/clear` | Clear conversation history (project stays selected) |
+| `/clear [name]` | Start a new conversation in the same project, at once, as Claude Code's `/clear` does. The previous one stays in `/resume`, with a ↩️ button back to it. A name becomes the new conversation's topic. `/reset` and `/new` are the same command, as in Claude Code |
 | `/info` | Current session info: project, topic, the effort and model that served the last reply and whether you or Claude Code picked them, provider and context |
-| `/resume [words\|id]` | Pick, search or open any Claude Code session, like Claude Code's own `/resume` |
+| `/resume [words\|id]` | Pick, search or open any Claude Code session, like Claude Code's own `/resume`. `/continue` is the same command, as in Claude Code |
 | `/history [N]` | Re-read the last N exchanges of the current session (default 3), ending with the same status message as a normal turn |
 | `/prompts [N]` | List just the last N prompts you sent, without the replies (default 15, max 25) |
-| `/rewind` | Claude Code's own `/rewind`: pick an earlier prompt, then restore the conversation, the files Claude edited since, or both, or summarize from there. Both screens arrive as buttons. The prompt you went back to isn't sent again, and files changed by shell commands are not undone. [Going back](../guides/threads-and-branches.md#going-back-in-the-same-thread) |
+| `/rewind` | Claude Code's own `/rewind`: pick an earlier prompt, then restore the conversation, the files Claude edited since, or both, or summarize from there. Both screens arrive as buttons. `/undo` and `/checkpoint` are the same command, as in Claude Code. The prompt you went back to isn't sent again, and files changed by shell commands are not undone. [Going back](../guides/threads-and-branches.md#going-back-in-the-same-thread) |
 | `/resend` | Resend the latest assistant reply from the session log if Telegram missed any of it |
-| `/branch` | Branch the conversation — into a new thread on a bot with threads, otherwise a new branch on this bot or a hand-off to a sibling bot |
+| `/branch [name]` | Branch the conversation — into a new thread on a bot with threads, otherwise a new branch on this bot or a hand-off to a sibling bot. A name becomes the branch's topic, and so its thread's name; without one it keeps this conversation's topic |
 | `/spinoff <task>` | Split a task off into a new thread, with the context compacted around it and the task as its first prompt. As a reply, it branches from that message. Needs threads |
 | `/threaddelete [-y]` | Delete the thread it's sent in, with all its messages, and end its session; works mid-turn. The conversation stays in `/resume`. In a group, the bot needs the right to delete messages — admin-only |
 | `/threadcleanup [12h\|7d\|2w\|0]` | List this private chat's threads idle for 2 days or more (or the time given) to tick and delete in one go. Kept threads, busy ones and this one are left off; Haiku leaves threads with loose ends unticked. The conversations stay in `/resume` — admin-only |
@@ -42,7 +42,7 @@ Every command TeleCoder registers. `/commands` lists them in Telegram, and Teleg
 | `/btw` | Ask a side question without interrupting the running task. It answers only, without changing files |
 | `/steer <text>` | Stop the running turn and send the text in its place, as a correction; `⚡ Interrupt & send` on a queued message does the same |
 | `/later [text]` | Set an idea aside without sending it; once Claude is done, the bot asks whether to send it, with Send and Drop. To send it sooner, its notice has `⚡ Interrupt & send` mid-turn and `📤 Send now` otherwise. Alone, lists what's set aside |
-| `/ctrlb` | Move the shell command or subagent Claude is waiting on to the background, as Ctrl+B does in Claude Code: the turn carries on at once, and the command reports back when it ends. The status line offers it while Claude Code does |
+| `/ctrlb` | Move the shell command or subagent Claude is waiting on to the background, as Ctrl+B does in Claude Code: the turn carries on at once, and the command reports back when it ends. The live status message offers it while Claude Code does |
 | `/mode` | How much Claude asks before acting (manual / accept edits / plan / auto / bypass) — admin-only |
 | `/autoapprove [duration]` | Answer the permission gate's prompts in advance in this chat for a while (default `30m`, at most `4h`; a restart ends it), posting each command it lets through; `off` ends it, `status` reads it back. The most destructive commands still ask — admins and approvers |
 | `/ccr` | Switch this chat between Claude and CCR. Sticky: it stays there until you send `/ccr` again (shown when `CCR_ENABLED`) — admin-only |
@@ -64,13 +64,13 @@ Every command TeleCoder registers. `/commands` lists them in Telegram, and Teleg
 | Command | Description |
 |---------|-------------|
 | `/context` | Claude Code's own `/context`: what fills the context window, by category, plus MCP tools and skills. It goes to the chat's Claude Code like a prompt, so it waits for a running turn |
-| `/usage` | Show usage limits and cost as Claude Code reports them — session/weekly limits on a subscription, dollar totals on API billing. `/cost` is the same command, as in Claude Code |
+| `/usage` | Show usage limits and cost as Claude Code reports them — session/weekly limits on a subscription, dollar totals on API billing. `/cost` and `/stats` are the same command, as in Claude Code |
 | `/compact` | Compact the context window, reporting the token reduction |
 | `/cc <command>` | Run Claude Code's own command of that name, where the bot has a command called the same: `/cc model` opens Claude Code's own model picker, `/cc usage` its usage dialog. Arguments go along. Claude Code's other commands need no `/cc` |
-| `/footer` | Toggle the status line that closes every reply (project, effort, model, context %). On by default (`STATUS_LINE_DEFAULT`), with the topic; your last prompts and a `claude --resume` command are sub-toggles |
+| `/footer` | Toggle the footer that closes every reply (project, effort, model, context %). On by default (`STATUS_LINE_DEFAULT`), with the topic; your last prompts and a `claude --resume` command are sub-toggles |
 | `/botname [name\|reset]` | Rename the bot in Telegram. The name is kept per bot and wins over `BOT_NAME`; `reset` goes back to it. Telegram throttles renames hard, so a refused one is reported and sent again when the cooldown ends. Alone, shows the name Telegram has and any pending cooldown — admin-only |
 | `/topic` | Set or clear the conversation topic |
-| `/tasks` | List active background tasks, with details per task, a task's output so far, and Claude Code's own `/tasks` view with a button per row |
+| `/tasks` | List active background tasks, with details per task, a task's output so far, and Claude Code's own `/tasks` view with a button per row. `/bashes` is the same command, as in Claude Code |
 | `/shells` | List and kill OS-level background shells from the PTY session |
 | `/gate` | Show the permission-gate state, your role, and the patterns it enforces — admin-only |
 | `/users` | Who can use this bot — admins, guests, and people seen but not let in — admin-only |

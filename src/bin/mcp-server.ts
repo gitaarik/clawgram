@@ -285,7 +285,7 @@ server.tool(
 // ── telecoder_set_topic (IPC: the topic lives in the bot's state) ────
 server.tool(
   'telecoder_set_topic',
-  'Update the conversation topic shown in the status line and as the thread\'s name. Call this proactively when the work topic changes. Pass an empty string to clear. Keep topics very short (1-4 words, e.g. "auth refactor", "CI fix", "dark mode").',
+  'Update the conversation topic shown in the footer under each reply and as the thread\'s name. Call this proactively when the work topic changes. Pass an empty string to clear. Keep topics very short (1-4 words, e.g. "auth refactor", "CI fix", "dark mode").',
   {
     topic: z.string().describe('Short topic label (1-4 words). Empty string to clear.'),
   },

@@ -464,4 +464,23 @@ describe('a branch into a new thread', () => {
     );
     expect(command.reply).toHaveBeenCalledWith(expect.any(String), linkTo('https://t.me/telecoder_bot/12'));
   });
+
+  it('names the branch after the words typed with /branch, as Claude Code\'s /branch <name> does', async () => {
+    const chatId = 407;
+    sourceChat(chatId, 77);
+    sessionManager.createSession(String(chatId), PROJECT).claudeSessionId = `source-${chatId}`;
+    const createForumTopic = vi.fn(async () => ({ message_thread_id: 13, name: '🌱 x', icon_color: 0 }));
+    const command = {
+      chat: { id: chatId, type: 'private' },
+      from: { id: 1 },
+      message: { message_id: 78, text: '/branch try_the cache' },
+      me: { username: 'telecoder_bot', has_topics_enabled: true },
+      api: { createForumTopic, sendMessage: vi.fn(async () => ({ message_id: 504 })) },
+      reply: vi.fn(async () => ({ message_id: 79 })),
+    };
+
+    await handleBranchCommand(asCtx(command));
+
+    expect(createForumTopic).toHaveBeenCalledWith(chatId, expect.stringMatching(/^🌱 .*try_the cache/));
+  });
 });

@@ -83,7 +83,7 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - `/later` sets an idea aside, and once Claude is done the bot asks whether to send it;
   `⚡ Interrupt & send` on its notice sends it in place of the running turn instead
 - `/ctrlb` moves a command Claude is waiting on to the background, as Ctrl+B does in a
-  terminal; the status line offers it while it applies
+  terminal; the live status message offers it while it applies
 - Messages that have to wait say so, and can be taken back or set aside
 - Rapid split pastes are combined into one prompt
 - Predicted next-prompt buttons under each reply (`/suggestions`)
@@ -158,13 +158,13 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 
 - Formatting sent as Telegram entities: nothing to escape, and a long reply splits anywhere
   without breaking its bold, links or code blocks
-- A status line closing every reply: topic, project, effort, model and context use,
+- A footer closing every reply: topic, project, effort, model and context use,
   on by default and sent silently; `/footer` turns it off or adds your last prompts
   and a `claude --resume` command
-- A live status line while Claude works: what's running and for how long, in the reply
+- A live status message while Claude works: what's running and for how long, in the reply
   and then at the bottom of the action log, with four verbosity tiers (`/verbosity`)
 - Claude Code's task list as a live card
-- `/topic` sets the conversation topic shown in the status line and as the thread's name; `/botname` renames the bot in Telegram, without a trip to BotFather
+- `/topic` sets the conversation topic shown in the footer and as the thread's name; `/botname` renames the bot in Telegram, without a trip to BotFather
 - Inline keyboards for settings
 
 ## Files and uploads

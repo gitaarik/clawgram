@@ -304,7 +304,7 @@ async function onConfirm(ctx: Context, targetBotId: string, sourceMsgId: number)
     return;
   }
 
-  const cut = cutBranch(ctx, keyInfo.sessionKey, offset);
+  const cut = cutBranch(ctx, keyInfo.sessionKey, offset, takeTypedName(keyInfo.sessionKey, sourceMsgId));
   if ('error' in cut) {
     await ctx.answerCallbackQuery({ text: cut.error });
     return;
@@ -368,6 +368,7 @@ function cutBranch(
   ctx: Context,
   sessionKey: string,
   offset: MessageOffsetEntry,
+  name?: string,
 ): { branch: PendingBranch } | { error: string } {
   const sourceJsonl = sessionJsonlPath(offset.projectPath, offset.claudeSessionId);
   if (!fs.existsSync(sourceJsonl)) return { error: 'Source transcript no longer on disk.' };
@@ -391,7 +392,8 @@ function cutBranch(
       fromChatId: ctx.chat?.id,
       projectPath: offset.projectPath,
       jsonl: truncated,
-      topic: getSessionTopic(sessionKey),
+      // A name given with /branch <name> is the branch's topic, and so its thread's name.
+      topic: name || getSessionTopic(sessionKey),
       // The reply the branch was taken from, read out of the cut transcript. The
       // chat's stored preview is its latest reply, which a branch taken from any
       // earlier message doesn't contain.
@@ -424,8 +426,9 @@ async function branchIntoThread(
   sessionKey: string,
   offset: MessageOffsetEntry,
   replyTo: number,
+  typedName?: string,
 ): Promise<void> {
-  const cut = cutBranch(ctx, sessionKey, offset);
+  const cut = cutBranch(ctx, sessionKey, offset, typedName);
   if ('error' in cut) {
     await tell(ctx, cut.error);
     return;
@@ -646,9 +649,26 @@ async function onDecline(ctx: Context): Promise<void> {
  * users who'd rather type. Both shape the response the same as the buttons.
  */
 /**
- * /branch [bot name] — alternative to tapping the 🌱 Branch button. Branches from
- * the current session state (the latest JSONL line). With no args, shows
- * the picker; with a bot name, jumps straight to the confirmation step.
+ * Names typed with /branch <name> on a bot without threads, waiting for the
+ * picker's tap, keyed by session and the /branch message the picker anchors on.
+ * In memory only: a picker that outlives a restart branches under the topic.
+ */
+const typedNames = new Map<string, string>();
+
+/** The name typed with the /branch a picker came from, if any, taken once. */
+function takeTypedName(sessionKey: string, anchorMsgId: number): string | undefined {
+  const key = `${sessionKey}:${anchorMsgId}`;
+  const name = typedNames.get(key);
+  typedNames.delete(key);
+  return name;
+}
+
+/**
+ * /branch [name] — alternative to tapping the 🌱 Branch button. Branches from
+ * the current session state (the latest JSONL line): on a bot with threads
+ * straight into a new thread, otherwise through the target picker. A name is
+ * the branch's topic, so it names the thread, as Claude Code's `/branch <name>`
+ * names its branch; without one the branch keeps this conversation's topic.
  */
 export async function handleBranchCommand(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
@@ -689,10 +709,12 @@ export async function handleBranchCommand(ctx: Context): Promise<void> {
     conversationId: session.conversationId,
   });
   const offset = messageOffsets.lookup(keyInfo.sessionKey, anchorMsgId);
+  const name = (ctx.message?.text ?? '').replace(/^\/\S*\s*/, '').trim() || undefined;
   if (offset && canBranchToThread(ctx)) {
-    await branchIntoThread(ctx, keyInfo.sessionKey, offset, anchorMsgId);
+    await branchIntoThread(ctx, keyInfo.sessionKey, offset, anchorMsgId, name);
     return;
   }
+  if (name) typedNames.set(`${keyInfo.sessionKey}:${anchorMsgId}`, name);
 
   const projectLabel = path.basename(session.workingDirectory);
 

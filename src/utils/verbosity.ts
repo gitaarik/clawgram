@@ -27,7 +27,7 @@ export const VERBOSITY_INFO: VerbosityLevelInfo[] = [
   {
     id: 'quiet',
     label: '🔇 Quiet',
-    description: 'Answer only. Suppresses completion pings and the usage footer; keeps compaction warnings.',
+    description: 'Answer only. Suppresses completion pings and the usage line; keeps compaction warnings.',
   },
   {
     id: 'normal',
@@ -37,7 +37,7 @@ export const VERBOSITY_INFO: VerbosityLevelInfo[] = [
   {
     id: 'verbose',
     label: '🔊 Verbose',
-    description: 'Adds the per-turn usage footer, untruncated tool inputs, and a consolidated action log that streams tool results and diffs live and stays in the chat at the end of each turn.',
+    description: 'Adds the per-turn usage line, untruncated tool inputs, and a consolidated action log that streams tool results and diffs live and stays in the chat at the end of each turn.',
   },
   {
     id: 'debug',

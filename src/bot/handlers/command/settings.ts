@@ -399,8 +399,8 @@ function buildStatusLineMenu(chatId: number, sessionKey: string): { text: Entity
 
   const keyboard: { text: string; callback_data: string }[][] = [
     [
-      { text: enabled ? '✓ Status line: On' : 'Status line: On', callback_data: 'footer:on' },
-      { text: !enabled ? '✓ Status line: Off' : 'Status line: Off', callback_data: 'footer:off' },
+      { text: enabled ? '✓ Footer: On' : 'Footer: On', callback_data: 'footer:on' },
+      { text: !enabled ? '✓ Footer: Off' : 'Footer: Off', callback_data: 'footer:off' },
     ],
     [
       { text: showTopic ? '✓ Show topic: On' : 'Show topic: On', callback_data: 'footer:topic:on' },
@@ -419,8 +419,8 @@ function buildStatusLineMenu(chatId: number, sessionKey: string): { text: Entity
   const preview = buildStatusLine(chatId, sessionKey, undefined, 'example prompt for preview');
   const onOff = (on: boolean) => (on ? 'ON' : 'OFF');
   const text = new EntityText()
-    .add('📍 ').bold('Status Line').newline(2)
-    .add('Status line: ').bold(onOff(enabled)).newline()
+    .add('📍 ').bold('Footer').newline(2)
+    .add('Footer: ').bold(onOff(enabled)).newline()
     .add('Show topic: ').bold(onOff(showTopic)).newline()
     .add('Show last prompts: ').bold(onOff(showPrompt)).newline()
     .add('Show session: ').bold(onOff(showSession)).newline(2)
@@ -479,7 +479,7 @@ export async function handleFooterCallback(ctx: Context): Promise<void> {
   } else if (action === 'on' || action === 'off') {
     const newState = action === 'on';
     userPreferences.setShowStatusLine(chatId, newState);
-    toastText = `Status line ${newState ? 'ON' : 'OFF'}`;
+    toastText = `Footer ${newState ? 'ON' : 'OFF'}`;
   } else {
     return;
   }

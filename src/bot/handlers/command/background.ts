@@ -21,7 +21,7 @@ export function backgroundReply(result: MoveToBackgroundResult): string {
   switch (result.reason) {
     case 'no-session':
     case 'not-offered':
-      return 'ℹ️ Nothing to move to the background. That takes a shell command or subagent Claude is waiting on; the status line offers /ctrlb while there is one.';
+      return 'ℹ️ Nothing to move to the background. That takes a shell command or subagent Claude is waiting on; the live status message offers /ctrlb while there is one.';
     case 'dialog-open':
       return 'ℹ️ Claude Code has a dialog open, which takes the keys. Answer it first.';
     case 'unknown-key':

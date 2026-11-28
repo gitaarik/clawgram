@@ -50,7 +50,7 @@ See [Sharing a bot](../guides/sharing.md) for how the pieces fit together.
 | `CLAUDE_EXECUTABLE_PATH` | `claude` | The `claude` for those side calls when `CLAUDE_USE_BUNDLED_EXECUTABLE` is `false` |
 | `BOT_NAME` | `TeleCoder` | The bot's name: what it's called in the system prompt and its messages, and the display name it sets in Telegram at startup when the setting is given. Unset, the BotFather name is kept. A name given with `/botname` wins over this |
 | `MESSAGE_BATCH_TIMEOUT_MS` | `1500` | How long to wait for the next part of a long paste that Telegram split (2000+ characters) before sending the parts as one prompt; `0` turns it off |
-| `AUTO_TOPIC_HAIKU` | `true` | Name each conversation's topic with a quick Haiku call, for thread names and the status line. Off, the agent is asked to keep the topic itself with `telecoder_set_topic` |
+| `AUTO_TOPIC_HAIKU` | `true` | Name each conversation's topic with a quick Haiku call, for thread names and the footer. Off, the agent is asked to keep the topic itself with `telecoder_set_topic` |
 | `CLAUDE_PTY_HARD_TIMEOUT_MS` | `7200000` | The longest one turn may run (2 h). A turn still running after that is ended with a "turn exceeded" error. Raise it if long turns of yours reach the cap |
 | `CLAUDE_PTY_IDLE_TIMEOUT_MS` | `3600000` | How long an idle PTY session keeps its `claude` process (a few hundred MB) before it's ended; the next message resumes the conversation in a new one. Never while a turn, background task or background shell is running. `0` keeps them until a restart |
 | `PTY_WATCH` | `true` | Serve each chat's live Claude Code screen, read-only, for [`telecoder watch`](cli.md#telecoder-watch). The socket is in `~/.telecoder/watch` and only your user can open it. `false` turns it off |
@@ -70,9 +70,9 @@ See [Sharing a bot](../guides/sharing.md) for how the pieces fit together.
 |----------|---------|-------------|
 | `VERBOSITY_DEFAULT` | `normal` | The `/verbosity` tier for chats that haven't picked one: `quiet`, `normal`, `verbose` or `debug` |
 | `FULL_TOOL_INPUTS` | — | Show a tool's full input in the live status message (the whole Bash command, the full path or URL) instead of a shortened one, whatever the `/verbosity` tier; unset, the tier decides, and turns it on from verbose up. Was `TERMINAL_UI_VERBOSE`, which still works |
-| `CONTEXT_SHOW_USAGE` | — | Show the context-use line after each turn (a bar, the percentage, tokens used and turns), whatever the `/verbosity` tier; unset, the tier decides, and shows it from verbose up. It closes the status line when that's on |
+| `CONTEXT_SHOW_USAGE` | — | Show the context-use line after each turn (a bar, the percentage, tokens used and turns), whatever the `/verbosity` tier; unset, the tier decides, and shows it from verbose up. It closes the footer when that's on |
 | `CONTEXT_NOTIFY_COMPACTION` | — | Say so in the chat when Claude Code compacts the conversation by itself. Unset, the tier decides, and every tier says so; `false` turns the notice off |
-| `STATUS_LINE_DEFAULT` | `true` | The status line that closes every reply, with its topic line, for chats that haven't used `/footer`. Its last-prompts and `claude --resume` lines stay opt-in |
+| `STATUS_LINE_DEFAULT` | `true` | The footer that closes every reply, with its topic line, for chats that haven't used `/footer`. Its last-prompts and `claude --resume` lines stay opt-in |
 | `PROMPT_SUGGESTIONS_DEFAULT` | `false` | Predicted next-prompt buttons for chats that haven't used `/suggestions` |
 | `NOTIFICATION_ENABLED` | `true` | After a turn that took at least `NOTIFICATION_THRESHOLD_SECONDS`, send a short `✅ Done (1m 12s)` message, so that Telegram notifies you. The quiet `/verbosity` tier leaves it out |
 | `NOTIFICATION_THRESHOLD_SECONDS` | `60` | How long a turn has to take to get the Done message. A background task that ran at least this long also notifies when it ends; a shorter one is noted silently, unless it failed |

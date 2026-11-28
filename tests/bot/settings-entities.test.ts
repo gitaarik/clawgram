@@ -70,7 +70,7 @@ describe('/verbosity', () => {
 
     expect(onlyReply(reply).text).toBe(
       '✅ Verbosity set to *🔇 Quiet*\n\n' +
-      '_Answer only. Suppresses completion pings and the usage footer; keeps compaction warnings._',
+      '_Answer only. Suppresses completion pings and the usage line; keeps compaction warnings._',
     );
   });
 

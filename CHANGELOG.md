@@ -167,6 +167,25 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Changed
 
+- **`/clear` starts the new conversation at once**, as Claude Code's does,
+  instead of asking first and warning that it can't be undone: the previous
+  conversation stays in `/resume`, and the ↩️ button under the reply goes back
+  to it. `/clear <name>` starts it under that topic, as Claude Code's
+  `/clear <name>` names the new session, and `/branch <name>` names a branch
+  the same way. `-y` is accepted and ignored.
+
+- **Claude Code's aliases reach the bot's command too**, as `/cost` already
+  did for `/usage`: `/stats` is `/usage`, `/reset` and `/new` are `/clear`,
+  `/continue` is `/resume`, `/undo` and `/checkpoint` are `/rewind`, and
+  `/bashes` is `/tasks`. Before, they went to Claude Code past the bot, so
+  `/new` skipped what the bot's `/clear` does: the topic, the thread's name
+  and the ↩️ button back.
+
+- **The line under each reply is the footer**, in the bot's words as in its
+  command: its `/footer` menu, the agent's topic tool and the docs no longer
+  call it the status line, which is Claude Code's name for something else.
+  The live message during a turn is the live status message.
+
 - **Commands were renamed, so that a Claude Code name means in the chat what
   it means in Claude Code.** Ten bot commands had a name Claude Code uses for
   something else, which kept Claude Code's own out of reach except through
