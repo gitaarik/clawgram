@@ -5,6 +5,13 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ## Unreleased
 
+## [1.3.0] — 2026-12-01
+
+Upgrading from 1.2.0: several commands have new names, listed under *Changed*,
+and the old names are gone. Every chat now runs Claude Code in a terminal, so
+the SDK settings no longer do anything. A `.env` that still sets a removed
+setting gets a line at startup saying it can go.
+
 ### Added
 
 - **`/ctrlb` is Claude Code's Ctrl+B.** In a terminal, Ctrl+B moves the shell

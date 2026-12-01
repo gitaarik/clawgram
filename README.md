@@ -106,9 +106,9 @@ upgrades from chat. To run from a git checkout instead, see
 ## Project status
 
 In active development, and used every day for my own work, including building TeleCoder
-itself. The latest release is 1.2.0, on [npm](https://www.npmjs.com/package/telecoder) and
+itself. The latest release is 1.3.0, on [npm](https://www.npmjs.com/package/telecoder) and
 tagged here; the [changelog](CHANGELOG.md) lists what's in each release. The code is about
-51k lines of TypeScript, plus 33k lines of tests (189 test files, 2,437 tests), and CI runs
+53k lines of TypeScript, plus 37k lines of tests (203 test files, 2,672 tests), and CI runs
 the type check, tests and build on every push.
 
 TeleCoder is self-hosted: it runs on your machine with your own Claude account, and there is no
@@ -119,8 +119,8 @@ hosted version.
 TeleCoder began as a fork of [Claudegram](https://github.com/NachoSEO/claudegram) by
 [@NachoSEO](https://github.com/NachoSEO), MIT-licensed, whose last commit was in March 2026.
 Claudegram's copyright notice is kept in [LICENSE](LICENSE). Since April 2026 TeleCoder has
-been developed independently by [@gitaarik](https://github.com/gitaarik): 550+ commits, adding
-about 133k lines and removing 43k. The history since the fork is all in this repository, which
+been developed independently by [@gitaarik](https://github.com/gitaarik): 600+ commits, adding
+about 145k lines and removing 47k. The history since the fork is all in this repository, which
 was created in July 2026 when the project was renamed, so its GitHub creation date is later than
 its first commits.
 
