@@ -118,6 +118,29 @@ export function screenSignature(screenText: string): string {
  */
 const RULE = /^\s*─{10,}\s*$/u;
 /**
+ * The box's top border in a session that has a name. Claude Code draws the
+ * name into the right end of that rule, and only that one:
+ *
+ *     ──────────────────────────────────────────────────── fix-login-flow ─
+ *     ❯
+ *     ─────────────────────────────────────────────────────────────────────
+ *
+ * `/rename` gives a session a name, and so does approving a plan. A name too
+ * long for the row is cut off with `…` and leaves no rule but the last `─`,
+ * so the dashes on the left are not required here. That makes this a shape
+ * prose could have, which is why it only ever counts for the row right above
+ * a `❯` row (see {@link isBoxTop}), never as a rule in its own right.
+ */
+const NAMED_RULE = /^\s*─*\s\S.*\s─\s*$/u;
+
+/**
+ * Is this row the input box's top border, given that the row under it opens
+ * with the box's `❯`? Plain, or carrying the session's name.
+ */
+export function isBoxTop(line: string | undefined): boolean {
+  return line !== undefined && (RULE.test(line) || NAMED_RULE.test(line));
+}
+/**
  * The input box's own row. The glyph may sit inside side borders on terminals
  * that draw them (`│ ❯ typed text │`), which is a shape only the input box
  * has — no overlay draws vertical borders — so it stands on its own below.
@@ -168,7 +191,7 @@ export function hasInputBox(screenText: string): boolean {
   const lines = tailLines(screenText, INPUT_BOX_ROWS);
   return lines.some((line, i) =>
     SIDE_BORDERED_INPUT.test(line)
-    || (INPUT_ROW.test(line) && RULE.test(lines[i - 1] ?? '') && RULE.test(lines[i + 1] ?? '')));
+    || (INPUT_ROW.test(line) && isBoxTop(lines[i - 1]) && RULE.test(lines[i + 1] ?? '')));
 }
 
 /**
@@ -218,7 +241,7 @@ function endsReply(line: string): boolean {
 function rowsAboveInputBox(lines: string[]): string[] {
   for (let i = lines.length - 1; i >= 0; i--) {
     if (SIDE_BORDERED_INPUT.test(lines[i])) return lines.slice(0, i);
-    if (i > 0 && INPUT_ROW.test(lines[i]) && RULE.test(lines[i - 1])) return lines.slice(0, i - 1);
+    if (i > 0 && INPUT_ROW.test(lines[i]) && isBoxTop(lines[i - 1])) return lines.slice(0, i - 1);
   }
   return lines;
 }
@@ -370,7 +393,7 @@ export function inputBoxText(screenText: string): string | undefined {
     // as well: the rule is the box's own closing one.
     if (inputRow === i - 2 && inputRow >= 0 && COMMAND_MENU_ROW.test(line)) continue;
     if (SIDE_BORDERED_INPUT.test(line)
-      || ((INPUT_ROW.test(line) || SHELL_INPUT_ROW.test(line)) && RULE.test(lines[i - 1] ?? ''))) inputRow = i;
+      || ((INPUT_ROW.test(line) || SHELL_INPUT_ROW.test(line)) && isBoxTop(lines[i - 1]))) inputRow = i;
   }
   if (inputRow === -1) return boxAboveCommandMenu(screenText);
   return lines.slice(inputRow).join('\n');
@@ -412,7 +435,7 @@ const COMMAND_MENU_ROWS = 24;
 function boxAboveCommandMenu(screenText: string): string | undefined {
   const lines = tailLines(screenText, INPUT_BOX_ROWS + COMMAND_MENU_ROWS);
   for (let i = lines.length - 3; i >= 1; i--) {
-    if (!INPUT_ROW.test(lines[i]!) || !RULE.test(lines[i - 1]!) || !RULE.test(lines[i + 1]!)) continue;
+    if (!INPUT_ROW.test(lines[i]!) || !isBoxTop(lines[i - 1]) || !RULE.test(lines[i + 1]!)) continue;
     const menu = lines.slice(i + 2);
     const isMenu = COMMAND_MENU_ROW.test(menu[0]!)
       && menu.every((line) => COMMAND_MENU_ROW.test(line) || COMMAND_MENU_WRAP.test(line));

@@ -51,6 +51,7 @@
 import * as fs from 'fs';
 import { turnRecordIn } from './session-jsonl.js';
 import { stripDeliveredPrefix } from './turn-prose.js';
+import { isBoxTop } from './tui-state.js';
 
 /** How readLastAssistantTurnText joins a turn's text records. */
 const RECORD_SEPARATOR = '\n\n';
@@ -131,8 +132,6 @@ export class TurnProseReader {
 
 // ---- Reading the in-flight block off the screen -----------------------------
 
-/** The input box's borders: a full-width rule. Same rule as tui-state.ts. */
-const RULE = /^\s*─{10,}\s*$/u;
 /** The input box's own row. */
 const INPUT_ROW = /^\s*(?:│\s*)?❯/u;
 const SIDE_BORDERED_INPUT = /│\s*❯/u;
@@ -167,7 +166,7 @@ export function inflightBlockRows(screenText: string): string[] | undefined {
   let boxTop = -1;
   for (let i = lines.length - 1; i > 0; i--) {
     if (SIDE_BORDERED_INPUT.test(lines[i]!)) { boxTop = i; break; }
-    if (INPUT_ROW.test(lines[i]!) && RULE.test(lines[i - 1]!)) { boxTop = i - 1; break; }
+    if (INPUT_ROW.test(lines[i]!) && isBoxTop(lines[i - 1])) { boxTop = i - 1; break; }
   }
   if (boxTop === -1) return undefined;
 

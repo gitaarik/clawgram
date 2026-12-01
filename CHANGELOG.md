@@ -16,6 +16,12 @@ reasoning — the commit bodies are the long form, this is the index.
   guests is left as it was: there the mode an admin set is the one every turn
   starts in.
 
+- **A chat whose session has a name takes messages again.** Claude Code
+  draws a session's name into the top border of its input box, and the bot
+  then no longer saw an input box there: every later message was refused with
+  "Claude Code's input box never appeared". `/rename` names a session, and so
+  does approving a plan, so a chat stopped working after either.
+
 - **`/passes` and `/restart` reach Claude Code.** The list that tells a
   command of Claude Code's from a typo of the bot's was read from 2.1.326, and
   missed eleven commands 2.1.330 has. Two were within a typo of a bot command:

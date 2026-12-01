@@ -385,6 +385,66 @@ describe('hasInputBox', () => {
 });
 
 /**
+ * Copied from a live 120x40 pty on 2.1.330. A session with a name has it drawn
+ * into the right end of the box's top border: after `/rename`, and after a
+ * plan is approved, which names the session for the plan.
+ */
+describe('the input box of a session that has a name', () => {
+  const named = (name: string) => `${'─'.repeat(120 - name.length - 3)} ${name} ─`;
+  /** A name too long for the row: cut off, and no rule left but the last dash. */
+  const crowded = ' a very long session name that goes on and on — with ── dashes, ünïcode 日本語 and more words to pass one hundred and… ─';
+  const footer = '  ⏵⏵ bypass permissions on (shift+tab to cycle)';
+  const boxUnder = (top: string, typed = '') => [
+    '● I created hello.txt in the working directory with the word hi in it.',
+    '✻ Churned for 8s · done 7:03 PM',
+    top,
+    `❯ ${typed}`,
+    SEP,
+    footer,
+  ].join('\n');
+
+  it.each([
+    ['a plan gave', named('create-hello-file')],
+    ['/rename gave', named('probe-name')],
+    ['of one letter', named('x')],
+    ['too long for the row', crowded],
+  ])('is found under a name %s', (_what, top) => {
+    expect(top.length).toBeLessThanOrEqual(120);
+    expect(hasInputBox(boxUnder(top))).toBe(true);
+    expect(inputBoxText(boxUnder(top, 'half a prompt'))).toBe(`❯ half a prompt\n${SEP}\n${footer}`);
+    expect(inputBoxHolds(boxUnder(top, 'half a prompt'), 'half a prompt')).toBe(true);
+  });
+
+  it('does not put the named border in the reply read from the screen', () => {
+    expect(replyFromScreen(boxUnder(named('create-hello-file'))))
+      .toBe('I created hello.txt in the working directory with the word hi in it.');
+    expect(replyFromScreen(boxUnder(crowded)))
+      .toBe('I created hello.txt in the working directory with the word hi in it.');
+  });
+
+  it('is still not found under an overlay, which draws its own rule below the named one', () => {
+    expect(hasInputBox([
+      '❯ /model',
+      named('probe-name'),
+      SEP,
+      '  Select model',
+      '  ❯ 5.  Haiku 5.5 ✔            Fastest for quick answers',
+      '    ▸   More models',
+      '  s to use this session only · Enter to save · Esc to cancel',
+    ].join('\n'))).toBe(false);
+  });
+
+  it('is not made out of prose that ends in a dash above a submitted prompt', () => {
+    expect(hasInputBox([
+      '● The two options are yes and no ─',
+      '❯ which one then',
+      '● Yes.',
+      '  Enter to confirm · Esc to cancel',
+    ].join('\n'))).toBe(false);
+  });
+});
+
+/**
  * The renders below are copied from a live 120x40 pty. Claude's editor drops a
  * pasted block that runs past 800 characters or two newlines and draws a
  * placeholder for it, so a photo-upload prompt — eleven lines of note plus the

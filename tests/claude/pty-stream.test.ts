@@ -140,6 +140,14 @@ describe('inflightBlockRows', () => {
     expect(inflightBlockRows(streamingList)).toEqual(['1. aardvark', '2. albatross', '3. alligator', '4. alpaca', '5.']);
   });
 
+  it('reads it above the box of a session that has a name', () => {
+    // After /rename, or a plan approved: the name sits in the box's top border.
+    const name = 'create-hello-file';
+    const named = streamingList.replace(RULE, `${'─'.repeat(COLS - name.length - 3)} ${name} ─`);
+    expect(named).not.toBe(streamingList);
+    expect(inflightBlockRows(named)).toEqual(['1. aardvark', '2. albatross', '3. alligator', '4. alpaca', '5.']);
+  });
+
   it('reads a block streaming under one that ended before a tool call', () => {
     const rows = inflightBlockRows(screen([
       ...PROMPT_ECHO,
