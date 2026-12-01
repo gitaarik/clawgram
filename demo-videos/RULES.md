@@ -65,9 +65,9 @@ each time. The beats, the look and the order do not.
 | 5 | `/btw` and `/steer` | to do |
 | 6 | voice note | to do |
 | 7 | files: a photo in, a shopping list and screenshot out | to do |
-| 8 | `/cron`: the Sunday list | to do |
+| 8 | `/loop`: the Sunday list | to do |
 | 9 | a form of questions (`ask_user`) | to do |
-| 10 | desk to phone, `/teleport` | to do |
+| 10 | desk to phone, `/terminal` | to do |
 
 ## Where things stand (2026-11-16)
 
