@@ -43,7 +43,7 @@ Every command TeleCoder registers. `/commands` lists them in Telegram, and Teleg
 | `/steer <text>` | Stop the running turn and send the text in its place, as a correction; `⚡ Interrupt & send` on a queued message does the same |
 | `/later [text]` | Set an idea aside without sending it; once Claude is done, the bot asks whether to send it, with Send and Drop. To send it sooner, its notice has `⚡ Interrupt & send` mid-turn and `📤 Send now` otherwise. Alone, lists what's set aside |
 | `/ctrlb` | Move the shell command or subagent Claude is waiting on to the background, as Ctrl+B does in Claude Code: the turn carries on at once, and the command reports back when it ends. The live status message offers it while Claude Code does |
-| `/mode` | How much Claude asks before acting (manual / accept edits / plan / auto / bypass) — admin-only |
+| `/mode` | How much Claude asks before acting (manual / accept edits / plan / auto / bypass) — admin-only. A mode Claude Code moves to itself stays, as in a terminal: `/plan`, or the mode you pick when you approve a plan. `/mode` shows it and changes it. On a bot with guests the mode stays the one an admin set |
 | `/autoapprove [duration]` | Answer the permission gate's prompts in advance in this chat for a while (default `30m`, at most `4h`; a restart ends it), posting each command it lets through; `off` ends it, `status` reads it back. The most destructive commands still ask — admins and approvers |
 | `/ccr` | Switch this chat between Claude and CCR. Sticky: it stays there until you send `/ccr` again (shown when `CCR_ENABLED`) — admin-only |
 | `/verbosity` | Pick verbosity tier (quiet / normal / verbose / debug) |

@@ -720,6 +720,11 @@ export async function handlePermissionMode(ctx: Context): Promise<void> {
 
   const arg = (ctx.message?.text || '').split(' ').slice(1).join(' ').trim();
 
+  // A mode Claude Code moved to itself (/plan, an approved plan) becomes the
+  // chat's before anything is shown or set, so the menu names the mode the
+  // session is in and a choice made here is the newer of the two.
+  getPtyProvider().adoptPermissionMode(sessionKey);
+
   if (!arg) {
     const { text, keyboard } = buildPermissionModeMenu(sessionKey);
     await replyFormatted(ctx, text, {
@@ -755,6 +760,9 @@ export async function handlePermissionModeCallback(ctx: Context): Promise<void> 
   const data = ctx.callbackQuery?.data;
   if (!data || !data.startsWith('permmode:')) return;
   const choice = data.replace('permmode:', '');
+  // As in the command: a move of Claude Code's own since the menu went up is
+  // taken over first, so the tap is what stands.
+  getPtyProvider().adoptPermissionMode(sessionKey);
 
   if (choice === 'default') {
     userPreferences.clearPermissionMode(sessionKey);

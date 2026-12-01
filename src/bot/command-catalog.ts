@@ -31,7 +31,7 @@ export function buildCommandMenu(): CommandMenuEntry[] {
     { command: 'dir', description: '📁 Set working directory' },
     { command: 'newbot', description: '🤖 Create a bot for a project' },
     { command: 'info', description: '📊 Show current session info' },
-    { command: 'clear', description: '🗑️ Clear conversation history' },
+    { command: 'clear', description: '🆕 Start a new conversation; the old one stays in /resume' },
     { command: 'cancel', description: '⏹️ Stop the current request and drop anything queued' },
     { command: 'resume', description: '▶️ Resume a session' },
     { command: 'botstatus', description: '🩺 Show bot process status' },

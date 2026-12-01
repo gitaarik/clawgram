@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   PERMISSION_MODES,
   ensurePermissionMode,
+  modeClaudeChose,
   parsePermissionMode,
   parsePermissionModeArg,
   permissionModeInfo,
@@ -167,5 +168,33 @@ describe('defaultPermissionMode', () => {
   it('only ever names a mode the table knows', () => {
     // /mode prints this through permissionModeInfo, which throws on a stranger.
     expect(() => permissionModeInfo(defaultPermissionMode())).not.toThrow();
+  });
+});
+
+describe('modeClaudeChose', () => {
+  const applied = { mode: 'auto', target: 'auto' } as const;
+
+  it('is the mode on screen when Claude Code left the one the bot set', () => {
+    // `/plan`, or Claude entering plan mode with its own tool.
+    expect(modeClaudeChose(applied, 'plan', 'auto')).toBe('plan');
+    // A plan approved with "auto-accept edits", from a chat that was in plan.
+    expect(modeClaudeChose({ mode: 'plan', target: 'plan' }, 'acceptEdits', 'plan')).toBe('acceptEdits');
+  });
+
+  it('is nothing while the session is still where the bot put it', () => {
+    expect(modeClaudeChose(applied, 'auto', 'auto')).toBeNull();
+  });
+
+  it('is nothing before the bot has set a mode: a new pty starts in bypass', () => {
+    expect(modeClaudeChose(null, 'bypassPermissions', 'auto')).toBeNull();
+  });
+
+  it('is nothing when the screen names no mode', () => {
+    expect(modeClaudeChose(applied, null, 'auto')).toBeNull();
+  });
+
+  it('gives way to a /mode choice made since', () => {
+    // Claude Code went to plan, then the chat picked manual: manual stands.
+    expect(modeClaudeChose(applied, 'plan', 'manual')).toBeNull();
   });
 });

@@ -5,6 +5,28 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ## Unreleased
 
+### Fixed
+
+- **A mode Claude Code moves to itself stays.** `/plan` turns plan mode on,
+  Claude can enter it with a tool of its own, and approving a plan leaves it
+  for the mode the approval names. In a terminal each of those lasts. The bot
+  put the session back in the chat's `/mode` before every message, so plan
+  mode ended with the next one. A mode Claude Code moved to is now the chat's
+  mode, shown and changed by `/mode`, and kept across restarts. A bot with
+  guests is left as it was: there the mode an admin set is the one every turn
+  starts in.
+
+- **`/passes` and `/restart` reach Claude Code.** The list that tells a
+  command of Claude Code's from a typo of the bot's was read from 2.1.326, and
+  missed eleven commands 2.1.330 has. Two were within a typo of a bot command:
+  `/passes` got "did you mean /bashes" and `/restart` got "/start".
+
+- **`/commands` lists every command.** It had fallen behind the menu by
+  sixteen, `/loop`, `/btw`, `/tasks` and `/effort` among them, and named
+  `/cost` as the only other name for `/usage`. A test now holds it to the menu.
+  The menu's line for `/clear` no longer says it clears the history: it starts
+  a new conversation, and the old one stays in `/resume`.
+
 ## [1.3.0] — 2026-12-01
 
 Upgrading from 1.2.0: several commands have new names, listed under *Changed*,

@@ -127,6 +127,38 @@ export function parsePermissionMode(screenText: string): PermissionModeId | null
   return null;
 }
 
+/** What the bot last put a pty in: the mode on screen, and the choice it was put there for. */
+export interface AppliedMode {
+  mode: PermissionModeId;
+  target: PermissionModeId;
+}
+
+/**
+ * The mode Claude Code moved the session to by itself since the bot last set
+ * it, or null when it didn't.
+ *
+ * The mode is not only the bot's to change. `/plan` turns plan mode on, Claude
+ * enters it with a tool of its own, and approving a plan leaves it for the
+ * mode the approval names ("Yes, auto-accept edits", "Yes, and use auto
+ * mode"). In a terminal each of those lasts. Here every turn used to start by
+ * putting the session back in the chat's `/mode`, so plan mode ended with the
+ * next message.
+ *
+ * A mode that differs from the one the bot established is one of those moves,
+ * unless `/mode` has been used since: then `target` is no longer what the bot
+ * applied, and the choice made in the chat is the newer of the two.
+ */
+export function modeClaudeChose(
+  applied: AppliedMode | null,
+  onScreen: PermissionModeId | null,
+  target: PermissionModeId,
+): PermissionModeId | null {
+  if (!applied || onScreen === null) return null;
+  if (onScreen === applied.mode) return null;
+  if (target !== applied.target) return null;
+  return onScreen;
+}
+
 /** What the switcher needs from the pty, kept narrow so it can be tested. */
 export interface ModePty {
   write(data: string): void;

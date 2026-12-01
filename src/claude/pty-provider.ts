@@ -15,6 +15,7 @@ import { parseSessionKey, type SettingsScope } from '../utils/session-key.js';
 import { formatCompactionConfirmation } from '../utils/format.js';
 import { envWithoutParentSession } from '../utils/claude-env.js';
 import { legacyEnv } from '../utils/legacy-env.js';
+import { hasGuestUsers } from '../utils/admins.js';
 import { userPreferences } from '../providers/user-preferences.js';
 import {
   getIpcPort,
@@ -67,9 +68,13 @@ import {
 import { questionTimeoutMs } from './ask-user.js';
 import {
   ensurePermissionMode,
+  modeClaudeChose,
+  parsePermissionMode,
   permissionModeInfo,
   defaultPermissionMode,
+  type AppliedMode,
   type ModePty,
+  type PermissionModeId,
 } from './permission-mode.js';
 import { parseModal } from './tui-modal.js';
 import { screenMarks } from './screen-marks.js';
@@ -547,6 +552,12 @@ interface PtySession {
    * from it, in place of the one the command never writes. See rewind.ts.
    */
   rewound: { rewind: Rewind; promptCleared: boolean } | null;
+  /**
+   * The permission mode the bot last established here, or null before the
+   * first turn. A different mode on screen later is one Claude Code moved to
+   * itself. See modeClaudeChose.
+   */
+  appliedMode: AppliedMode | null;
 }
 
 function transcriptSavingDisabled(screenText: string): boolean {
@@ -1485,6 +1496,7 @@ export class PtyProvider implements Provider {
       relayingModal: false,
       dialogAnsweredAt: null,
       rewound: null,
+      appliedMode: null,
     };
 
     term.onData((chunk: string) => this._onData(session, chunk));
@@ -1911,6 +1923,45 @@ export class PtyProvider implements Provider {
   }
 
   /**
+   * Make a mode Claude Code moved this chat's session to the chat's own, as
+   * `/mode` would have. Returns the mode taken over, or null when there was
+   * nothing to take over: no live claude, a screen that doesn't name a mode,
+   * or a mode that is still the one the bot set.
+   *
+   * `/mode` calls this before it shows or changes anything, so its menu names
+   * the mode the session is in and a choice made there is the newer one.
+   */
+  adoptPermissionMode(sessionKey: string): PermissionModeId | null {
+    const session = this.sessions.get(sessionKey);
+    return session ? this._adoptPermissionMode(session, sessionKey) : null;
+  }
+
+  /**
+   * See modeClaudeChose for what counts as Claude Code's own move. It is saved
+   * as the chat's choice so that it outlives the pty, which the idle reaper
+   * and every restart replace without the chat seeing it.
+   *
+   * Not on a bot with guests. There `/mode` is an admin's and is a ceiling:
+   * approving a plan can name a mode that asks less than the admin chose, and
+   * whoever taps that approval need not be an admin. Such a bot keeps putting
+   * every turn in the admin's mode, as all bots did before.
+   */
+  private _adoptPermissionMode(session: PtySession, sessionKey: string): PermissionModeId | null {
+    if (hasGuestUsers()) return null;
+    const target = userPreferences.getPermissionMode(sessionKey) ?? defaultPermissionMode();
+    const moved = modeClaudeChose(
+      session.appliedMode,
+      parsePermissionMode(this._getScreenText(session)),
+      target,
+    );
+    if (!moved) return null;
+    userPreferences.setPermissionMode(sessionKey, moved);
+    session.appliedMode = { mode: moved, target: moved };
+    console.log(`[PtyProvider] ${sessionKey}: Claude Code moved to ${moved} mode — now this chat's mode`);
+    return moved;
+  }
+
+  /**
    * Put the session in this chat's mode, before anything is submitted.
    *
    * The pty is spawned with `--dangerously-skip-permissions` and cycled from
@@ -1930,6 +1981,9 @@ export class PtyProvider implements Provider {
    * did before this existed, so it is worth a log line and nothing more.
    */
   private async _applyPermissionMode(session: PtySession, sessionKey: string): Promise<void> {
+    // A mode Claude Code moved to itself since the last turn is the chat's
+    // mode from here on, not one to undo.
+    this._adoptPermissionMode(session, sessionKey);
     const chosen = userPreferences.getPermissionMode(sessionKey);
     const target = chosen ?? defaultPermissionMode();
 
@@ -1940,8 +1994,12 @@ export class PtyProvider implements Provider {
     const outcome = await ensurePermissionMode(pty, target);
     const label = permissionModeInfo(target).label;
 
-    if (outcome.kind === 'already') return;
+    if (outcome.kind === 'already') {
+      session.appliedMode = { mode: target, target };
+      return;
+    }
     if (outcome.kind === 'switched') {
+      session.appliedMode = { mode: target, target };
       console.log(`[PtyProvider] ${sessionKey}: permission mode ${outcome.from} → ${outcome.to}`);
       return;
     }

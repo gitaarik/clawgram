@@ -1,6 +1,6 @@
 /**
  * Claude Code's own slash commands and their aliases, as the installed CLI
- * has them (2.1.326), for telling one from a typo of a bot command.
+ * has them (2.1.330), for telling one from a typo of a bot command.
  *
  * The probe in available-commands.ts reads the list a headless `claude -p`
  * reports, which holds only what works headless: interactive-only commands
@@ -12,28 +12,33 @@
  *
  * Refresh it from the binary (`readlink -f "$(command -v claude)"`): the name
  * and aliases of every command object in it, `{type:"local"|"local-jsx"|
- * "prompt", name:"…", description:"…"}`, in either key order.
+ * "prompt", name:"…", …}`, in either key order. The description is a string
+ * on most and a getter on some (`/restart`, `/passes`), so match on the type
+ * and the name, not on it.
  */
 export const CLAUDE_CODE_COMMAND_NAMES: ReadonlySet<string> = new Set([
-  'add-dir', 'advisor', 'agents', 'allowed-tools', 'android', 'app',
+  'access', 'add-dir', 'advisor', 'agents', 'allowed-tools', 'android', 'app',
   'artifacts', 'auto-mode-setup', 'autocompact', 'autofix-pr', 'background',
   'bashes', 'bg', 'branch', 'break-reminder', 'breaks', 'brief', 'btw', 'bug',
-  'cd', 'checkpoint', 'clear', 'cloud-plugins', 'color', 'compact', 'config',
-  'context', 'continue', 'copy', 'cost', 'daemon', 'design-consent',
-  'design-login', 'design-revoke', 'desktop', 'doctor', 'downtime', 'effort',
-  'exit', 'export', 'extra-usage', 'feedback', 'focus', 'fork', 'goal',
-  'heapdump', 'help', 'hooks', 'ide', 'import', 'insights', 'install',
-  'install-github-app', 'install-slack-app', 'ios', 'keybindings',
-  'list-agents', 'login', 'logout', 'loop', 'loops', 'marketplace', 'mcp',
-  'memory', 'mobile', 'model', 'name', 'new', 'output-style', 'peers',
-  'permissions', 'plan', 'plugin', 'plugins', 'powerup', 'privacy-settings',
+  'cd', 'checkpoint', 'chrome', 'clear', 'cloud-plugins', 'color', 'compact',
+  'config', 'context', 'continue', 'copy', 'cost', 'daemon', 'design-consent',
+  'design-login', 'design-revoke', 'desktop', 'diff', 'doctor', 'downtime',
+  'effort', 'exit', 'export', 'extra-usage', 'fast', 'feedback', 'focus',
+  'fork', 'goal', 'heapdump', 'help', 'hooks', 'ide', 'import', 'init',
+  'insights', 'install', 'install-github-app', 'install-slack-app', 'ios',
+  'keybindings', 'list-agents', 'login', 'logout', 'loop', 'loops',
+  'marketplace', 'mcp', 'memory', 'memory-pause', 'mobile', 'model', 'name',
+  'new', 'output-style', 'passes', 'pause-memory', 'peers', 'permissions',
+  'plan', 'plugin', 'plugins', 'powerup', 'privacy-settings',
   'pro-trial-expired', 'proactive', 'project', 'quit', 'radio',
   'rate-limit-options', 'rc', 'recap', 'release-notes', 'reload-plugins',
   'reload-skills', 'remote', 'remote-control', 'remote-env', 'rename', 'reset',
-  'resume', 'review', 'rewind', 'scroll-speed', 'session', 'settings',
-  'setup-bedrock', 'setup-vertex', 'share', 'skill-doctor', 'skills', 'stats',
-  'status', 'statusline', 'stickers', 'stop', 'subtask', 'tasks',
-  'team-onboarding', 'teleport', 'terminal-setup', 'theme', 'tp', 'tui',
-  'undo', 'upgrade', 'usage', 'usage-credits', 'use-case', 'version', 'voice',
-  'web-setup', 'wellbeing', 'workflow-launch-exec', 'workflows',
+  'restart', 'resume', 'review', 'rewind', 'sandbox', 'scroll-speed',
+  'session', 'settings', 'setup-bedrock', 'setup-vertex',
+  'share', 'skill-doctor', 'skills', 'stats', 'status', 'statusline',
+  'stickers', 'stop', 'subtask', 'tasks', 'team-onboarding', 'teleport',
+  'terminal-setup', 'theme', 'toggle-memory', 'tp', 'tui', 'ultraplan',
+  'ultrareview', 'undo', 'update', 'upgrade', 'usage', 'usage-credits',
+  'use-case', 'version', 'voice', 'web-setup', 'wellbeing',
+  'workflow-launch-exec', 'workflows',
 ]);

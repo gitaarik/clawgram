@@ -81,6 +81,8 @@ export function getAvailableCommands(): EntityMessage {
       title: 'Claude Commands',
       commands: [
         '• `/model [name]` - Show or set AI model',
+        '• `/effort [level]` - Show or set reasoning effort',
+        '• `/btw <question>` - Ask a side question without interrupting the turn',
         "• `/later [text]` - Set an idea aside, and be asked about it after Claude's turn",
         '• `/steer <text>` - Stop the running turn and send this in its place',
         '• `/ctrlb` - Move the shell command or subagent Claude is waiting on to the background, as Ctrl+B does in Claude Code',
@@ -92,14 +94,20 @@ export function getAvailableCommands(): EntityMessage {
       title: 'Session Commands',
       commands: [
         '• `/dir <path>` - Set working directory',
+        "• `/cd <path>` - Move this conversation to another directory, as Claude Code's `/cd` does",
         '• `/newbot [project]` - Create a bot for a project, named after it and starting in it',
-        '• `/resume` - Pick from recent sessions to resume',
+        '• `/resume` - Pick from recent sessions to resume (also `/continue`)',
+        '• `/history [N]` - Re-read the last exchanges of this session',
+        '• `/prompts [N]` - List the prompts you sent, and branch from any of them',
+        '• `/resend` - Resend a reply Telegram missed, from the session log',
         '• `/terminal` - Continue this session in a terminal, as a branch',
-        '• `/clear` - Clear session and start fresh',
+        '• `/clear [name]` - Start a new conversation; the old one stays in `/resume` (also `/reset`, `/new`)',
         '• `/info` - Show current session info',
         '• `/branch` - Branch this conversation into a new thread or another bot',
         '• `/spinoff <task>` - Split a task off into a new thread, compacted around it (as a reply: from that message)',
         '• `/threaddelete` - Delete this thread and its messages, and end its session',
+        `• \`/threadcleanup [age]\` - Delete idle threads in one go, leaving unfinished work alone${adminTag}`,
+        '• `/threadkeep [off]` - Keep this thread out of `/threadcleanup`',
         '• `/tree` - Show where this conversation branched, and jump between branches',
         '• `/branchaccept` - Accept a pending branch from another bot',
         '• `/branchdecline` - Discard a pending branch',
@@ -114,12 +122,22 @@ export function getAvailableCommands(): EntityMessage {
   ];
 
   sections.push({
+    title: 'Background Work',
+    commands: [
+      '• `/loop <interval> <prompt>` - Run a prompt now and again on an interval (`5m`, `every 1h`, `daily 9am`; also `/proactive`)',
+      '• `/loops` - List your loops, with a button to stop each',
+      '• `/tasks` - List active background tasks (also `/bashes`)',
+      '• `/shells` - List and kill background shells',
+    ],
+  });
+
+  sections.push({
     title: 'Bot Commands',
     commands: [
       '• `/context` - What fills the context window, as Claude Code reports it',
-      '• `/usage` - Show usage limits and cost from Claude Code (alias: `/cost`)',
+      '• `/usage` - Show usage limits and cost from Claude Code (also `/cost`, `/stats`)',
       '• `/compact` - Compact the context window (reports the token reduction)',
-      '• `/rewind` - Go back to an earlier prompt: restore the conversation, the code, or both',
+      '• `/rewind` - Go back to an earlier prompt: restore the conversation, the code, or both (also `/undo`, `/checkpoint`)',
       '• `/cc <command>` - Run Claude Code\'s own command of that name, where the bot has one too (`/cc model`)',
       '• `/botstatus` - Show bot process status; answers mid-turn too',
       '• `/botversion` - Show the running version and whether it\'s the latest',
@@ -127,12 +145,17 @@ export function getAvailableCommands(): EntityMessage {
       ...(isCheckout()
         ? [`• \`/botrebuild\` - Rebuild and restart with auto-resume; \`/botrebuild idle\` waits for each bot to finish first${adminTag}`]
         : []),
+      `• \`/botupdate\` - ${isCheckout() ? 'Update the Claude Code CLI' : 'Update TeleCoder or the Claude Code CLI'}${adminTag}`,
       '• `/cancel` - Stop the current request and drop anything queued',
-      '• `/mode` - How much Claude asks before acting',
+      `• \`/mode\` - How much Claude asks before acting${adminTag}`,
+      `• \`/gate\` - Show the permission-gate state and guarded patterns${adminTag}`,
+      `• \`/users\` - Show who can use this bot${adminTag}`,
       `• \`/autoapprove [30m|off|status]\` - Let the gate approve instead of asking, for a while${approverTag}`,
       '• `/verbosity` - Pick verbosity tier (quiet / normal / verbose / debug)',
+      '• `/footer` - Toggle the footer under each reply',
+      '• `/suggestions` - Toggle predicted next-prompt buttons',
       '• `/botname <name>` - Rename the bot (admins)',
-      '• `/topic <text>` - Set current work topic in bot name',
+      '• `/topic <text>` - Set the conversation topic',
     ],
   });
 

@@ -9,6 +9,7 @@ import {
   getBotCommandNames,
   nativeCommandIn,
 } from '../../src/claude/command-parser.js';
+import { buildCommandMenu } from '../../src/bot/command-catalog.js';
 
 describe('parseClaudeCommand', () => {
   it('returns no command for plain text', () => {
@@ -143,6 +144,16 @@ describe('getAvailableCommands', () => {
     expect(text).toContain('/model');
     expect(text).toContain('/clear');
     expect(text).toContain('Bot Commands');
+  });
+
+  it('lists every command the Telegram menu has', () => {
+    // The two lists are written by hand in two files, and this one fell a
+    // dozen commands behind. /start is the welcome text, not a command to look up.
+    const { text } = getAvailableCommands();
+    const missing = buildCommandMenu()
+      .map((e) => e.command)
+      .filter((name) => name !== 'start' && !new RegExp(`/${name}(?![a-z])`).test(text));
+    expect(missing).toEqual([]);
   });
 
   it('tells the user which native commands pass through and which are shadowed', () => {
