@@ -27,9 +27,9 @@ reasoning — the commit bodies are the long form, this is the index.
   back out of it.
 
 - **`/cc <command>` runs Claude Code's own command** where the bot has one of
-  the same name. The bot's `/status` and `/permissions` answered first, and
-  nothing could reach Claude Code's: `/cc status`, `/cc permissions`,
-  `/cc recap`. `/projectcommands` points to it under the names it shadows.
+  the same name. The bot's `/model` and `/usage` answer first, and nothing
+  could reach Claude Code's: `/cc model`, `/cc usage`. `/projectcommands`
+  points to it under the names it shadows.
 
 - **`/rewind` works from the chat.** Claude Code's own command to go back to
   an earlier prompt and restore the conversation, the files Claude edited
@@ -185,15 +185,15 @@ reasoning — the commit bodies are the long form, this is the index.
   record of the conversation, the live Claude's, the background relay's and
   the thread's name with it, once the transcript is in its new place.
 
-- **`/cron` is `/loop`, Claude Code's name for it**, and reads its input the
+- **`/schedule` is `/loop`, Claude Code's name for it**, and reads its input the
   way Claude Code's `/loop` does: `/loop 5m <prompt>` or `/loop <prompt> every
   20m`, run once at once and then on the interval. Times of day and raw cron
   still work and wait until due. `/loops` lists the loops with a button to
-  stop each, in place of `/cronlist` and `/crondelete`; `/proactive` is
+  stop each, in place of `/schedules` and `/unschedule`; `/proactive` is
   Claude Code's alias. A `/loop` without an interval, where Claude Code lets
   Claude pick when to run again, says how to give one: that runs on a tool
   the bot blocks, since its runs fire inside `claude` and never reach the
-  chat. The `/cron` names still work for now, after a line naming the new one.
+  chat.
 
 - **`/clear` starts the new conversation at once**, as Claude Code's does,
   instead of asking first and warning that it can't be undone: the previous
@@ -218,25 +218,24 @@ reasoning — the commit bodies are the long form, this is the index.
   it means in Claude Code.** Ten bot commands had a name Claude Code uses for
   something else, which kept Claude Code's own out of reach except through
   `/cc`. They have new names: `/status` is `/info`, `/permissions` is `/gate`,
-  `/fork` is `/branch`, `/schedule` is `/cron`, `/project` is `/dir`, `/recap`
+  `/fork` is `/branch`, `/schedule` is `/loop`, `/project` is `/dir`, `/recap`
   is `/history`, `/statusline` is `/footer`, `/version` is `/botversion`,
   `/update` is `/botupdate`, and `/stop` is gone as an alias of `/cancel`. The
   bot keeps a Claude Code name only where its command does the same thing, as
   `/model`, `/clear`, `/resume` and `/tasks` do. `/usage` is one of those now,
-  beside `/cost`, which is Claude Code's alias for it. Until the old names are
-  removed they only answer with the new name, since a habitual `/fork` or
-  `/schedule` handed to Claude Code would start an agent; `/cc <name>` runs
-  Claude Code's command meanwhile.
+  beside `/cost`, which is Claude Code's alias for it. The old names are
+  Claude Code's now: `/status` opens its settings dialog, and a habitual
+  `/fork` or `/schedule` starts an agent there.
 
 - **Related commands start alike**, so that Telegram's `/` menu, which filters
   on the start of a name, lists a family at once: `/botrestart`, `/botrebuild`,
   `/botversion` and `/botupdate` join `/botstatus` and `/botname`;
-  `/threaddelete`, `/threadcleanup` and `/threadkeep`; `/cron`, `/cronlist`
-  and `/crondelete`; `/branch`, `/branchaccept` and `/branchdecline`. `/sync`
-  is `/resend`, and `/ping` is no longer an alias of `/botstatus`. These old
-  names still run their command for now, after a line naming the new one. The
-  [commands page](site/src/content/docs/reference/commands.md#renamed-commands)
-  has the whole table. Entries below this one use the names of their time.
+  `/threaddelete`, `/threadcleanup` and `/threadkeep`; `/loop` and `/loops`;
+  `/branch`, `/branchaccept` and `/branchdecline`. `/sync`
+  is `/resend`, and `/ping` is no longer an alias of `/botstatus`. The old
+  names are gone: `/restartbot`, `/rebuildbot`, `/deletethread`, `/cleanup`,
+  `/keep`, `/accept`, `/decline`, `/schedules`, `/unschedule`, `/sync` and
+  `/ping`. Entries below this one use the names of their time.
 
 - **A copy of a conversation is a branch, not a fork.** Claude Code calls it
   that, and its `/fork` now starts a background agent. The button under every
@@ -288,8 +287,7 @@ reasoning — the commit bodies are the long form, this is the index.
 
 - **`/ping` is `/botstatus` now.** Claudegram's `/ping` answered "🏓 Pong!" and
   an uptime, which `/botstatus` already shows next to the version, memory and
-  Claude processes, and both answer mid-turn. `/ping` still works, as an alias,
-  and is off the `/` menu.
+  Claude processes, and both answer mid-turn.
 
 - **On macOS the screen can sleep while the bot runs.** The bot ran
   `caffeinate -di` from its first day, a habit from running Claudegram on a

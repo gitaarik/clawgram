@@ -100,7 +100,7 @@ button for each of the others. `/config` opens Claude Code's settings on its Con
 with Status and Usage one tap away. Its permission rules are a dialog of this kind too:
 
 ```
-/cc permissions
+/permissions
 ```
 
 That is Claude Code's `/permissions`, with a tab each for the rules that allow, ask and
@@ -108,10 +108,8 @@ deny. Tap **↓ — select** to move from the tabs into the list, then a rule to
 *Add a new rule…* and send the rule as a message.
 
 `/cc` runs Claude Code's command where the bot answers to the same name: `/cc model` is
-Claude Code's own model picker, `/cc usage` its usage dialog. `/permissions` needs it for
-now because the name was the bot's until the
-[renaming](../reference/commands.md#renamed-commands), and still answers with a pointer to
-`/gate`, the bot's command about its permission gate.
+Claude Code's own model picker, `/cc usage` its usage dialog. The bot's own permission
+gate is `/gate`.
 
 ## Messages that have to wait
 

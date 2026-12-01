@@ -27,7 +27,7 @@ const SNAPSHOT = {
   recordedAtMs: Date.now(),
 };
 
-const BOT_NAMES = new Set(['schedule', 'clear', 'model', 'compact']);
+const BOT_NAMES = new Set(['clear', 'model', 'compact']);
 
 describe('buildProjectCommandsMessage', () => {
   it('lists passthrough commands and names the shadowed ones separately', () => {
@@ -37,6 +37,7 @@ describe('buildProjectCommandsMessage', () => {
       snapshot: SNAPSHOT,
       botCommandNames: BOT_NAMES,
     });
+    assertEntitiesInBounds(msg);
     expect(spans(msg, 'code')).toContain('/code-review');
     expect(spans(msg, 'bold')).toContain('Skills:');
     expect(spans(msg, 'bold')).toContain('Shadowed by TeleCoder');
@@ -46,31 +47,6 @@ describe('buildProjectCommandsMessage', () => {
     expect(shadowedPart).toContain('/model');
     expect(shadowedPart).toContain('/clear');
     expect(spans(msg, 'code')).toContain('/cc clear');
-  });
-
-  it('names apart the ones the bot gave up in the renaming, which only point at the new name', () => {
-    const msg = buildProjectCommandsMessage({
-      directory: 'telecoder',
-      projectCommands: [],
-      snapshot: SNAPSHOT,
-      botCommandNames: BOT_NAMES,
-    });
-    assertEntitiesInBounds(msg);
-    expect(spans(msg, 'bold')).toContain('Renamed');
-    const [before, renamedPart] = msg.text.split('Renamed —');
-    expect(before).not.toContain('/schedule');
-    expect(renamedPart).toContain('/schedule');
-    expect(spans(msg, 'code')).toContain('/cc schedule');
-  });
-
-  it('has no renamed part when the bot holds none of those names', () => {
-    const msg = buildProjectCommandsMessage({
-      directory: 'telecoder',
-      projectCommands: [],
-      snapshot: SNAPSHOT,
-      botCommandNames: new Set(['clear']),
-    });
-    expect(spans(msg, 'bold')).not.toContain('Renamed');
   });
 
   it('sends names and descriptions verbatim, with no parse mode to escape for', () => {

@@ -70,14 +70,6 @@ describe('suggestCommands', () => {
     expect(suggestCommands('s', names, menu, 2).length).toBeLessThanOrEqual(2);
     expect(suggestCommands('loo', names, menu, 1).map((e) => e.command)).toEqual(['loop']);
   });
-
-  it('never suggests a name from before the renaming, though the bot still answers to it', () => {
-    const withOld = [...names, 'status', 'schedule', 'schedules', 'rebuildbot', 'cron'];
-    expect(suggestCommands('statu', withOld, menu)).toEqual([]);
-    expect(suggestCommands('sched', withOld, menu)).toEqual([]);
-    expect(suggestCommands('rebuildbo', withOld, menu)).toEqual([]);
-    expect(suggestCommands('cro', withOld, menu)).toEqual([]);
-  });
 });
 
 describe('searchCommands', () => {

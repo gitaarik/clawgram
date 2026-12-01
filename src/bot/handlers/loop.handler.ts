@@ -421,29 +421,3 @@ export async function handleLoopsCallback(ctx: Context): Promise<void> {
     message ? { reply_markup: { inline_keyboard: message.keyboard } } : undefined,
   ).catch(() => { /* unchanged or deleted */ });
 }
-
-/**
- * Stop a loop by id: what /crondelete and /unschedule still do under their
- * old names. /loops has a button per loop for it now.
- */
-export async function handleLoopDelete(ctx: Context): Promise<void> {
-  const keyInfo = getSessionKeyFromCtx(ctx);
-  if (!keyInfo) return;
-  const { sessionKey } = keyInfo;
-
-  const text = (ctx.message?.text ?? '').trim();
-  const id = text.replace(/^\/\w+(?:@\w+)?\s*/, '').trim();
-  if (!id) {
-    await handleLoops(ctx);
-    return;
-  }
-
-  const target = scheduler.getSchedule(id);
-  if (!target || target.sessionKey !== sessionKey) {
-    await replyFormatted(ctx, new EntityText().add('❌ No loop ').code(id).add(' in this chat.').build());
-    return;
-  }
-
-  scheduler.deleteSchedule(id);
-  await replyFormatted(ctx, new EntityText().add('✅ Stopped loop ').code(id).add('.').build());
-}

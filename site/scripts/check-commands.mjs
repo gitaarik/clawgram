@@ -13,10 +13,7 @@ const inCode = new Set([
   ...[...bot.matchAll(/\{ command: '([a-z_]+)'/g)].map((m) => m[1]),
 ]);
 const mentioned = new Set([...page.matchAll(/`\/([a-z_]+)/g)].map((m) => m[1]));
-// The table of renames at the end of the page lists names from before the
-// renaming, which the bot answers to but no longer registers by `cmd('…')`.
-const current = page.split('## Renamed commands')[0];
-const rows = new Set([...current.matchAll(/^\| `\/([a-z_]+)/gm)].map((m) => m[1]));
+const rows = new Set([...page.matchAll(/^\| `\/([a-z_]+)/gm)].map((m) => m[1]));
 
 const undocumented = [...inCode].filter((c) => !mentioned.has(c)).sort();
 const unknown = [...rows].filter((c) => !inCode.has(c)).sort();

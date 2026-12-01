@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Every command TeleCoder registers. `/commands` lists them in Telegram, and Telegram's own `/` menu shows the ones that apply to your setup (`/ccr` only with `CCR_ENABLED`, `/botrebuild` only in a source checkout). Related commands start alike, so typing `/bot`, `/thread`, `/loop` or `/branch` in Telegram lists the whole family. A name Claude Code uses is the bot's only where the bot's command does the same thing; [several commands were renamed](#renamed-commands) to get there. *Admin-only* matters on a shared bot: see [Sharing a bot](../guides/sharing.md). With one user, you are the admin.
+Every command TeleCoder registers. `/commands` lists them in Telegram, and Telegram's own `/` menu shows the ones that apply to your setup (`/ccr` only with `CCR_ENABLED`, `/botrebuild` only in a source checkout). Related commands start alike, so typing `/bot`, `/thread`, `/loop` or `/branch` in Telegram lists the whole family. A name Claude Code uses is the bot's only where the bot's command does the same thing; any other reaches Claude Code as typed. *Admin-only* matters on a shared bot: see [Sharing a bot](../guides/sharing.md). With one user, you are the admin.
 
 ## Session
 | Command | Description |
@@ -93,42 +93,3 @@ Every command TeleCoder registers. `/commands` lists them in Telegram, and Teleg
 
 Name a person by replying to one of their messages with the command; `@handle`
 works once the bot has seen them post, and a numeric user id always works.
-
-## Renamed commands
-
-Some commands had other names before. Typing an old name still gets you to the new one
-for now; the old names will be removed.
-
-Buttons did not get that grace. One on a message from before the renaming answers with
-*This button is from before an update and no longer works*: send the command again, or
-tap the button on a newer message.
-
-These names are Claude Code's, for a command that does something else. The bot gave them
-up so that they can mean in the chat what they mean in Claude Code. Until they are
-removed, the old name only answers with the new one, and `/cc <name>` runs Claude Code's:
-
-| Old name | Now | Claude Code's command of the old name |
-|----------|-----|----------------------------------------|
-| `/status` | `/info` | Version, account, model and MCP servers |
-| `/permissions` | `/gate` | The allow and deny rules |
-| `/fork` | `/branch` | Starts a background agent with the conversation |
-| `/schedule` | `/loop` | Scheduled remote agents |
-| `/project` | `/dir` | Sets the claude.ai Project |
-| `/recap` | `/history` | A one-line recap of the session |
-| `/statusline` | `/footer` | Sets up Claude Code's own status line |
-| `/version` | `/botversion` | The session's version, switched off in current releases |
-| `/update` | `/botupdate` | Restarts on a new version |
-| `/stop` | `/cancel` | Stops a background session |
-
-These changed so that related commands start alike and a name says what it acts on. The
-old name still runs the command, after a line naming the new one:
-
-| Old name | Now |
-|----------|-----|
-| `/accept`, `/decline` | `/branchaccept`, `/branchdecline` |
-| `/cron`, `/cronlist`, `/crondelete` | `/loop`, `/loops`, `/loops` |
-| `/schedules`, `/unschedule` | `/loops` |
-| `/restartbot`, `/rebuildbot` | `/botrestart`, `/botrebuild` |
-| `/deletethread`, `/cleanup`, `/keep` | `/threaddelete`, `/threadcleanup`, `/threadkeep` |
-| `/sync` | `/resend` |
-| `/ping` | `/botstatus` |

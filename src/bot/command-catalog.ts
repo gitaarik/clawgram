@@ -18,7 +18,6 @@ import { config } from '../config.js';
 import { isCheckout } from '../utils/install-mode.js';
 import { EntityText, type EntityMessage } from '../telegram/entities.js';
 import { isClaudeCommand } from '../claude/command-parser.js';
-import { isOldCommandName } from './renamed-commands.js';
 
 export interface CommandMenuEntry {
   command: string;
@@ -138,8 +137,7 @@ function typoBudget(token: string): number {
  * Commands a mistyped `/token` probably meant: a name the token is the start
  * of (`/thread` → `/threadkeep`, `/threaddelete`), or one within a couple of
  * edits (`/modle` → `/model`). Closest first, at most `limit`. Names outside
- * the menu (`/cost`, the alias of `/usage`) come with an empty description. A
- * name from before the renaming is never suggested: see renamed-commands.ts.
+ * the menu (`/cost`, the alias of `/usage`) come with an empty description.
  */
 export function suggestCommands(
   token: string,
@@ -150,7 +148,7 @@ export function suggestCommands(
   const typo = token.toLowerCase();
   if (!typo) return [];
   const described = new Map(entries.map((e) => [e.command, e.description]));
-  const candidates = new Set([...described.keys(), ...names].filter((name) => !isOldCommandName(name)));
+  const candidates = new Set([...described.keys(), ...names]);
   const scored: { name: string; score: number }[] = [];
   for (const name of candidates) {
     let score: number | undefined;

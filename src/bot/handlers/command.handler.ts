@@ -23,7 +23,6 @@ import { getSessionTopic } from './command/topic.js';
 import { describeSource } from './command/prefs-scope.js';
 import { describeRole } from './command/access.js';
 import { requireActiveSession } from './session-guard.js';
-import { RETIRED_COMMANDS } from '../renamed-commands.js';
 
 // Re-exported so the modules that already import from this file keep working
 // while the command handlers are split out domain by domain.
@@ -436,13 +435,7 @@ export function buildProjectCommandsMessage(input: {
     // A command TeleCoder registers never reaches Claude Code — grammY matches
     // it first — so listing it as passthrough would be a lie. Name them
     // separately instead, so nobody wonders why /model isn't Claude Code's picker.
-    //
-    // A name the bot gave up in the renaming is still held by it, but only
-    // answers with the new name, so those are named apart from the ones
-    // that run a command.
-    const held = snapshot.slashCommands.filter((n) => botCommandNames.has(n)).sort();
-    const shadowed = held.filter((n) => !Object.hasOwn(RETIRED_COMMANDS, n));
-    const renamed = held.filter((n) => Object.hasOwn(RETIRED_COMMANDS, n));
+    const shadowed = snapshot.slashCommands.filter((n) => botCommandNames.has(n)).sort();
     const passthrough = (names: string[]): string[] => names.filter((n) => !botCommandNames.has(n));
 
     const groups: Array<[string, string[]]> = [
@@ -465,17 +458,6 @@ export function buildProjectCommandsMessage(input: {
       line(commandList(shadowed));
       line();
       line((b) => b.add("For Claude Code's own, put ").code('/cc').add(' in front: ').code(`/cc ${shadowed[0]}`).add('.'));
-      line();
-    }
-
-    if (renamed.length > 0) {
-      line((b) => b.add('ℹ️ ').bold('Renamed')
-        .add(" — the bot's commands of these names have new ones, and for now the old name only says which:"));
-      line();
-      line(commandList(renamed));
-      line();
-      line((b) => b.add("The names are Claude Code's. Until the bot lets go of them, ").code('/cc')
-        .add(" runs Claude Code's: ").code(`/cc ${renamed[0]}`).add('.'));
       line();
     }
   } else {

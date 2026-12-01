@@ -71,7 +71,7 @@ import {
   handleVerbosityCallback,
 } from './handlers/command.handler.js';
 import { handleMessage, handleNativeCommand } from './handlers/message.handler.js';
-import { handleLoop, handleLoops, handleLoopsCallback, handleLoopDelete } from './handlers/loop.handler.js';
+import { handleLoop, handleLoops, handleLoopsCallback } from './handlers/loop.handler.js';
 import { handleBranchCallback, handleBranchAcceptCommand, handleBranchDeclineCommand, handleBranchCommand, handleSpinoffCommand, branchPastRunningTurnIntoThread } from './handlers/branch.handler.js';
 import { askBtw } from './handlers/command/btw.js';
 import { handleNewBot, handleManagedBotCreated } from './handlers/newbot.handler.js';
@@ -121,7 +121,6 @@ import { resolvePendingPoll } from '../claude/poll-user.js';
 import { captureSecretMessages, handleSecretCallback } from '../claude/secret-request.js';
 import { captureTypedAnswers } from '../claude/typed-answer.js';
 import { registerBotCommandName } from '../claude/command-parser.js';
-import { RETIRED_COMMANDS, renameNote, retiredCommand } from './renamed-commands.js';
 import { buildCommandMenu, setCommandCatalog } from './command-catalog.js';
 import { handleCommandFixCallback, initCommandFallback } from './handlers/command-fallback.js';
 import { withRunningNote } from './handlers/running-note.js';
@@ -352,30 +351,16 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
     registerBotCommandName(name, opts?.forwardsToAgent);
     bot.command(name, handler);
   };
-  // The names commands had before they were renamed (renamed-commands.ts).
-  // `formerly` keeps an old name doing its job behind a line that names the
-  // new one; `retired` is for a name Claude Code uses for something else,
-  // which only points at the new name. Neither goes through a literal
-  // `cmd('…')`, which is what the docs check reads the command list from.
-  const formerly = (old: string, handler: Parameters<typeof bot.command>[1]): void => {
-    registerBotCommandName(old);
-    bot.command(old, renameNote(old), handler);
-  };
-  const retired = (old: string): void => cmd(old, retiredCommand(old));
 
   // These commands fire BEFORE sequentialize so they bypass per-chat ordering.
   // This lets them interrupt, inspect, or restart even when a query is hung.
   cmd('cancel', handleCancel);
   cmd('info', withRunningNote(handleInfo));
   cmd('botversion', withRunningNote(handleBotVersion));
-  // Up here so the pointer answers mid-turn too, whichever command it was.
-  for (const old of Object.keys(RETIRED_COMMANDS)) retired(old);
   // Lifecycle and transport are admin-only: they act on every session in the
   // bot, not just the caller's.
   cmd('botrestart', adminOnly(handleBotRestart));
   cmd('botrebuild', adminOnly(handleBotRebuild));
-  formerly('restartbot', adminOnly(handleBotRestart));
-  formerly('rebuildbot', adminOnly(handleBotRebuild));
   // Access control is admin-only and bypasses sequentialize: a stranger
   // typically turns up mid-turn, and an admin should be able to wave them in
   // without waiting for whatever the group is already running to finish.
@@ -388,14 +373,11 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // busy thread can still be deleted. Admin-only: in a group it takes everyone's
   // messages with it.
   cmd('threaddelete', adminOnly(handleThreadDelete));
-  formerly('deletethread', adminOnly(handleThreadDelete));
   // Deletes other threads, never the one it's sent in, and leaves alone any
   // with a turn or messages going — so it has no reason to wait for this
   // thread's turn. Admin-only, like /threaddelete. /threadkeep only flips a mark.
   cmd('threadcleanup', adminOnly(handleThreadCleanup));
   cmd('threadkeep', handleThreadKeep);
-  formerly('cleanup', adminOnly(handleThreadCleanup));
-  formerly('keep', handleThreadKeep);
   // Sets an idea aside for after the turn, so it can't wait behind that turn. And
   // with nothing running, it's the one message that doesn't start one.
   cmd('later', withRunningNote(handleLater));
@@ -408,7 +390,6 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // or starts a turn stays behind sequentialize below.
   cmd('commands', withRunningNote(handleCommands));
   cmd('botstatus', withRunningNote(handleBotStatus));
-  formerly('ping', withRunningNote(handleBotStatus));
   cmd('history', withRunningNote(handleHistory));
   cmd('projectcommands', handleProjectCommands);
   cmd('tasks', handleTasks); // Read-only; must bypass queue so it works mid-stream
@@ -427,7 +408,6 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // definition includes hung or sluggish turns — gating it on sequentialize
   // would queue it behind the very turn the user wants to inspect.
   cmd('resend', handleResend);
-  formerly('sync', handleResend);
   // /tree and /prompts are read-only until a button is tapped, so they answer
   // mid-turn — "what did I just ask?" comes up while a long turn runs — and the
   // buttons that switch conversations refuse while a reply is running.
@@ -471,11 +451,6 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   cmd('proactive', handleLoop);
   cmd('loops', handleLoops);
   bot.callbackQuery(/^loops:/, handleLoopsCallback);
-  formerly('cron', handleLoop);
-  formerly('cronlist', handleLoops);
-  formerly('crondelete', handleLoopDelete);
-  formerly('schedules', handleLoops);
-  formerly('unschedule', handleLoopDelete);
   // /tasks inline-keyboard buttons (view/back/refresh) also need to bypass
   // sequentialize so they're responsive while a stream is active.
   bot.callbackQuery(/^tasks:/, handleTasksCallback);
@@ -598,8 +573,6 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   cmd('branch', handleBranchCommand);
   cmd('branchaccept', handleBranchAcceptCommand);
   cmd('branchdecline', handleBranchDeclineCommand);
-  formerly('accept', handleBranchAcceptCommand);
-  formerly('decline', handleBranchDeclineCommand);
 
   // The command line that carries a session on in a terminal. Not /teleport:
   // that name is Claude Code's own (send a session to the cloud, or resume one
