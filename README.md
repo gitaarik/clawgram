@@ -31,8 +31,8 @@ TeleCoder puts Claude Code inside them.
   private chats. Start a thread and you have a new session; run five tasks side by side and
   switch between them like chats.
 - **Branches.** `/branch` copies the conversation into a new thread; `/spinoff` splits a task off
-  with a compacted copy of the context; `/tree` draws the branches and lets you jump between
-  them.
+  with a compacted copy of the context (`/refocus` does that in place); `/tree` draws the
+  branches and lets you jump between them.
 - **The full CLI, not a subset.** TeleCoder drives the real `claude` TUI, so a project's
   `CLAUDE.md`, settings, skills and slash commands work as they do in your terminal, and its
   permission dialogs arrive as buttons. `/model`, `/effort`, `/compact`, `/context`, `/usage`,

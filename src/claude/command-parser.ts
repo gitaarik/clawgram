@@ -137,6 +137,7 @@ export function getAvailableCommands(): EntityMessage {
       '• `/context` - What fills the context window, as Claude Code reports it',
       '• `/usage` - Show usage limits and cost from Claude Code (also `/cost`, `/stats`)',
       '• `/compact` - Compact the context window (reports the token reduction)',
+      '• `/refocus <task>` - Compact around a task, then start on it (`/spinoff` does it in a new thread)',
       '• `/rewind` - Go back to an earlier prompt: restore the conversation, the code, or both (also `/undo`, `/checkpoint`)',
       '• `/cc <command>` - Run Claude Code\'s own command of that name, where the bot has one too (`/cc model`)',
       '• `/botstatus` - Show bot process status; answers mid-turn too',

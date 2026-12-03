@@ -412,6 +412,21 @@ export function takeBackAllQueued(api: Api, sessionKey: SessionKey, keep?: Queue
   return count;
 }
 
+/** Replays under way, by entry key, and whether each was dropped on the way. */
+const watchedReplays = new Map<string, boolean>();
+
+/** How many times each session was stopped, so a caller can tell a stop came in meanwhile. */
+const stops = new Map<SessionKey, number>();
+
+/**
+ * How many times the session has been stopped with /cancel, or by a message
+ * sent in place of its turn. A caller with more to send after a turn compares
+ * the count from before it, and a stop in between means the rest isn't wanted.
+ */
+export function stopCount(sessionKey: SessionKey): number {
+  return stops.get(sessionKey) ?? 0;
+}
+
 /**
  * What /cancel does to a session: drop what's waiting, withdraw a request for a
  * secret, stop taking messages as answers to a question, and stop the turn,
@@ -420,6 +435,7 @@ export function takeBackAllQueued(api: Api, sessionKey: SessionKey, keep?: Queue
  */
 export async function stopTurn(api: Api, sessionKey: SessionKey, keep?: QueuedMessage):
   Promise<{ stopped: boolean; dropped: number }> {
+  stops.set(sessionKey, stopCount(sessionKey) + 1);
   // First, because the turn ending is what would let them through.
   const takenBack = takeBackAllQueued(api, sessionKey, keep);
   // Before the turn, too: until the request is withdrawn, the next message
@@ -807,7 +823,9 @@ export const holdQueuedMessage: MiddlewareFn<Context> = async (ctx, next) => {
   if (entry.forClaude) await waitForClaude(entry);
 
   if (entry.takenBack || entry.parked) {
-    queued.delete(entryKey(entry.chatId, entry.messageId));
+    const key = entryKey(entry.chatId, entry.messageId);
+    queued.delete(key);
+    if (watchedReplays.has(key)) watchedReplays.set(key, true);
     const why = entry.takenBack ? 'taken back before it reached Claude' : 'set aside until its sender decides';
     console.log(`[Queued] Dropped message ${entry.messageId} in ${entry.sessionKey}: ${why}`);
     return;
@@ -1047,15 +1065,34 @@ function sendIntoThread(update: MessageUpdate, threadId: number): void {
  * apart: the message handler drops an id it has already seen as a retry.
  */
 export async function replayIntoThread(update: Update, threadId: number, changes: Partial<Message> = {}): Promise<void> {
-  if (!update.message || !botRef) return;
+  await replay(update, { ...changes, message_thread_id: threadId, is_topic_message: true } as Partial<Message>);
+}
+
+/**
+ * The same replay, in the chat or thread the update came from. False when the
+ * message never reached the handlers: taken back, or set aside, while it waited
+ * behind a turn. A caller with something to send after it, the way /refocus
+ * sends its task after the compact, sends nothing more then.
+ */
+export async function replayInPlace(update: Update, changes: Partial<Message> = {}): Promise<boolean> {
+  return replay(update, changes);
+}
+
+async function replay(update: Update, changes: Partial<Message>): Promise<boolean> {
+  if (!update.message || !botRef) return false;
   const copy = structuredClone(update) as MessageUpdate;
   Object.assign(copy.message, changes);
-  copy.message.message_thread_id = threadId;
-  (copy.message as { is_topic_message?: boolean }).is_topic_message = true;
   delete (copy.message as { reply_to_message?: unknown }).reply_to_message;
   copy.message.date = Math.floor(Date.now() / 1000);
   markAlreadyAddressed(copy);
-  await botRef.handleUpdate(copy);
+  const key = entryKey(copy.message.chat.id, copy.message.message_id);
+  watchedReplays.set(key, false);
+  try {
+    await botRef.handleUpdate(copy);
+    return watchedReplays.get(key) !== true;
+  } finally {
+    watchedReplays.delete(key);
+  }
 }
 
 async function handleBranchTap(ctx: Context, key: string): Promise<void> {

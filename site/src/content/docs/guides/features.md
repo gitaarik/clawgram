@@ -65,6 +65,7 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
   this one, or hands it to a sibling bot
 - `/spinoff <task>` splits a task off into a new thread, with the context compacted around it
   and the task as its first prompt
+- `/refocus <task>` does the same in this chat: compacts around the task, then starts on it
 - `/tree` draws the conversation's branch tree; tap a point to carry on that branch or branch
   from it
 - `/threaddelete` deletes a thread and ends its session. A thread deleted by hand is noticed

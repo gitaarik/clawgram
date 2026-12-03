@@ -65,7 +65,8 @@ Every command TeleCoder registers. `/commands` lists them in Telegram, and Teleg
 |---------|-------------|
 | `/context` | Claude Code's own `/context`: what fills the context window, by category, plus MCP tools and skills. It goes to the chat's Claude Code like a prompt, so it waits for a running turn |
 | `/usage` | Show usage limits and cost as Claude Code reports them — session/weekly limits on a subscription, dollar totals on API billing. `/cost` and `/stats` are the same command, as in Claude Code |
-| `/compact` | Compact the context window, reporting the token reduction |
+| `/compact [instructions]` | Compact the context window, reporting the token reduction. Text after it tells the summary what to keep, as in Claude Code |
+| `/refocus <task>` | Compact the context window around a task, then start on it, in one message. It waits behind a running turn like any message; taking it back or `/cancel` before the compact is done also drops the task. `/spinoff` does the same in a new thread and leaves this one as it is |
 | `/cc <command>` | Run Claude Code's own command of that name, where the bot has a command called the same: `/cc model` opens Claude Code's own model picker, `/cc usage` its usage dialog. Arguments go along. Claude Code's other commands need no `/cc` |
 | `/footer` | Toggle the footer that closes every reply (project, effort, model, context %). On by default (`STATUS_LINE_DEFAULT`), with the topic; your last prompts and a `claude --resume` command are sub-toggles |
 | `/botname [name\|reset]` | Rename the bot in Telegram. The name is kept per bot and wins over `BOT_NAME`; `reset` goes back to it. Telegram throttles renames hard, so a refused one is reported and sent again when the cooldown ends. Alone, shows the name Telegram has and any pending cooldown — admin-only |

@@ -88,6 +88,11 @@ a branch of the conversation as it was before the running turn, so you don't hav
 around that task, then starts on it, while this thread carries on. Send it as a reply to
 one of the bot's messages to spin off from that earlier point. Spinoffs need threads.
 
+When you don't need the full conversation any more, `/refocus <task>` does the same in this
+chat: it compacts the conversation around the task, then starts on it. That differs from a
+plain `/compact` followed by the task, because the summary is written for that task, so it keeps
+what the task needs and drops the rest.
+
 ## The tree
 
 `/tree` draws the conversation's branches:

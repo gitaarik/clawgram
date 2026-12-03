@@ -72,6 +72,7 @@ import {
 } from './handlers/command.handler.js';
 import { handleMessage, handleNativeCommand } from './handlers/message.handler.js';
 import { handleLoop, handleLoops, handleLoopsCallback } from './handlers/loop.handler.js';
+import { handleRefocus } from './handlers/refocus.handler.js';
 import { handleBranchCallback, handleBranchAcceptCommand, handleBranchDeclineCommand, handleBranchCommand, handleSpinoffCommand, branchPastRunningTurnIntoThread } from './handlers/branch.handler.js';
 import { askBtw } from './handlers/command/btw.js';
 import { handleNewBot, handleManagedBotCreated } from './handlers/newbot.handler.js';
@@ -383,6 +384,9 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   cmd('later', withRunningNote(handleLater));
   // Stops the turn and sends a message in its place, so it can't wait behind that turn.
   cmd('steer', handleSteer);
+  // Compacts around a task, then sends it. It only rewrites itself, and what it
+  // sends waits behind the turn like any message, so it needn't wait in here.
+  cmd('refocus', handleRefocus);
   // Read-only, with nothing a running turn could be disturbed by, so they answer
   // mid-turn rather than after it: a fixed list, a look at the bot process, a
   // re-read of the transcript, and one that asks a probe of its own rather

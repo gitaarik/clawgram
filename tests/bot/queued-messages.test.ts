@@ -53,6 +53,12 @@ vi.mock('../../src/claude/monitor-relay.js', async (importOriginal) => {
   };
 });
 
+// /refocus checks for a session before it sends anything; the suite has none.
+vi.mock('../../src/bot/handlers/session-guard.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/bot/handlers/session-guard.js')>()),
+  requireSession: async () => true,
+}));
+
 const {
   trackQueuedMessage,
   holdQueuedMessage,
@@ -67,6 +73,7 @@ const {
 } = await import('../../src/bot/middleware/queued-messages.js');
 const { queueRequest, setAbortController, isProcessing } = await import('../../src/claude/request-queue.js');
 const { handleCancel } = await import('../../src/bot/handlers/command.handler.js');
+const { handleRefocus, refocusCompactFocus } = await import('../../src/bot/handlers/refocus.handler.js');
 const { registerBotCommandName } = await import('../../src/claude/command-parser.js');
 const { config } = await import('../../src/config.js');
 
@@ -153,6 +160,7 @@ function makeBot(): Bot {
   b.command('cancel', handleCancel);
   b.command('later', handleLater);
   b.command('steer', handleSteer);
+  b.command('refocus', handleRefocus);
   b.callbackQuery(/^queued:/, handleQueuedCallback);
   b.on('edited_message', handleEditedMessage);
   initParkedMessages(b);
@@ -1567,6 +1575,99 @@ describe('sending a message in place of the turn', () => {
       expect(turns.get('first')!.cancelled).toBe(false);
       expect(textsSent()).toEqual([expect.stringContaining('/steer <text>')]);
     });
+  });
+});
+
+describe('/refocus', () => {
+  const compact = (task: string) => `/compact ${refocusCompactFocus(task)}`;
+  const NOTICE = '🎯 Compacting this conversation around the task, then starting on it.';
+
+  it('compacts around the task, then sends the task once the compact is over', async () => {
+    const id = send('/refocus write the migration');
+    await advance();
+
+    expect(acksFor(id).map((c) => c.payload.text)).toEqual([NOTICE]);
+    expect(started).toEqual([compact('write the migration')]);
+
+    turns.get(compact('write the migration'))!.release();
+    await advance();
+    expect(started).toEqual([compact('write the migration'), 'write the migration']);
+  });
+
+  it('waits behind a running turn like any message, with the ack on its notice', async () => {
+    send('first');
+    await advance();
+
+    send('/refocus write the migration');
+    await advance();
+    expect(started).toEqual(['first']);
+    // The notice is the first message the bot sent, and lends the compact its id.
+    expect(acksFor(5000).map((c) => c.payload.text)).toEqual(['⏳ Queued behind the running turn.']);
+
+    turns.get('first')!.release();
+    await advance();
+    expect(started).toEqual(['first', compact('write the migration')]);
+  });
+
+  it('sends no task after the compact was taken back', async () => {
+    send('first');
+    await advance();
+    send('/refocus write the migration');
+    await advance();
+
+    await tapTakeBack(5000);
+    turns.get('first')!.release();
+    await drain();
+
+    expect(started).toEqual(['first']);
+  });
+
+  it('sends no task after /cancel stopped the compact', async () => {
+    send('/refocus write the migration');
+    await advance();
+    expect(started).toEqual([compact('write the migration')]);
+
+    send('/cancel');
+    await advance();
+    expect(turns.get(compact('write the migration'))!.cancelled).toBe(true);
+    await drain();
+    expect(started).toEqual([compact('write the migration')]);
+  });
+
+  it('keeps the formatting of the task', async () => {
+    const entities: { type: string; offset: number; length: number }[] = [];
+    bot.on('message:text', () => {});
+    const original = bot.handleUpdate.bind(bot);
+    vi.spyOn(bot, 'handleUpdate').mockImplementation(async (update, ...rest) => {
+      const message = (update as { message?: { text?: string; entities?: typeof entities } }).message;
+      if (message?.text === 'use the new table') entities.push(...(message.entities ?? []));
+      return original(update, ...rest);
+    });
+    pending.push(bot.handleUpdate({
+      update_id: nextUpdateId++,
+      message: {
+        message_id: nextMessageId++,
+        date: Math.floor(Date.now() / 1000),
+        chat: { id: CHAT, type: 'private', first_name: 'u' },
+        from: { id: SENDER, is_bot: false, first_name: 'u' },
+        text: '/refocus use the new table',
+        entities: [
+          { type: 'bot_command', offset: 0, length: '/refocus'.length },
+          { type: 'code', offset: '/refocus use the '.length, length: 'new'.length },
+        ],
+      },
+    } as never));
+    await drain();
+
+    expect(entities).toEqual([{ type: 'code', offset: 'use the '.length, length: 'new'.length }]);
+  });
+
+  it('says how to use it when there is no task, and sends nothing', async () => {
+    send('/refocus');
+    await advance();
+
+    expect(started).toEqual([]);
+    expect(textsSent()).toEqual([expect.stringContaining('/refocus <task>')]);
   });
 });
 
