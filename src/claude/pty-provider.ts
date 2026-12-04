@@ -68,6 +68,7 @@ import {
 import { questionTimeoutMs } from './ask-user.js';
 import {
   ensurePermissionMode,
+  approvesPlan,
   modeClaudeChose,
   parsePermissionMode,
   permissionModeInfo,
@@ -1941,10 +1942,11 @@ export class PtyProvider implements Provider {
    * as the chat's choice so that it outlives the pty, which the idle reaper
    * and every restart replace without the chat seeing it.
    *
-   * Not on a bot with guests. There `/mode` is an admin's and is a ceiling:
-   * approving a plan can name a mode that asks less than the admin chose, and
-   * whoever taps that approval need not be an admin. Such a bot keeps putting
-   * every turn in the admin's mode, as all bots did before.
+   * Not on a bot with guests. There `/mode` is an admin's and is a ceiling,
+   * while `/plan` is anyone's to type and a dialog anyone's to answer: a
+   * permission prompt offers "Yes, and switch to accept edits" to whoever taps
+   * it. Such a bot keeps putting every turn in the admin's mode, as all bots
+   * did before.
    */
   private _adoptPermissionMode(session: PtySession, sessionKey: string): PermissionModeId | null {
     if (hasGuestUsers()) return null;
@@ -2098,8 +2100,34 @@ export class PtyProvider implements Provider {
     // not to believe it.
     session.dialogAnsweredAt = Date.now();
 
+    if (approvesPlan(outcome.steps)) this._afterPlanApproval(session, sessionKey);
+
     const rewind = rewindIn(outcome.steps);
     if (rewind) await this._afterRewind(session, sessionKey, ctx, stage, rewind);
+  }
+
+  /**
+   * A plan was just approved from the chat: plan mode is over, and the chat
+   * goes back to the mode it had before it. See approvesPlan for why the mode
+   * the approval names is not taken over instead.
+   *
+   * The session itself is in that mode now, and stays there for the turn that
+   * carries the plan out. Forgetting what the bot last applied is what keeps
+   * the next turn from reading it as a move of Claude Code's to adopt; the
+   * turn then starts by cycling to the chat's mode, as a first turn does.
+   *
+   * On a bot with guests nothing was adopted on the way into plan mode either,
+   * so there is nothing to put back: `/mode` is the admin's there.
+   */
+  private _afterPlanApproval(session: PtySession, sessionKey: string): void {
+    session.appliedMode = null;
+    if (hasGuestUsers()) return;
+    const restored = userPreferences.restoreModeBeforePlan(sessionKey);
+    const mode = restored === null ? userPreferences.getPermissionMode(sessionKey) : restored;
+    console.log(
+      `[PtyProvider] ${sessionKey}: plan approved — the chat stays in `
+      + `${mode ?? `its default (${defaultPermissionMode()})`} mode after this turn`,
+    );
   }
 
   /**

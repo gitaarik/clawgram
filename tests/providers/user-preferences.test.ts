@@ -349,3 +349,90 @@ describe('userPreferences levels', () => {
     expect(store.getModel('42:9')).toBe('sonnet');
   });
 });
+
+describe('the mode before plan mode', () => {
+  beforeEach(() => {
+    stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'telecoder-prefs-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  });
+
+  it('comes back when plan mode ends', async () => {
+    const store = await loadStore();
+    store.setPermissionMode(42, 'manual');
+    store.setPermissionMode(42, 'plan');
+
+    expect(store.restoreModeBeforePlan(42)).toBe('manual');
+    expect(store.getPermissionMode(42)).toBe('manual');
+  });
+
+  it('is the default for a chat that had chosen nothing', async () => {
+    const store = await loadStore();
+    store.setPermissionMode(42, 'plan');
+
+    expect(store.restoreModeBeforePlan(42)).toBeUndefined();
+    expect(store.getPermissionMode(42)).toBeUndefined();
+  });
+
+  it('survives a restart, and plan mode being set twice', async () => {
+    let store = await loadStore();
+    store.setPermissionMode(42, 'acceptEdits');
+    store.setPermissionMode(42, 'plan');
+    store.setPermissionMode(42, 'plan');
+
+    store = await loadStore();
+    expect(store.restoreModeBeforePlan(42)).toBe('acceptEdits');
+  });
+
+  it('changes nothing for a chat that is not in plan mode', async () => {
+    const store = await loadStore();
+    store.setPermissionMode(42, 'plan');
+    store.setPermissionMode(42, 'auto');
+
+    expect(store.restoreModeBeforePlan(42)).toBeNull();
+    expect(store.getPermissionMode(42)).toBe('auto');
+    // And the note went with the choice: a later plan mode starts from auto.
+    store.setPermissionMode(42, 'plan');
+    expect(store.restoreModeBeforePlan(42)).toBe('auto');
+  });
+
+  it('is forgotten by a reset to the default', async () => {
+    const store = await loadStore();
+    store.setPermissionMode(42, 'manual');
+    store.setPermissionMode(42, 'plan');
+    store.clearPermissionMode(42);
+    store.setPermissionMode(42, 'plan');
+
+    expect(store.restoreModeBeforePlan(42)).toBeUndefined();
+  });
+
+  it('goes to the default for a plan mode chosen on an older build', async () => {
+    writePrefs(prefsPath(), { 42: { permissionMode: 'plan', lastUpdated: '2026-01-01T00:00:00.000Z' } });
+    const store = await loadStore();
+
+    expect(store.restoreModeBeforePlan(42)).toBeUndefined();
+    expect(store.getPermissionMode(42)).toBeUndefined();
+  });
+
+  it('gives a thread its own mode back, and leaves the chat in the one it has', async () => {
+    const store = await loadStore();
+    store.setPermissionMode(42, 'manual');
+    store.setPermissionMode('42:7', 'plan');
+
+    expect(store.restoreModeBeforePlan('42:7')).toBe('manual');
+    expect(store.getPermissionMode('42:7')).toBe('manual');
+    expect(store.getPermissionMode(42)).toBe('manual');
+  });
+
+  it('takes a thread out of the plan mode it has from its chat', async () => {
+    const store = await loadStore();
+    store.setPermissionMode(42, 'acceptEdits');
+    store.setPermissionMode(42, 'plan');
+
+    expect(store.restoreModeBeforePlan('42:7')).toBe('acceptEdits');
+    expect(store.getPermissionMode('42:7')).toBe('acceptEdits');
+    expect(store.getPermissionMode(42)).toBe('plan');
+  });
+});

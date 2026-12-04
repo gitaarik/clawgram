@@ -38,6 +38,12 @@ const userPreferencesSchema = z.object({
     .nullable()
     .optional()
     .catch(undefined),
+  // The mode the scope ran in before plan mode became its mode, for the way
+  // back once a plan is approved. `default` is no choice at all.
+  modeBeforePlan: z
+    .enum(['manual', 'acceptEdits', 'auto', 'bypassPermissions', 'default'])
+    .optional()
+    .catch(undefined),
   showStatusLine: z.boolean().optional(),
   showTopicInStatusLine: z.boolean().optional(),
   showSessionInStatusLine: z.boolean().optional(),
@@ -223,12 +229,51 @@ class UserPreferencesManager {
     return this.get(scope, 'permissionMode');
   }
 
+  /**
+   * Plan mode is one a chat passes through: approving a plan ends it, and the
+   * chat then goes back to the mode it had (see restoreModeBeforePlan). So a
+   * change to plan keeps a note of the mode it replaces, and any other choice
+   * drops the note.
+   */
   setPermissionMode(scope: SettingsScope, mode: Value<'permissionMode'>): void {
-    this.patch(scope, { permissionMode: mode });
+    const was = this.getPermissionMode(scope);
+    if (mode !== 'plan') {
+      this.forgetModeBeforePlan(scope);
+      this.patch(scope, { permissionMode: mode });
+    } else if (was === 'plan') {
+      this.patch(scope, { permissionMode: mode });
+    } else {
+      this.patch(scope, { permissionMode: mode, modeBeforePlan: was ?? 'default' });
+    }
   }
 
   clearPermissionMode(scope: SettingsScope): void {
+    this.forgetModeBeforePlan(scope);
     this.unset(scope, 'permissionMode');
+  }
+
+  /**
+   * Put `scope` back in the mode it had before plan mode, and say which that
+   * is (undefined for the default). Null when the scope isn't in plan mode, and
+   * nothing changes. A plan mode with no note of what came before it, one
+   * chosen on an older build, goes back to the default.
+   */
+  restoreModeBeforePlan(scope: SettingsScope): Exclude<Value<'permissionMode'>, 'plan'> | undefined | null {
+    if (this.getPermissionMode(scope) !== 'plan') return null;
+    // A thread in the chat's plan mode has no note of its own; the chat's holds.
+    const holder = this.holder(scope, 'permissionMode');
+    const before = (holder === undefined ? undefined : this.data[holder]?.modeBeforePlan) ?? 'default';
+    if (before === 'default') {
+      this.clearPermissionMode(scope);
+      return undefined;
+    }
+    this.setPermissionMode(scope, before);
+    return before;
+  }
+
+  private forgetModeBeforePlan(scope: SettingsScope): void {
+    const entry = this.data[String(scope)];
+    if (entry) delete entry.modeBeforePlan;
   }
 
   getVerbosity(scope: SettingsScope): 'quiet' | 'normal' | 'verbose' | 'debug' | undefined {

@@ -8,13 +8,19 @@ reasoning — the commit bodies are the long form, this is the index.
 ### Fixed
 
 - **A mode Claude Code moves to itself stays.** `/plan` turns plan mode on,
-  Claude can enter it with a tool of its own, and approving a plan leaves it
-  for the mode the approval names. In a terminal each of those lasts. The bot
-  put the session back in the chat's `/mode` before every message, so plan
-  mode ended with the next one. A mode Claude Code moved to is now the chat's
-  mode, shown and changed by `/mode`, and kept across restarts. A bot with
-  guests is left as it was: there the mode an admin set is the one every turn
-  starts in.
+  and Claude can enter it with a tool of its own. In a terminal that lasts.
+  The bot put the session back in the chat's `/mode` before every message, so
+  plan mode ended with the next one. A mode Claude Code moved to is now the
+  chat's mode, shown and changed by `/mode`, and kept across restarts. A bot
+  with guests is left as it was: there the mode an admin set is the one every
+  turn starts in.
+
+- **Approving a plan puts the chat back in the mode it had before plan
+  mode.** A terminal offers "Yes, and use auto mode" under a plan. A session
+  the bot starts is offered "Yes, and switch to bypass permissions" in its
+  place, so a chat in auto mode could not approve a plan and stay in auto.
+  The mode the approval names holds for the turn that carries the plan out,
+  and the next message runs in the mode the chat had before `/plan`.
 
 - **A chat whose session has a name takes messages again.** Claude Code
   draws a session's name into the top border of its input box, and the bot

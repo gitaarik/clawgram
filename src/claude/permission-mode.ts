@@ -15,6 +15,7 @@
  * the pty goes through it, never through the id.
  */
 
+import type { DialogStep } from './modal-relay.js';
 import { tailLines } from './tui-state.js';
 
 export type PermissionModeId = 'manual' | 'acceptEdits' | 'plan' | 'auto' | 'bypassPermissions';
@@ -137,16 +138,17 @@ export interface AppliedMode {
  * The mode Claude Code moved the session to by itself since the bot last set
  * it, or null when it didn't.
  *
- * The mode is not only the bot's to change. `/plan` turns plan mode on, Claude
- * enters it with a tool of its own, and approving a plan leaves it for the
- * mode the approval names ("Yes, auto-accept edits", "Yes, and use auto
- * mode"). In a terminal each of those lasts. Here every turn used to start by
- * putting the session back in the chat's `/mode`, so plan mode ended with the
- * next message.
+ * The mode is not only the bot's to change. `/plan` turns plan mode on, and
+ * Claude enters it with a tool of its own. In a terminal each of those lasts.
+ * Here every turn used to start by putting the session back in the chat's
+ * `/mode`, so plan mode ended with the next message.
  *
  * A mode that differs from the one the bot established is one of those moves,
  * unless `/mode` has been used since: then `target` is no longer what the bot
  * applied, and the choice made in the chat is the newer of the two.
+ *
+ * Leaving plan mode by approving a plan from the chat is not one of them. See
+ * {@link approvesPlan}.
  */
 export function modeClaudeChose(
   applied: AppliedMode | null,
@@ -157,6 +159,35 @@ export function modeClaudeChose(
   if (onScreen === applied.mode) return null;
   if (target !== applied.target) return null;
   return onScreen;
+}
+
+/** The question Claude Code puts over the rows that answer a plan, as a line of its own. */
+const PLAN_APPROVAL = /^Claude has written up a plan\b.*\bproceed\?$/i;
+
+/**
+ * True when the answers a dialog was given approved a plan: one of the `Yes`
+ * rows under "Claude has written up a plan and is ready to execute. Would you
+ * like to proceed?".
+ *
+ * Each of those rows names the mode the session goes on in. In a terminal one
+ * of them is the mode the session had before plan mode ("Yes, and use auto
+ * mode"). A session started with `--dangerously-skip-permissions`, as every
+ * one of this bot's is, gets "Yes, and switch to BYPASS PERMISSIONS" in its
+ * place, next to "Yes, manually approve edits". So a chat that was in auto
+ * mode cannot approve a plan and stay there, and taking the row's mode over as
+ * the chat's own would leave it in bypass for good on one tap of the only
+ * plain Yes. The row's mode holds for the rest of the turn that carries the
+ * plan out, and the chat goes back to the mode it had before plan mode.
+ *
+ * "Tell Claude what to change" approves nothing, and plan mode stays on.
+ * Measured against Claude Code 2.1.330.
+ */
+export function approvesPlan(steps: DialogStep[]): boolean {
+  return steps.some(({ dialog, option }) => {
+    if (!option || !/^Yes\b/.test(option.text)) return false;
+    const prose = dialog.parts.flatMap((part) => (part.kind === 'text' ? part.lines : []));
+    return [dialog.title, ...prose].some((line) => PLAN_APPROVAL.test(line.trim()));
+  });
 }
 
 /** What the switcher needs from the pty, kept narrow so it can be tested. */

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   PERMISSION_MODES,
+  approvesPlan,
   ensurePermissionMode,
   modeClaudeChose,
   parsePermissionMode,
@@ -10,6 +11,8 @@ import {
   type ModePty,
   type PermissionModeId,
 } from '../../src/claude/permission-mode.js';
+
+import { parseModal } from '../../src/claude/tui-modal.js';
 
 const SEP = '─'.repeat(120);
 
@@ -196,5 +199,84 @@ describe('modeClaudeChose', () => {
   it('gives way to a /mode choice made since', () => {
     // Claude Code went to plan, then the chat picked manual: manual stands.
     expect(modeClaudeChose(applied, 'plan', 'manual')).toBeNull();
+  });
+});
+
+describe('approvesPlan', () => {
+  /** The dialog as a 2.1.332 pty started with the bypass flag drew it. */
+  const PLAN_DIALOG = [
+    '● Updated plan',
+    '  ⎿  /plan to preview',
+    '',
+    SEP,
+    ' Ready to code?',
+    '',
+    " Here is Claude's plan:",
+    '╌'.repeat(120),
+    ' Plan: create hello.txt',
+    '',
+    ' 1. Create hello.txt containing the single word hi, in the working directory.',
+    ' 2. Verify the file exists and its contents are hi.',
+    '╌'.repeat(120),
+    '',
+    SEP,
+    ' Claude has written up a plan and is ready to execute. Would you like to proceed?',
+    '',
+    ' ❯ 1. Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session',
+    '   2. Yes, manually approve edits',
+    '   3. Tell Claude what to change',
+    '      shift+tab to approve with this feedback',
+    '',
+    ' ctrl+g to edit in Vim · ~/.claude/plans/create-hello-file.md',
+  ].join('\n');
+
+  /** A Bash prompt in manual mode, which also has a row that opens with Yes. */
+  const BASH_DIALOG = [
+    SEP,
+    ' Bash command',
+    '',
+    '   echo "Claude has written up a plan and is ready to execute. Would you like to proceed?"',
+    '   Print a line',
+    '',
+    ' Do you want to proceed?',
+    ' ❯ 1. Yes',
+    '   2. Yes, and switch to accept edits (auto-approve file edits) for this session',
+    '   3. No',
+    '',
+    ' Esc to cancel · Tab to amend',
+  ].join('\n');
+
+  const answered = (screen: string, row: number) => {
+    const dialog = parseModal(screen)!;
+    return [{ dialog, label: dialog.options[row].label, option: dialog.options[row] }];
+  };
+
+  it('reads the plan dialog', () => {
+    const dialog = parseModal(PLAN_DIALOG)!;
+    expect(dialog.options.map((o) => o.text)).toEqual([
+      'Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session',
+      'Yes, manually approve edits',
+      'Tell Claude what to change',
+    ]);
+  });
+
+  it('is true for either Yes', () => {
+    expect(approvesPlan(answered(PLAN_DIALOG, 0))).toBe(true);
+    expect(approvesPlan(answered(PLAN_DIALOG, 1))).toBe(true);
+  });
+
+  it('is false for feedback, which leaves plan mode on', () => {
+    expect(approvesPlan(answered(PLAN_DIALOG, 2))).toBe(false);
+  });
+
+  it('is false for a Yes to another dialog, whatever its command says', () => {
+    expect(approvesPlan(answered(BASH_DIALOG, 0))).toBe(false);
+    expect(approvesPlan(answered(BASH_DIALOG, 1))).toBe(false);
+  });
+
+  it('is false for a dialog answered with a key or a typed note', () => {
+    const dialog = parseModal(PLAN_DIALOG)!;
+    expect(approvesPlan([{ dialog, label: 'Esc — cancel' }])).toBe(false);
+    expect(approvesPlan([])).toBe(false);
   });
 });

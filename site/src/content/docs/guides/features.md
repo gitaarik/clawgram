@@ -22,8 +22,9 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
   with `!` and Claude sees the output, as in the terminal
 - Model and effort pickers (`/model`, `/effort`) for one thread, new threads, every thread
   in a chat, or everywhere ([how](threads-and-branches.md#model-and-effort))
-- `/mode` sets how much Claude asks before acting, from manual to bypass, and follows a
-  mode Claude Code moves to itself, such as `/plan` or an approved plan
+- `/mode` sets how much Claude asks before acting, from manual to bypass. It follows Claude
+  Code into plan mode (`/plan`), and an approved plan puts the chat back in the mode it had
+  before
 - `/compact`, `/context` and `/usage`, as in the CLI, and `/projectcommands` lists every slash
   command a project has
 - `/cc <command>` runs Claude Code's own command where the bot has one of the same name:

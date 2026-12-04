@@ -720,7 +720,7 @@ export async function handlePermissionMode(ctx: Context): Promise<void> {
 
   const arg = (ctx.message?.text || '').split(' ').slice(1).join(' ').trim();
 
-  // A mode Claude Code moved to itself (/plan, an approved plan) becomes the
+  // A mode Claude Code moved to itself (/plan, or its own tool) becomes the
   // chat's before anything is shown or set, so the menu names the mode the
   // session is in and a choice made here is the newer of the two.
   getPtyProvider().adoptPermissionMode(sessionKey);

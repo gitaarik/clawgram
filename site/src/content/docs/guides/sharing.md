@@ -189,8 +189,8 @@ the bot. `/members` is readable by anyone who can prompt.
 
 On a bot with guests, the mode an admin set with `/mode` is the one every turn
 starts in. Claude Code can move to another mode during a turn, for instance when
-a plan is approved, and on a bot without guests that mode stays. Here it lasts
-for that turn only, since whoever approves a plan need not be an admin.
+someone types `/plan`, and on a bot without guests that mode stays. Here it lasts
+for that turn only, since `/plan` is anyone's to type and `/mode` is an admin's.
 
 ## A real boundary: its own Unix account
 
