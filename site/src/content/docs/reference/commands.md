@@ -70,7 +70,7 @@ Every command TeleCoder registers. `/commands` lists them in Telegram, and Teleg
 | `/cc <command>` | Run Claude Code's own command of that name, where the bot has a command called the same: `/cc model` opens Claude Code's own model picker, `/cc usage` its usage dialog. Arguments go along. Claude Code's other commands need no `/cc` |
 | `/footer` | Toggle the footer that closes every reply (project, effort, model, context %). On by default (`STATUS_LINE_DEFAULT`), with the topic; your last prompts and a `claude --resume` command are sub-toggles |
 | `/botname [name\|reset]` | Rename the bot in Telegram. The name is kept per bot and wins over `BOT_NAME`; `reset` goes back to it. Telegram throttles renames hard, so a refused one is reported and sent again when the cooldown ends. Alone, shows the name Telegram has and any pending cooldown — admin-only |
-| `/topic` | Set or clear the conversation topic |
+| `/topic` | Set or clear the conversation topic. A topic you set is the Claude Code session's name too, as `/rename` sets it, and `/rename` sets the topic |
 | `/tasks` | List active background tasks, with details per task, a task's output so far, and Claude Code's own `/tasks` view with a button per row. `/bashes` is the same command, as in Claude Code |
 | `/shells` | List and kill OS-level background shells from the PTY session |
 | `/gate` | Show the permission-gate state, your role, and the patterns it enforces — admin-only |

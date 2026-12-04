@@ -35,6 +35,8 @@ import { onAsyncToolArmed, markTurnStart, markTurnEnd, markSelfTurnInterrupted, 
 import { relayUpdateBanner, scrapeUpdateBanner } from './update-banner-relay.js';
 import { gateToolCall, isPermissionGateEnabled, ALLOW_MARKER, DENY_MARKER_START, DENY_MARKER_END } from './permission-gate.js';
 import { sanitizeError } from '../utils/sanitize.js';
+import { isRenameCommand, renameCommand, renamedTo } from './session-name.js';
+import { setSessionTopic } from '../bot/handlers/command/topic-store.js';
 import {
   buildSettingsJson,
   buildMcpConfigJson,
@@ -561,6 +563,8 @@ interface PtySession {
    * itself. See modeClaudeChose.
    */
   appliedMode: AppliedMode | null;
+  /** A turn is being run on this pty, from before its prompt is typed until it has settled. */
+  inTurn: boolean;
 }
 
 function transcriptSavingDisabled(screenText: string): boolean {
@@ -586,6 +590,11 @@ export class PtyProvider implements Provider {
    * the usage footer.
    */
   private usageCache = new Map<string, AgentUsage>();
+  /**
+   * A `/rename` that `/topic` asked for while there was no input box free to
+   * type it at, and the session it was meant for. See renameSession.
+   */
+  private heldRenames = new Map<string, { command: string; claudeSessionId: string | undefined }>();
 
   constructor() {
     // Claude Code's /cd moved a live pty's session: it runs in the new
@@ -932,6 +941,10 @@ export class PtyProvider implements Provider {
       text = 'ℹ️ Nothing to compact — the context is already small enough.';
     }
 
+    // `/rename` named the session, and the chat's topic is the same name.
+    const renamed = renamedTo(message, text);
+    if (renamed) setSessionTopic(sessionKey, renamed);
+
     return {
       text,
       toolsUsed: [], // PTY provider does not have tool usage information
@@ -1132,11 +1145,13 @@ export class PtyProvider implements Provider {
     }
     abortSignal?.addEventListener('abort', abortHandler);
 
+    session.inTurn = true;
     try {
       if (await this._awaitReady(session, sessionKey, options, abortSignal) === 'aborted') {
         return this._getScreenText(session);
       }
       this._maybeRelayUpdateBanner(session, sessionKey);
+      await this._typeHeldRename(session, sessionKey, prompt);
       await this._applyPermissionMode(session, sessionKey);
       await this._clearAfterEsc(session);
 
@@ -1261,6 +1276,7 @@ export class PtyProvider implements Provider {
       session.turnRelay = { sessionKey, options };
       return await this._awaitEndOfTurn(session);
     } finally {
+      session.inTurn = false;
       this._stopStream(session);
       session.turnRelay = null;
       if (abortKillTimer) clearTimeout(abortKillTimer);
@@ -1499,6 +1515,7 @@ export class PtyProvider implements Provider {
       dialogClosedThisTurn: false,
       rewound: null,
       appliedMode: null,
+      inTurn: false,
     };
 
     term.onData((chunk: string) => this._onData(session, chunk));
@@ -2225,6 +2242,69 @@ export class PtyProvider implements Provider {
       await new Promise((r) => setTimeout(r, 50));
     }
     return false;
+  }
+
+  /**
+   * Give this chat's Claude Code session the name `/topic` just gave the chat,
+   * by typing `/rename <name>` at it. See session-name.ts.
+   *
+   * Now, when claude is sitting at its input box with no turn on it. Otherwise
+   * the name is held and typed at the start of the next turn, ahead of its
+   * prompt: the keyboard is the turn's while one runs, and a chat whose claude
+   * was reaped for being idle has none to type at until a message starts one.
+   * A name held for a session that has since been replaced (`/clear`, a
+   * resume) is dropped there, and so is one a restart of the bot came before.
+   */
+  async renameSession(sessionKey: string, name: string): Promise<'renamed' | 'held' | 'no-name'> {
+    const command = renameCommand(name);
+    if (!command) return 'no-name';
+    const session = this.sessions.get(sessionKey);
+    const idle = session && !session.inTurn && !session.endOfTurnResolver
+      && this._hasInputBox(session) && !isGenerating(this._getScreenText(session));
+    if (!session || !idle) {
+      this.heldRenames.set(sessionKey, {
+        command,
+        claudeSessionId: sessionManager.getSession(sessionKey)?.claudeSessionId,
+      });
+      return 'held';
+    }
+    this.heldRenames.delete(sessionKey);
+    session.inTurn = true;
+    try {
+      await this._typeRename(session, command);
+    } finally {
+      session.inTurn = false;
+    }
+    return 'renamed';
+  }
+
+  /** Type a rename `/topic` left for this turn, unless the turn is a rename itself. */
+  private async _typeHeldRename(session: PtySession, sessionKey: string, prompt: string): Promise<void> {
+    const held = this.heldRenames.get(sessionKey);
+    if (!held) return;
+    this.heldRenames.delete(sessionKey);
+    if (isRenameCommand(prompt)) return;
+    if (held.claudeSessionId !== undefined && held.claudeSessionId !== session.claudeSessionId) return;
+    await this._typeRename(session, held.command);
+  }
+
+  /**
+   * Type `/rename <name>` at an input box nothing else is using, and wait for
+   * the line it prints. Claude Code runs it on the spot, without a turn of the
+   * model's, and a session's name does not change how its input box is read
+   * (tui-state.ts, isBoxTop).
+   */
+  private async _typeRename(session: PtySession, command: string): Promise<void> {
+    try {
+      await this._clearAfterEsc(session);
+      session.term.write(`\x1b[200~${command}\x1b[201~`);
+      await new Promise((r) => setTimeout(r, OVERLAY_PASTE_SETTLE_MS));
+      session.term.write('\r');
+      await new Promise((r) => setTimeout(r, OVERLAY_PASTE_SETTLE_MS));
+      await this._waitQuiet(session, OVERLAY_IDLE_MS, OVERLAY_MAX_MS);
+    } catch (err) {
+      console.warn(`[PtyProvider] couldn't type "${command.split(' ')[0]}":`, sanitizeError(err));
+    }
   }
 
   /**

@@ -171,7 +171,7 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - A live status message while Claude works: what's running and for how long, in the reply
   and then at the bottom of the action log, with four verbosity tiers (`/verbosity`)
 - Claude Code's task list as a live card
-- `/topic` sets the conversation topic shown in the footer and as the thread's name; `/botname` renames the bot in Telegram, without a trip to BotFather
+- `/topic` sets the conversation topic shown in the footer and as the thread's name, and names the Claude Code session with it, as `/rename` does the other way round; `/botname` renames the bot in Telegram, without a trip to BotFather
 - Inline keyboards for settings
 
 ## Files and uploads

@@ -16,6 +16,14 @@ reasoning — the commit bodies are the long form, this is the index.
   own words, as the *Type something* row does. `telecoder_ask_user` stays,
   for questions with more than four options.
 
+- **`/rename` and `/topic` name the same thing.** `/rename` named the
+  Claude Code session and left the chat's topic and the thread's name as they
+  were, and `/topic` did the reverse. `/rename <name>` now sets the topic to
+  the name Claude Code gave the session, a bare `/rename` included, and
+  `/topic <name>` types `/rename <name>` at Claude Code: at once when it is
+  idle, otherwise ahead of the next message. A topic the bot or Claude sets
+  on its own does not rename the session.
+
 - **A message under a plan says what to change.** It is typed into the
   plan's *Tell Claude what to change* row and sent, and plan mode stays on.
 

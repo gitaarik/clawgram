@@ -31,6 +31,11 @@ type yourself is never overwritten. Group topics keep the names you give them.
 The topic comes from a quick Haiku call on each message. Turn that off with
 `AUTO_TOPIC_HAIKU=false`, or set the topic yourself with `/topic`.
 
+A topic you set with `/topic` is also the name of the Claude Code session, the one
+`claude --resume` and `/resume` list it under, as if you had typed `/rename` with it. And
+`/rename` sets the topic, so the thread and the status line follow. A topic the bot picks
+on its own does not rename the session.
+
 ## Model and effort
 
 `/model` and `/effort` reach as far as you ask. Picking from the menu, or a bare
