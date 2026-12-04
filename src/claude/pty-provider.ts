@@ -37,6 +37,7 @@ import { gateToolCall, isPermissionGateEnabled, ALLOW_MARKER, DENY_MARKER_START,
 import { sanitizeError } from '../utils/sanitize.js';
 import { isRenameCommand, renameCommand, renamedTo } from './session-name.js';
 import { setSessionTopic } from '../bot/handlers/command/topic-store.js';
+import { midTurnHookAnswer } from './mid-turn-messages.js';
 import {
   buildSettingsJson,
   buildMcpConfigJson,
@@ -3012,7 +3013,11 @@ registerIpcHandler('/hook/postToolUse', (turn, body) => {
     const claudeTaskId = String(toolInput.task_id ?? '');
     if (claudeTaskId) onTaskStopped(turn.sessionKey, claudeTaskId);
   }
-  if (turn.selfStarted) return { ok: true };
+  // A message sent while this turn ran goes to Claude now, with the tool's
+  // result, whoever started the turn. See mid-turn-messages.ts.
+  const startedBy = (turn.options as { telegramCtx?: Context }).telegramCtx?.from?.id;
+  const handOver = midTurnHookAnswer(turn.sessionKey, startedBy, body);
+  if (turn.selfStarted) return handOver ?? { ok: true };
 
   turn.onToolEnd?.();
   fireAndForget('onToolEnd', () => turn.options.onToolEnd?.());
@@ -3039,7 +3044,7 @@ registerIpcHandler('/hook/postToolUse', (turn, body) => {
     };
     fireAndForget('onToolResult', () => turn.options.onToolResult?.(event));
   }
-  return { ok: true };
+  return handOver ?? { ok: true };
 }, { betweenTurns: true });
 
 registerIpcHandler('/hook/postToolUseFailure', (turn, body) => {

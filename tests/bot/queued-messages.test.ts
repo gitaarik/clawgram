@@ -75,6 +75,8 @@ const { queueRequest, setAbortController, isProcessing } = await import('../../s
 const { handleCancel } = await import('../../src/bot/handlers/command.handler.js');
 const { handleRefocus, refocusCompactFocus } = await import('../../src/bot/handlers/refocus.handler.js');
 const { registerBotCommandName } = await import('../../src/claude/command-parser.js');
+const { midTurnHookAnswer, midTurnNote, HOOK_ANSWER_PREFIX } = await import('../../src/claude/mid-turn-messages.js');
+const roster = await import('../../src/utils/admins.js');
 const { config } = await import('../../src/config.js');
 
 const CHAT = 42;
@@ -305,7 +307,7 @@ describe('a message sent during a turn', () => {
 
     expect(started).toEqual(['first']);
     const [ack] = acksFor(second);
-    expect(ack?.payload.text).toBe('⏳ Queued behind the running turn.');
+    expect(ack?.payload.text).toBe('⏳ Queued behind the running turn. Claude reads it at its next step, if the turn has one.');
     expect(ack?.payload.reply_markup).toEqual({
       inline_keyboard: [
         [
@@ -741,7 +743,7 @@ describe('setting a message aside', () => {
     await advance();
 
     expect(started).toEqual(['first', 'third']);
-    expect(textsSent().filter((text) => text === '⏳ Queued behind the running turn.')).toHaveLength(2);
+    expect(textsSent().filter((text) => text === '⏳ Queued behind the running turn. Claude reads it at its next step, if the turn has one.')).toHaveLength(2);
 
     turns.get('third')!.release();
     await advance();
@@ -1212,7 +1214,7 @@ describe('a turn Claude started itself', () => {
 
     expect(started).toEqual([]);
     expect(isProcessing(String(CHAT))).toBe(false);
-    expect(acksFor(id)[0]?.payload.text).toBe('⏳ Queued behind a turn Claude started itself.');
+    expect(acksFor(id)[0]?.payload.text).toBe('⏳ Queued behind a turn Claude started itself. Claude reads it at its next step, if the turn has one.');
 
     fx.pty.isSessionGenerating = () => false;
     await advance();
@@ -1291,7 +1293,7 @@ describe('a turn no update started, like a /cron fire', () => {
     await advance();
 
     expect(started).toEqual(['[scheduled]']);
-    expect(acksFor(id)[0]?.payload.text).toBe('⏳ Queued behind the running turn.');
+    expect(acksFor(id)[0]?.payload.text).toBe('⏳ Queued behind the running turn. Claude reads it at its next step, if the turn has one.');
 
     turns.get('[scheduled]')!.release();
     await advance();
@@ -2130,7 +2132,7 @@ describe('asking a waiting message some other way', () => {
     await tapButton(`queued:branch:${id}`, { ackId: 5000 });
 
     expect(callsTo('editMessageText').at(-1)?.payload).toMatchObject({
-      text: '⏳ Queued behind the running turn.\n🌱 Could not open a new thread.',
+      text: '⏳ Queued behind the running turn. Claude reads it at its next step, if the turn has one.\n🌱 Could not open a new thread.',
     });
     expect((callsTo('editMessageText').at(-1)?.payload.reply_markup as { inline_keyboard: unknown[][] }).inline_keyboard)
       .toHaveLength(3);
@@ -2166,5 +2168,147 @@ describe('asking a waiting message some other way', () => {
     turns.get('first')!.release();
     await advance();
     expect(started).toEqual(['first', 'second']);
+  });
+});
+
+describe("a message Claude can read at its next step", () => {
+  /** What the PostToolUse hook is answered with for this chat's turn. */
+  const hook = (body: Record<string, unknown> = {}, startedBy: number | undefined = SENDER) =>
+    midTurnHookAnswer(String(CHAT), startedBy, { tool_name: 'Bash', ...body });
+  const handedOver = (answer: ReturnType<typeof hook>) => answer?.hookSpecificOutput.additionalContext;
+
+  it('is handed over when a tool finishes, and never starts a turn of its own', async () => {
+    send('first');
+    await advance();
+    const id = send('wrong branch, use main');
+    await advance();
+
+    const answer = hook();
+    expect(handedOver(answer)).toBe(midTurnNote(['wrong branch, use main']));
+    expect(handedOver(answer)).toContain('The user sent a new message while you were working:\n\nwrong branch, use main');
+    // The wrapper prints an answer by how it opens (pty-spawn-config.ts).
+    expect(JSON.stringify(answer).startsWith(HOOK_ANSWER_PREFIX)).toBe(true);
+    await advance();
+    // Its ack says so and keeps no buttons.
+    expect(edits()).toContain('📨 Passed to Claude, in the turn that was running.');
+    expect(callsTo('editMessageText').at(-1)?.payload.reply_markup).toEqual({ inline_keyboard: [] });
+
+    // Handed over once.
+    expect(hook()).toBeNull();
+
+    turns.get('first')!.release();
+    await advance();
+    expect(started).toEqual(['first']);
+    // And the note stays, where a message let through has its ack taken down.
+    expect(callsTo('deleteMessage')).toEqual([]);
+    expect(acksFor(id)).toHaveLength(1);
+  });
+
+  it('goes as the next prompt when the turn calls no further tool', async () => {
+    send('first');
+    await advance();
+    send('second');
+    await advance();
+
+    turns.get('first')!.release();
+    await advance();
+    expect(started).toEqual(['first', 'second']);
+  });
+
+  it('posts the note straight away for a message handed over before its ack was due', async () => {
+    send('first');
+    await advance();
+    const id = send('second');
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(handedOver(hook())).toContain('second');
+    await advance();
+    expect(acksFor(id).map((c) => c.payload.text)).toEqual(['📨 Passed to Claude, in the turn that was running.']);
+    expect(acksFor(id)[0].payload.reply_markup).toEqual({ inline_keyboard: [] });
+  });
+
+  it('hands over several in the order they came', async () => {
+    send('first');
+    await advance();
+    send('one');
+    send('two');
+    await advance();
+
+    expect(handedOver(hook())).toBe(midTurnNote(['one', 'two']));
+    expect(midTurnNote(['one', 'two'])).toContain('The user sent new messages while you were working:\n\none\n\ntwo');
+  });
+
+  it('is not handed to a subagent, whose tool calls are not the conversation', async () => {
+    send('first');
+    await advance();
+    send('second');
+    await advance();
+
+    expect(hook({ agent_id: 'afd8fdc1cbbbbf94c', agent_type: 'general-purpose' })).toBeNull();
+    expect(handedOver(hook())).toContain('second');
+  });
+
+  it('leaves a taken-back message and one set aside where they are', async () => {
+    send('first');
+    await advance();
+    const taken = send('taken back');
+    const aside = send('set aside');
+    await advance();
+    await tapTakeBack(taken);
+    await tapButton(`queued:park:${aside}`);
+
+    expect(hook()).toBeNull();
+  });
+
+  it('does not jump the line: a command ahead of it keeps it waiting', async () => {
+    send('first');
+    await advance();
+    send('/clear');
+    send('now do the other thing');
+    await advance();
+
+    expect(hook()).toBeNull();
+  });
+
+  it('leaves a slash command typed at Claude, and a ! line, for the end of the turn', async () => {
+    send('first');
+    await advance();
+    send('/compact');
+    await advance();
+    expect(hook()).toBeNull();
+  });
+
+  it('refuses a tap on a message Claude already has', async () => {
+    send('first');
+    await advance();
+    const id = send('second');
+    await advance();
+    hook();
+
+    await tapTakeBack(id);
+    await tapButton(`queued:park:${id}`);
+    await tapButton(`queued:steer:${id}`);
+    expect(answers()).toEqual(['Claude already has it.', 'Claude already has it.', 'Claude already has it.']);
+    // And /cancel leaves it be: stopping the turn doesn't take it back.
+    send('/cancel');
+    await advance();
+    expect(edits()).not.toContain('🛑 Cancelled before it reached Claude.');
+  });
+
+  it("on a bot with guests, adds only the starter's messages and an admin's to a turn", async () => {
+    vi.spyOn(roster, 'hasGuestUsers').mockReturnValue(true);
+    vi.spyOn(roster, 'isAdmin').mockImplementation((id) => id === SENDER);
+    send('first', { from: STRANGER });
+    await advance();
+    send('from another guest', { from: 77 });
+    await advance();
+    // The turn is the stranger's: another guest's message waits for its end.
+    expect(hook({}, STRANGER)).toBeNull();
+
+    turns.get('first')!.release();
+    await advance();
+    send('from the admin', { from: SENDER });
+    await advance();
+    expect(handedOver(hook({}, 77))).toContain('from the admin');
   });
 });

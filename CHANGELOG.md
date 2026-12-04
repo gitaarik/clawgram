@@ -16,6 +16,19 @@ reasoning — the commit bodies are the long form, this is the index.
   own words, as the *Type something* row does. `telecoder_ask_user` stays,
   for questions with more than four options.
 
+- **A message sent mid-turn reaches Claude at its next step.** In a
+  terminal, a message typed while Claude works is read as soon as the tool it
+  is running finishes. Through the bot it waited for the end of the turn,
+  however long that was. A plain text message now goes to Claude with the
+  next tool result of the running turn, a turn Claude started itself
+  included, and its notice changes to *📨 Passed to Claude, in the turn that
+  was running.* A turn that runs no further tool leaves it queued as the next
+  prompt, as before, and until Claude has it the notice's buttons (take back,
+  ask me after, `/btw`, branch, interrupt) work as they did. Voice notes,
+  files and commands still wait for the turn's end, and nothing overtakes a
+  message ahead of it in line. On a bot with guests, only the person whose
+  turn it is and the admins can add to it.
+
 - **`/rename` and `/topic` name the same thing.** `/rename` named the
   Claude Code session and left the chat's topic and the thread's name as they
   were, and `/topic` did the reverse. `/rename <name>` now sets the topic to

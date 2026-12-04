@@ -15,6 +15,7 @@
  */
 
 import * as fs from 'fs';
+import { HOOK_ANSWER_PREFIX } from './mid-turn-messages.js';
 import * as os from 'os';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
@@ -143,6 +144,16 @@ export function buildSettingsJson(ipcPort: number): string {
     `--data-binary @- 'http://127.0.0.1:${ipcPort}/hook/${eventName}'`;
   const hookCommand = (eventName: string) => `${curl(eventName)} >/dev/null 2>&1; exit 0`;
 
+  // PostToolUse is where a message sent mid-turn reaches Claude (see
+  // mid-turn-messages.ts). The bot answers this hook with the JSON Claude Code
+  // reads `additionalContext` from, and the wrapper prints that answer and no
+  // other: the plain ack stays unprinted, as every observing hook's is. It
+  // exits 0 whatever happened, and the timeout keeps a bot that is down from
+  // holding up a tool that has already run.
+  const postToolUseCommand =
+    `RESP=$(${curl('postToolUse', ' --max-time 5')} 2>/dev/null); ` +
+    `case "$RESP" in '${HOOK_ANSWER_PREFIX}'*) printf '%s' "$RESP" ;; esac; exit 0`;
+
   // PreToolUse needs a richer wrapper: it is the permission gate. The marker
   // protocol: if the IPC response body contains DENY_MARKER_START + <reason> +
   // DENY_MARKER_END, exit 2 (claude code's signal for "block this tool, feed
@@ -177,7 +188,7 @@ export function buildSettingsJson(ipcPort: number): string {
     ...(hasAcceptedBypassWarning() ? { skipDangerousModePermissionPrompt: true } : {}),
     hooks: {
       PreToolUse: [{ hooks: [{ type: 'command', command: preToolUseCommand, timeout: hookTimeoutSeconds() }] }],
-      PostToolUse: [{ hooks: [{ type: 'command', command: hookCommand('postToolUse') }] }],
+      PostToolUse: [{ hooks: [{ type: 'command', command: postToolUseCommand }] }],
       PostToolUseFailure: [{ hooks: [{ type: 'command', command: hookCommand('postToolUseFailure') }] }],
       Stop: [{ hooks: [{ type: 'command', command: hookCommand('stop') }] }],
       // Claude Code's /cd moves the session; the bot follows (session-move.ts).

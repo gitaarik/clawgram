@@ -76,6 +76,14 @@
  * on side by side. Either way it leaves the line, as a taken-back message does.
  * What does the asking lives with the handlers, which hand it in through
  * `setQueuedDiverters`, so this file doesn't pull in the agent.
+ *
+ * And a message doesn't always wait for the turn's end. In a terminal one
+ * typed while Claude works reaches it when the tool it is running finishes,
+ * and so does a plain text message here: the turn's next PostToolUse hook
+ * takes it off the line and hands it to Claude (claude/mid-turn-messages.ts).
+ * Its ack then says so, for good, since no reply of its own will follow. A
+ * turn that calls no further tool leaves it in line, to go as the next prompt.
+ * Until Claude has it, every button on the ack still does what it says.
  */
 
 import * as path from 'path';
@@ -88,10 +96,12 @@ import { hasSelfStartedTurn, whenRepliesSent } from '../../claude/monitor-relay.
 import { cancelRequest, clearQueue, isProcessing } from '../../claude/request-queue.js';
 import { cancelSecretRequest } from '../../claude/secret-request.js';
 import { stopTypedAnswers } from '../../claude/typed-answer.js';
+import { setMidTurnSource } from '../../claude/mid-turn-messages.js';
 import { getPtyProvider } from '../../providers/claude-provider.js';
-import { isAdmin } from '../../utils/admins.js';
+import { hasGuestUsers, isAdmin } from '../../utils/admins.js';
 import { ensureStateDir, getStateDir, readJsonFile, writeJsonFile } from '../../utils/json-store.js';
 import { sanitizeError } from '../../utils/sanitize.js';
+import { forceReplyFlow } from '../../telegram/force-reply-tracker.js';
 import { getSessionKeyFromCtx, type SessionKey } from '../../utils/session-key.js';
 import { markAlreadyAddressed, stripBotMention } from './group-mention.middleware.js';
 import { wasBatched } from './message-batcher.js';
@@ -126,6 +136,10 @@ const CALLBACK_PATTERN = /^queued:(?:(park|send|drop|btw|branch|steer):)?(\d+)$/
 
 const BEHIND_TURN = '⏳ Queued behind the running turn.';
 const BEHIND_OWN_TURN = '⏳ Queued behind a turn Claude started itself.';
+/** Added to the ack of a message Claude can be handed before the turn ends. See takeForNextStep. */
+const NEXT_STEP_NOTE = ' Claude reads it at its next step, if the turn has one.';
+const PASSED_ON = '📨 Passed to Claude, in the turn that was running.';
+const ALREADY_PASSED_ON = 'Claude already has it.';
 const STEERING = '⚡ Stopping the turn, then sending this.';
 const TAKEN_BACK = '🗑 Taken back before it reached Claude.';
 const CANCELLED = '🛑 Cancelled before it reached Claude.';
@@ -173,6 +187,8 @@ interface QueuedMessage {
   diverting: boolean;
   /** Going in place of the turn, which is being stopped for it. */
   steering: boolean;
+  /** Handed to Claude during the turn it was waiting behind, so it has nothing left to wait for. */
+  passedOn: boolean;
   /** Set until the ack is due, and cleared early if it never becomes due. */
   ackTimer: NodeJS.Timeout | null;
   /** The ack on its way, resolving to its message id. Undefined if it never landed. */
@@ -264,10 +280,12 @@ function boundForClaude(msg: Message): boolean | null {
 }
 
 function ackText(entry: QueuedMessage): string {
+  if (entry.passedOn) return PASSED_ON;
   if (entry.steering) return STEERING;
-  return !isProcessing(entry.sessionKey) && getPtyProvider().isSessionGenerating(entry.sessionKey)
+  const behind = !isProcessing(entry.sessionKey) && getPtyProvider().isSessionGenerating(entry.sessionKey)
     ? BEHIND_OWN_TURN
     : BEHIND_TURN;
+  return midTurnText(entry) !== null ? `${behind}${NEXT_STEP_NOTE}` : behind;
 }
 
 function takeBackButton(messageId: number) {
@@ -275,6 +293,7 @@ function takeBackButton(messageId: number) {
 }
 
 function ackKeyboard(entry: QueuedMessage) {
+  if (entry.passedOn) return { inline_keyboard: [] };
   const first = [takeBackButton(entry.messageId)];
   // The turn is already being stopped for it, so there's nothing else to wait out.
   if (entry.steering) return { inline_keyboard: [first] };
@@ -353,6 +372,7 @@ function noteArrival(ctx: Context): QueuedMessage | null {
     canBranch: forClaude && !command && ctx.chat?.type === 'private' && ctx.me?.has_topics_enabled === true,
     diverting: false,
     steering,
+    passedOn: false,
     ackTimer: null,
     ack: null,
   };
@@ -406,6 +426,8 @@ export function takeBackAllQueued(api: Api, sessionKey: SessionKey, keep?: Queue
   let count = 0;
   for (const entry of queued.values()) {
     if (entry === keep || entry.sessionKey !== sessionKey || entry.takenBack || entry.parked) continue;
+    // Claude has it already, and stopping the turn doesn't take it back.
+    if (entry.passedOn) continue;
     takeBack(api, entry, CANCELLED);
     count++;
   }
@@ -459,6 +481,7 @@ function saveParked(): void {
 /** Called once, before updates flow, so a tap on an old question finds its message. */
 export function initParkedMessages(bot: Bot): void {
   botRef = bot;
+  setMidTurnSource(takeForNextStep);
   const schema = z.object({ messages: z.array(parkedMessageSchema) });
   for (const message of readJsonFile(parkedFile(), schema, 'Queued')?.messages ?? []) {
     parked.set(entryKey(message.chatId, message.messageId), message);
@@ -781,9 +804,69 @@ function sendParked(message: ParkedMessage): void {
 }
 
 /** Until nothing stands between this message and Claude, or it left the line. */
+/**
+ * What a waiting message would hand Claude mid-turn, or null for one that has
+ * to wait for the turn's end.
+ *
+ * Plain text only. A voice note or a file has work ahead of it that the
+ * handlers do, a slash command or a `!` line is something typed at Claude
+ * Code and not said to Claude, and a reply to one of the bot's own prompts
+ * is an answer to that prompt. Each of those goes when its turn comes.
+ */
+function midTurnText(entry: QueuedMessage): string | null {
+  if (!entry.forClaude || entry.takenBack || entry.parked || entry.diverting || entry.steering) return null;
+  const msg = entry.update.message;
+  const text = msg.text?.trim();
+  if (!text || /^[/!]/.test(text)) return null;
+  const replyTo = msg.reply_to_message;
+  if (replyTo?.from?.is_bot && forceReplyFlow(entry.chatId, replyTo.message_id) !== undefined) return null;
+  return text;
+}
+
+/**
+ * Take the messages at the front of a session's line that Claude can be
+ * handed now, in the order they came. The line is not jumped: the first
+ * message that has to wait for the turn's end keeps everything behind it
+ * waiting too, a bot command included, since `/clear` then "now do X" means
+ * something else with the order reversed.
+ *
+ * `startedBy` is whoever's turn is running. On a bot with guests the turn's
+ * tool calls are judged as that person's (the permission gate, auto-approve),
+ * so only they and the admins may add to it; anyone else's message waits.
+ */
+function takeForNextStep(sessionKey: string, startedBy: number | undefined): string[] {
+  const taken: string[] = [];
+  for (const entry of queued.values()) {
+    if (entry.sessionKey !== sessionKey || entry.takenBack || entry.parked || entry.passedOn) continue;
+    const text = midTurnText(entry);
+    if (text === null) break;
+    if (hasGuestUsers() && entry.senderId !== startedBy && !isAdmin(entry.senderId)) break;
+    entry.passedOn = true;
+    taken.push(text);
+    notePassedOn(entry);
+  }
+  return taken;
+}
+
+/** Say on the ack that Claude has the message, posting the ack if it wasn't due yet. */
+function notePassedOn(entry: QueuedMessage): void {
+  const api = botRef?.api;
+  if (!api) return;
+  if (entry.ackTimer) {
+    stopAckTimer(entry);
+    entry.ack = postAck(api, entry);
+    return;
+  }
+  void entry.ack
+    ?.then((ackId) => (ackId === undefined
+      ? undefined
+      : api.editMessageText(entry.chatId, ackId, PASSED_ON, { reply_markup: { inline_keyboard: [] } })))
+    .catch((err: unknown) => console.warn('[Queued] Could not update the ack:', sanitizeError(err)));
+}
+
 async function waitForClaude(entry: QueuedMessage): Promise<void> {
   let ownTurnSince: number | null = null;
-  while (!entry.takenBack && !entry.parked) {
+  while (!entry.takenBack && !entry.parked && !entry.passedOn) {
     if (entry.diverting || isProcessing(entry.sessionKey)) {
       ownTurnSince = null;
     } else if (!getPtyProvider().isSessionGenerating(entry.sessionKey)) {
@@ -822,11 +905,12 @@ export const holdQueuedMessage: MiddlewareFn<Context> = async (ctx, next) => {
 
   if (entry.forClaude) await waitForClaude(entry);
 
-  if (entry.takenBack || entry.parked) {
+  if (entry.takenBack || entry.parked || entry.passedOn) {
     const key = entryKey(entry.chatId, entry.messageId);
     queued.delete(key);
     if (watchedReplays.has(key)) watchedReplays.set(key, true);
-    const why = entry.takenBack ? 'taken back before it reached Claude' : 'set aside until its sender decides';
+    const why = entry.passedOn ? 'passed to Claude during the turn it waited behind'
+      : entry.takenBack ? 'taken back before it reached Claude' : 'set aside until its sender decides';
     console.log(`[Queued] Dropped message ${entry.messageId} in ${entry.sessionKey}: ${why}`);
     return;
   }
@@ -881,8 +965,8 @@ async function handleTakeBackTap(ctx: Context, key: string): Promise<void> {
   const sender = entry ?? setAside;
   if (!sender) return answerNoLongerWaiting(ctx);
 
-  if (entry?.takenBack) {
-    await ctx.answerCallbackQuery({ text: 'Already taken back.' });
+  if (entry?.takenBack || entry?.passedOn) {
+    await ctx.answerCallbackQuery({ text: entry.passedOn ? ALREADY_PASSED_ON : 'Already taken back.' });
     return;
   }
 
@@ -911,8 +995,10 @@ async function handleParkTap(ctx: Context, key: string): Promise<void> {
   const entry = queued.get(key);
   if (!entry) return answerNoLongerWaiting(ctx);
 
-  if (entry.takenBack || entry.parked) {
-    await ctx.answerCallbackQuery({ text: entry.takenBack ? 'Already taken back.' : 'Already set aside.' });
+  if (entry.takenBack || entry.parked || entry.passedOn) {
+    await ctx.answerCallbackQuery({
+      text: entry.passedOn ? ALREADY_PASSED_ON : entry.takenBack ? 'Already taken back.' : 'Already set aside.',
+    });
     return;
   }
 
@@ -951,9 +1037,10 @@ async function claimWaiting(ctx: Context, key: string): Promise<QueuedMessage | 
     await answerNoLongerWaiting(ctx);
     return undefined;
   }
-  if (entry.takenBack || entry.parked || entry.diverting || entry.steering) {
+  if (entry.passedOn || entry.takenBack || entry.parked || entry.diverting || entry.steering) {
     await ctx.answerCallbackQuery({
-      text: entry.takenBack ? 'Already taken back.'
+      text: entry.passedOn ? ALREADY_PASSED_ON
+        : entry.takenBack ? 'Already taken back.'
         : entry.parked ? 'Already set aside.'
           : entry.diverting ? 'Already opening a branch.'
             : 'Already stopping the turn for it.',

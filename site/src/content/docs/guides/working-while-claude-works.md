@@ -122,9 +122,20 @@ gate is `/gate`.
 
 ## Messages that have to wait
 
-A message you send while Claude is busy, and not waiting on an answer from you, waits for
-the turn to end, and the bot says so:
-*⏳ Queued behind the running turn.* Under that notice:
+A message you send while Claude is busy, and not waiting on an answer from you, is queued,
+and the bot says so: *⏳ Queued behind the running turn.*
+
+A plain text message doesn't have to wait for the turn to end. As in the terminal, Claude
+reads it at its next step: when the tool it is running finishes, the message goes to it
+along with that tool's result, and the reply you get is the turn's own. The notice then
+reads *📨 Passed to Claude, in the turn that was running.* and stays under your message. A
+turn that runs no further tool leaves the message queued, and it goes as the next prompt.
+
+A voice note, a file, a slash command and a `!` line wait for the turn's end, and so does
+everything behind one of them, so messages never overtake each other. On a bot with guests,
+only the person whose turn it is, and the admins, can add to a running turn.
+
+Until Claude has the message, the notice has these buttons:
 
 - **🗑 Take back**: withdraw it.
 - **🔔 Ask me after**: set it aside, as `/later` does.

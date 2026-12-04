@@ -204,7 +204,7 @@ describe('the bot as assembled', () => {
     await vi.waitFor(() => expect(fx.prompts).toEqual(['first']), WAIT);
 
     const second = send('second');
-    await vi.waitFor(() => expect(ackFor(second)?.payload.text).toBe('⏳ Queued behind the running turn.'), WAIT);
+    await vi.waitFor(() => expect(ackFor(second)?.payload.text).toBe('⏳ Queued behind the running turn. Claude reads it at its next step, if the turn has one.'), WAIT);
     expect(fx.prompts).toEqual(['first']);
 
     fx.finish.get('first')!();

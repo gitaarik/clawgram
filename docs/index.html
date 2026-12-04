@@ -2313,11 +2313,19 @@
             everything still in place, whether a shell script or systemd is the one holding the
             bot up.</p>
           </div>
+          <div class="feature-card" data-category="agent">
+            <div class="feature-icon"><svg><use href="#i-dialog"/></svg></div>
+            <h3>Say something while Claude works</h3>
+            <p>A message sent during a turn doesn't wait for the turn to end. As in the terminal,
+            Claude reads it at its next step, when the tool it is running finishes, and carries on
+            with it in mind: "wrong branch, use main" lands in the middle of the work, not after
+            it. A turn with no further step leaves the message queued as the next prompt.</p>
+          </div>
           <div class="feature-card" data-category="reliability">
             <div class="feature-icon"><svg><use href="#i-back"/></svg></div>
             <h3>Take back a message you sent too soon</h3>
             <p>Message a bot that's still busy and it says so right away: <code>⏳ Queued</code>,
-            with a button that takes the message back before Claude ever sees it, and leaves the
+            with a button that takes the message back before Claude sees it, and leaves the
             running turn alone. That includes the turns nothing in the chat shows, like one Claude
             started itself when a background task reported back. Telegram never tells a bot about a
             deleted message, so this button is how you recall one. <code>/cancel</code> clears

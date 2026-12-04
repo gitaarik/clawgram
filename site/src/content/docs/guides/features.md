@@ -82,6 +82,8 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 
 ## Working while Claude works
 
+- A message sent while Claude works reaches it at its next step, when the tool it is running
+  finishes, as one typed mid-turn does in the terminal
 - `/btw` asks a side question without interrupting the running task
 - `/steer` stops the turn and sends a correction in its place; `⚡ Interrupt & send` on a
   queued message does the same
