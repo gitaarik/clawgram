@@ -6,7 +6,8 @@
  * Claude Code's own AskUserQuestion dialog is different — several questions
  * sit side by side, you can move between them and change your mind, and
  * nothing is sent until you submit. This module is that dialog in a Telegram
- * message.
+ * message. (Claude's own reaches the chat as well, through the dialog relay,
+ * a screen at a time.)
  *
  * The model passes `questions` (2–4, each with 2–8 options) and the user gets
  * ONE message. Its body lists every question; the one being answered has its

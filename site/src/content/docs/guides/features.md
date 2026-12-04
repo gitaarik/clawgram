@@ -104,6 +104,8 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 ## Claude can reach you
 
 - MCP tools let Claude ask with buttons or polls, send files, and schedule prompts
+- Claude Code's own question dialog arrives as buttons as well: a tab per question, boxes to
+  tick where several answers fit, and a message for an answer of your own
 - Answer a question in your own words: send a message instead of tapping, like the
   *Type something* row in Claude Code's own dialog
 - Several questions at once arrive as one form: step through them, go back to change an

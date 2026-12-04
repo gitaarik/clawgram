@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import { randomUUID } from 'crypto';
 import { config } from '../config.js';
 import { sessionManager } from './session-manager.js';
-import { claudeSessionFileExists, describeLogTail, hasForeignThinkingSignatures, sessionJsonlPath, readCommandReply, readLastApiErrorFromJsonl, readLastAssistantTurnText, readLastCompactionFromJsonl, readLastUsageFromJsonl, readLastUserPromptMarker, readTurnEnded, sessionJsonlMtimeMs, sessionJsonlSize, type CompactionInfo, type UserPromptMarker } from './session-jsonl.js';
+import { claudeSessionFileExists, describeLogTail, hasForeignThinkingSignatures, sessionJsonlPath, readCommandReply, readLastApiErrorFromJsonl, readLastAssistantTurnText, readLastCompactionFromJsonl, readLastUsageFromJsonl, readLastUserPromptMarker, readTurnEnded, readTurnInterrupted, sessionJsonlMtimeMs, sessionJsonlSize, type CompactionInfo, type UserPromptMarker } from './session-jsonl.js';
 import { clearDeliveredProse, getDeliveredProse, stripDeliveredPrefix } from './turn-prose.js';
 import { PtyTurnStream, TurnProseReader } from './pty-stream.js';
 import { isNativeCompactCommand } from './command-parser.js';
@@ -547,6 +547,8 @@ interface PtySession {
    * claude working with nobody listening.
    */
   dialogAnsweredAt: number | null;
+  /** A dialog was answered and closed since this turn began. See turnHold. */
+  dialogClosedThisTurn: boolean;
   /**
    * The `/rewind` this turn carried out, and whether the prompt it handed
    * back has been taken out of the input box yet. The turn's reply is made
@@ -1379,22 +1381,20 @@ export class PtyProvider implements Provider {
       // no descriptions. The same note says a message arriving inside
       // <pasted_content> tags is still the user's own (PASTED_MESSAGE_NOTE).
       '--append-system-prompt', buildPtySystemPromptNote(),
-      // Hard-disable claude's built-in AskUserQuestion. The headless xterm has
-      // no real user to type a response, so an AskUserQuestion call freezes
-      // the turn until MAX_TURN_MS fires (two hours by default). The
-      // system-prompt note already steers claude toward telecoder_ask_user,
-      // but the model still reaches for the built-in sometimes mid-turn — a
-      // hard deny forces it to the MCP variant (or plain text).
+      // AskUserQuestion is not on this list any more. It was while a dialog
+      // had nobody to answer it and froze its turn; its dialog now reaches
+      // the chat through the relay like any other (modal-relay.ts), tabs,
+      // checkboxes and typed answers included.
       //
-      // CronCreate / ScheduleWakeup / RemoteTrigger are also blocked: their
+      // CronCreate / ScheduleWakeup / RemoteTrigger are blocked: their
       // fires land outside our session (cron in claude's own process, RemoteTrigger on
       // claude.ai's servers) and never reach the Telegram chat.
       // telecoder_loop / telecoder_schedule replace them and route fires
       // through the bot. Set TELECODER_ALLOW_NATIVE_SCHEDULING=1 to keep
       // the built-ins enabled if you want to experiment.
-      '--disallowedTools', legacyEnv('ALLOW_NATIVE_SCHEDULING') === '1'
-        ? 'AskUserQuestion'
-        : 'AskUserQuestion,CronCreate,ScheduleWakeup,RemoteTrigger',
+      ...(legacyEnv('ALLOW_NATIVE_SCHEDULING') === '1'
+        ? []
+        : ['--disallowedTools', 'CronCreate,ScheduleWakeup,RemoteTrigger']),
     ];
 
     // Five minutes past the question timeout, and never under the 15 min it
@@ -1496,6 +1496,7 @@ export class PtyProvider implements Provider {
       turnRelay: null,
       relayingModal: false,
       dialogAnsweredAt: null,
+      dialogClosedThisTurn: false,
       rewound: null,
       appliedMode: null,
     };
@@ -1637,7 +1638,11 @@ export class PtyProvider implements Provider {
       stopWaitOver: sinceLast >= STOP_WAIT_MS,
       // A slash command fires no Stop and writes no end to the log.
       turnEndedInLog: () => session.submittedSlashCommand || readTurnEnded(session.cwd, session.claudeSessionId),
+      turnInterruptedAtDialog: () => session.dialogClosedThisTurn
+        && readTurnInterrupted(session.cwd, session.claudeSessionId),
     });
+    // A refused tool never reports back: its count goes with the turn.
+    if (hold === null && session.inflightTools > 0 && !session.stopReceived) session.inflightTools = 0;
 
     // A count that outlived its Stop is a lost hook, not a live tool. Say so:
     // silence here is what made a two-hour hang look like a long turn.
@@ -1716,6 +1721,7 @@ export class PtyProvider implements Provider {
       // Per-turn, like stopReceived: a dialog answered in the previous turn
       // must not hold this one's first idle check off.
       session.dialogAnsweredAt = null;
+      session.dialogClosedThisTurn = false;
       // Each turn gets a fresh Telegram status message (StreamState.tip starts
       // null), so clear lastTip to force a re-push of the current tip.
       session.lastTip = null;
@@ -2099,6 +2105,7 @@ export class PtyProvider implements Provider {
     // finished turn until claude resumes, and _checkEndOfTurn needs to know
     // not to believe it.
     session.dialogAnsweredAt = Date.now();
+    session.dialogClosedThisTurn = true;
 
     if (approvesPlan(outcome.steps)) this._afterPlanApproval(session, sessionKey);
 

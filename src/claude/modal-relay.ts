@@ -30,8 +30,9 @@
  *
  * And some of it is answered in words. A dialog with a text field (`/add-dir`,
  * `/export`'s file name, `/config`'s search) takes a message typed into it,
- * and a permission prompt takes one as the note that goes with No. Both are
- * ordinary messages sent while the dialog is open, as a typed answer to
+ * a permission prompt takes one as the note that goes with No, and a question
+ * of Claude's takes one as an answer in the user's own words. All are ordinary
+ * messages sent while the dialog is open, as a typed answer to
  * telecoder_ask_user is (typed-answer.ts). See {@link typedInput}.
  *
  * A dialog with tabs is several dialogs behind one heading. `/permissions`
@@ -148,7 +149,11 @@ export function buildChoices(modal: TuiModal): ModalChoice[] {
 
   const rows: ModalChoice[] = [];
   if (modal.highlighted >= 0) {
+    const typed = answerRow(modal);
     for (const option of modal.options.slice(0, MAX_ROW_BUTTONS)) {
+      // Enter on this row sends what was typed into it, and with nothing
+      // typed it declines the question. A message is how it is answered.
+      if (option === typed) continue;
       const prefix = option.number === undefined ? '' : `${option.number}. `;
       rows.push({ kind: 'row', label: `${prefix}${option.label}`, index: option.index });
     }
@@ -333,11 +338,40 @@ export function openDialogError(dialog: OpenDialog, stage: RelayStage): string {
  * which is Yes: someone who writes "don't, use the staging database" at a
  * prompt has not approved the command it asks about. Yes with a note stays a
  * tap on Yes and a message after it.
+ *
+ * `row`: one of the rows is itself a line to type on. A question Claude asks
+ * (AskUserQuestion) ends its choices with `Type something.`, and a plan ends
+ * its with `Tell Claude what to change`. The message is typed there and sent
+ * with Enter, which answers the question or sends the plan back. Under a
+ * question that takes several answers the row has a checkbox, and typing
+ * ticks it: the dialog is then shown again with the other boxes still to tap.
  */
-export function typedInput(modal: TuiModal): 'field' | 'note' | null {
+export function typedInput(modal: TuiModal): 'field' | 'note' | 'row' | null {
   if (modal.field) return 'field';
   const amends = modal.hints.some((hint) => hint.key === 'Tab' && /^amend\b/.test(hint.action));
-  return amends && refusalRow(modal) ? 'note' : null;
+  if (amends && refusalRow(modal)) return 'note';
+  return answerRow(modal) || feedbackRow(modal) ? 'row' : null;
+}
+
+/** A question's row for an answer of the user's own, with or without a checkbox in front. */
+const ANSWER_ROW = /^(?:\[.\] )?Type something\.?$/;
+/** The row a list of checkboxes ends on. The row above it is the one typed into, whatever it now holds. */
+const ADVANCE_ROW = /^(?:Next|Submit)$/;
+/** A plan's row for saying what to change. Enter on it with nothing typed turns the plan down. */
+const FEEDBACK_ROW = /^Tell Claude what to change$/;
+
+/** The row of a question that takes a typed answer. */
+function answerRow(modal: TuiModal): ModalOption | undefined {
+  const named = modal.options.find((option) => ANSWER_ROW.test(option.text));
+  if (named) return named;
+  // Typed into, the row reads `[✔] kiwi`, and is known by the row under it.
+  const advance = modal.options.findIndex((option) => option.number === undefined && ADVANCE_ROW.test(option.text));
+  const above = advance > 0 ? modal.options[advance - 1] : undefined;
+  return above && /^\[.\] /.test(above.text) ? above : undefined;
+}
+
+function feedbackRow(modal: TuiModal): ModalOption | undefined {
+  return modal.options.find((option) => FEEDBACK_ROW.test(option.text));
 }
 
 /** The row that says No and nothing else. */
@@ -352,7 +386,13 @@ function closingLine(modal: TuiModal, stage: RelayStage): string {
     ? "✏️ Send a message and I'll type it into the field, then show you the dialog again."
     : typing === 'note'
       ? '✏️ Or send a message saying what Claude should do instead. That answers No, with your note.'
-      : null;
+      : typing === 'row'
+        ? feedbackRow(modal)
+          ? '✏️ Or send a message saying what to change. That sends the plan back with your note.'
+          : answerRow(modal)?.text.startsWith('[')
+            ? "✏️ Or send a message to add an answer of your own. I'll tick it and show you the dialog again."
+            : '✏️ Or send a message to answer in your own words.'
+        : null;
   if (buildChoices(modal).length === 0) {
     return typed ?? 'It offers no key I can press from here, so it needs someone at the terminal.';
   }
@@ -435,9 +475,10 @@ export async function relayModal(
   }
 
   if (!choice) {
-    return typedInput(current) === 'field'
-      ? typeIntoField(pty, current, answer.label)
-      : refuseWithNote(pty, current, answer.label);
+    const typing = typedInput(current);
+    if (typing === 'field') return typeIntoField(pty, current, answer.label);
+    if (typing === 'row') return typeIntoRow(pty, current, answer.label);
+    return refuseWithNote(pty, current, answer.label);
   }
   if (choice.kind === 'key') {
     pty.write(choice.key);
@@ -563,6 +604,8 @@ async function wake(
 /** True when ←/→ will move along the dialog's tabs as it stands. */
 function tabsListening(modal: TuiModal): boolean {
   if (modal.hints.some((hint) => hint.key.startsWith('←/→') && /^switch\b/.test(hint.action))) return true;
+  // The question dialog draws the arrows on the row of tabs itself.
+  if (modal.tabs?.arrows) return true;
   // A tab with nothing to pick (`/status`) names no arrows at all, and its
   // tabs take them: there is nowhere else for them to go.
   return modal.highlighted < 0 && !modal.hints.some((hint) => /[↑↓←→]/u.test(hint.key));
@@ -724,6 +767,45 @@ async function refuseWithNote(pty: ModalPty, modal: TuiModal, text: string): Pro
 
   pty.write('\r');
   return { kind: 'answered', label: `No — ${clip(line, 40)}`, dialog: typed, option: no };
+}
+
+/**
+ * Answer a question, or a plan, in words: walk to the row that takes them,
+ * type, and send. See {@link typedInput}.
+ *
+ * Ctrl+U first, as for a field: an answer typed earlier is still in the row.
+ * The text is read back in the row before anything is sent, since Enter on an
+ * empty row declines the question outright.
+ *
+ * A row with a checkbox is not sent. Typing ticks it, and Enter there moves
+ * the dialog on past the other boxes. The cursor goes back up a row instead:
+ * on the typed row the arrow keys move along the text, not the dialog's tabs.
+ */
+async function typeIntoRow(pty: ModalPty, modal: TuiModal, text: string): Promise<ModalOutcome> {
+  const line = keyable(text);
+  const row = answerRow(modal) ?? feedbackRow(modal);
+  if (!line || !row) return { kind: 'failed', why: 'this dialog has no place for a typed answer' };
+
+  const landed = await walkTo(pty, modal, row.index);
+  if ('kind' in landed) return landed;
+
+  pty.write('\x15');
+  await delay(KEY_SETTLE_MS);
+  pty.write(line);
+  await delay(KEY_SETTLE_MS);
+  const typed = read(pty);
+  const shown = typed?.options[typed.highlighted];
+  if (!typed || !shown || shown.number !== row.number || !shown.text.includes(line.slice(0, TYPED_NEEDLE))) {
+    return { kind: 'failed', why: 'the dialog didn\'t take the text' };
+  }
+
+  const label = `typed “${clip(line, 40)}”`;
+  if (row.text.startsWith('[')) {
+    pty.write('\x1b[A');
+    return { kind: 'answered', label, dialog: modal };
+  }
+  pty.write('\r');
+  return { kind: 'answered', label, dialog: typed, option: row };
 }
 
 /**

@@ -137,6 +137,11 @@ export interface ModalTabs {
   names: string[];
   /** Index of the open one. */
   active: number;
+  /**
+   * Set when the row is drawn between `←` and `→`, as the question dialog's
+   * is. Those keys move along it from anywhere in the dialog's list.
+   */
+  arrows?: true;
 }
 
 /** The seam rule between the transcript and a dialog's body. */
@@ -208,6 +213,25 @@ const LIST_HEADING = /^\s*(?:[\w.-]+(?: [\w.-]+)* MCPs(?: \(.*\))?|claude\.ai)\s
  * `/permissions`' tabs, `↑ to tabs` and `↓ to return` in `/config`.
  */
 const KEY_HINT = /^(Enter(?:\/[^\s]+)?|Esc|Tab|Space|[a-z]|↑\/↓|←\/→(?:\/tab)?|[↑↓]|\/)\s+to\s+(.+)$/u;
+/**
+ * The row a list of checkboxes ends on, which moves the dialog on: Claude
+ * Code's question dialog draws `Next` under a question that takes several
+ * answers, or `Submit` under the last. It is a row the cursor stops on, drawn
+ * without a number, in the column the numbered rows' text starts in:
+ *
+ *       3. [ ] Cherry
+ *              Cherry
+ *       4. [ ] Type something
+ *          Next
+ *
+ * Read as the description of the row above, it left every row below it one
+ * arrow further away than the walk counted. Measured on Claude Code 2.1.332.
+ */
+const ADVANCE_ROW = /^(?:Next|Submit)$/u;
+/** A numbered row with a checkbox, from the rows' own column on. */
+const CHECKBOX_ROW = /^\d{1,2}\.\s\[.\]\s/u;
+/** How far past the rows' column their text starts: a digit, a dot, a space. */
+const NUMBER_WIDTH = 3;
 /** How far up from the footer a dialog's body can reach. */
 const MAX_BODY_ROWS = 30;
 /**
@@ -382,12 +406,20 @@ export function parseModal(screenText: string, marks?: string): TuiModal | null 
   // and reaching past the real seam would swallow it as an option. Claude
   // numbers a list exactly when its rows are selectable, so that is the line
   // between a continued list and a dialog that simply has no rows.
-  if (seam > 0 && body.length > 0
-    && !body.some((line) => CURSOR_ROW.test(line))
-    && body.every((line) => ROW_NUMBER.test(line.trimStart()))) {
+  //
+  // The cursor can be on that trailing row too, and then it is the rows above
+  // the rule that have no glyph. They are the same list when they carry the
+  // number just before the trailing row's: `3. Type something.` over the rule,
+  // `❯ 4. Chat about this` under it.
+  const numbers = body.map((line) => ROW_NUMBER.exec(line.replace(/^(\s*)❯/u, '$1 ').trimStart())?.[1]);
+  if (seam > 0 && body.length > 0 && numbers.every((n) => n !== undefined)) {
     const outer = lastRuleBefore(lines, seam);
     const extended = lines.slice(outer + 1, footerIndex);
-    if (extended.some((line) => CURSOR_ROW.test(line))) {
+    const before = `${Number(numbers[0]) - 1}.`;
+    const continues = body.some((line) => CURSOR_ROW.test(line))
+      ? lines.slice(outer + 1, seam).some((line) => line.trimStart().startsWith(`${before} `))
+      : extended.some((line) => CURSOR_ROW.test(line));
+    if (continues) {
       seam = outer;
       body = extended;
     }
@@ -410,16 +442,19 @@ export function parseModal(screenText: string, marks?: string): TuiModal | null 
 
   // The title is the first body row that isn't an option — dialogs lead with
   // their heading, and one that opens straight onto its list has none.
-  const title = body.find((_, i) => !rows.has(i));
   const field = readField(body);
   // A row of tabs is the dialog's first line, and its first word the heading.
+  // The question dialog's has no heading, and the question under it is one.
   const strip = rows.has(0) ? null : readTabs(body[0], bodyStyles[0]);
-  const shown = strip
+  const headless = strip !== null && strip.title === '';
+  const title = body.find((_, i) => !rows.has(i) && !(headless && i === 0));
+  const shown = strip && !headless
     ? [body[0].slice(0, indentOf(body[0])) + strip.title, ...body.slice(1)]
     : body;
+  const parts = readParts(shown, gaps.slice(seam + 1, footerIndex), list, width);
 
   return {
-    title: strip ? clip(strip.title, 120) : title ? clip(title, 120) : clip(body[0], 120),
+    title: strip && !headless ? clip(strip.title, 120) : title ? clip(title, 120) : clip(body[0], 120),
     options,
     highlighted,
     more,
@@ -428,8 +463,16 @@ export function parseModal(screenText: string, marks?: string): TuiModal | null 
     ...(cursors.resting && highlighted >= 0 ? { resting: true as const } : {}),
     ...(field ? { field } : {}),
     body: drawn.join('\n'),
-    parts: readParts(shown, gaps.slice(seam + 1, footerIndex), list, width),
+    parts: headless ? withoutFirstLine(parts) : parts,
   };
+}
+
+/** The parts less their first line of prose: a row of tabs that is shown as tabs. */
+function withoutFirstLine(parts: ModalPart[]): ModalPart[] {
+  const [first, ...rest] = parts;
+  if (first?.kind !== 'text') return parts;
+  if (first.lines.length <= 1) return rest.map((part, i) => (i === 0 ? { ...part, gapBefore: false } : part));
+  return [{ ...first, lines: first.lines.slice(1) }, ...rest];
 }
 
 /**
@@ -459,10 +502,16 @@ export function readTabs(line: string, marks: string | undefined): { title: stri
   }
   if (filled.length !== 1) return null;
 
-  const [title, ...names] = line.trim().split(/\s{2,}/);
-  if (!title || names.length < 2) return null;
+  const pieces = line.trim().split(/\s{2,}/);
+  // The question dialog draws its tabs between two arrows, and no heading:
+  //     ←  ☐ Fruit  ☐ Color  ✔ Submit  →
+  const arrowed = pieces.length > 2 && pieces[0] === '←' && pieces[pieces.length - 1] === '→';
+  const [title, ...names] = arrowed ? ['', ...pieces.slice(1, -1)] : pieces;
+  if ((!title && !arrowed) || names.length < 2) return null;
   const active = names.indexOf(line.slice(filled[0].start, filled[0].end).trim());
-  return active < 0 ? null : { title, tabs: { names, active } };
+  return active < 0
+    ? null
+    : { title: title ?? '', tabs: { names, active, ...(arrowed ? { arrows: true as const } : {}) } };
 }
 
 /**
@@ -471,9 +520,13 @@ export function readTabs(line: string, marks: string | undefined): { title: stri
  */
 export function tabsOn(screenText: string, marks: string | undefined): ModalTabs | null {
   const { lines, styles } = bodyLines(screenText, marks);
-  const seam = lastRuleBefore(lines, lines.length);
-  const first = lines[seam + 1];
-  return first === undefined ? null : readTabs(first, styles[seam + 1])?.tabs ?? null;
+  // Under the lowest rule that has them: the question dialog draws a rule of
+  // its own inside its list, below the one its tabs sit under.
+  for (let seam = lastRuleBefore(lines, lines.length); ; seam = lastRuleBefore(lines, seam)) {
+    const first = lines[seam + 1];
+    const tabs = first === undefined ? null : readTabs(first, styles[seam + 1])?.tabs ?? null;
+    if (tabs || seam < 0) return tabs;
+  }
 }
 
 /**
@@ -553,6 +606,14 @@ function rowRole(line: string, col: number, glyphCol: number): 'row' | 'edge' | 
   return at > col ? 'skip' : 'end';
 }
 
+/** True for the row a list of checkboxes ends on. See {@link ADVANCE_ROW}. */
+function isAdvanceRow(body: string[], i: number, col: number): boolean {
+  const line = body[i];
+  if (line === undefined || !ADVANCE_ROW.test(line.replace(/^(\s*)❯/u, '$1 ').trim())) return false;
+  if (line.replace(/^(\s*)❯/u, '$1 ').search(/\S/) !== col + NUMBER_WIDTH) return false;
+  return CHECKBOX_ROW.test((body[i - 1] ?? '').slice(col));
+}
+
 /** Note the window edge a row marks: the list goes on past it, by an amount it doesn't give. */
 function noteEdge(more: TuiModal['more'], line: string, glyphCol: number): void {
   if (line[glyphCol] === '↑') more.above = Math.max(more.above, 1);
@@ -621,13 +682,20 @@ function extractOptions(
   if (cursor < 0) return none;
   const match = CURSOR_ROW.exec(body[cursor])!;
   const glyphCol = match[1].length;
-  const labelCol = glyphCol + 1 + match[2].length;
+  // On a list's `Next` row the glyph is where it always is and the text is
+  // not: the rows' column is still the one their numbers are in.
+  const onAdvance = ADVANCE_ROW.test(match[3].trim()) && match[2].length === 1 + NUMBER_WIDTH
+    && CHECKBOX_ROW.test((body[cursor - 1] ?? '').slice(glyphCol + 2));
+  const labelCol = onAdvance ? glyphCol + 2 : glyphCol + 1 + match[2].length;
+  const roleOf = (i: number): ReturnType<typeof rowRole> => (
+    isAdvanceRow(body, i, labelCol) ? 'row' : rowRole(body[i], labelCol, glyphCol)
+  );
 
   let indexes: number[] = [];
   // The list's first line, which is its `↑ 2 more` when it has one.
   let start = cursor;
   for (let i = cursor - 1; i >= 0; i--) {
-    const role = rowRole(body[i], labelCol, glyphCol);
+    const role = roleOf(i);
     if (role === 'end') break;
     if (role === 'row' || role === 'edge') indexes.unshift(i);
     if (role === 'edge') noteEdge(more, body[i], glyphCol);
@@ -639,7 +707,7 @@ function extractOptions(
   // row still belongs to that row.
   let stop = cursor + 1;
   for (; stop < body.length; stop++) {
-    const role = rowRole(body[stop], labelCol, glyphCol);
+    const role = roleOf(stop);
     if (role === 'end') break;
     if (role === 'row' || role === 'edge') indexes.push(stop);
     if (role === 'edge') noteEdge(more, body[stop], glyphCol);
@@ -664,7 +732,7 @@ function extractOptions(
   const rows = new Set<number>();
   indexes.forEach((i, k) => {
     rows.add(i);
-    const text = i === cursor ? match[3] : body[i].slice(labelCol);
+    const text = (i === cursor ? match[3] : body[i].slice(labelCol)).trim();
     const numbered = ROW_NUMBER.exec(text);
     const own = numbered ? numbered[2] : text;
     const under = body.slice(i + 1, indexes[k + 1] ?? stop)

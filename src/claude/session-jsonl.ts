@@ -1068,6 +1068,33 @@ export function readTurnEnded(workingDirectory: string, sessionId: string): bool
   return turnEndedIn(raw);
 }
 
+/**
+ * Whether the log ends on an interrupted turn: its last conversation record
+ * is the note Claude Code writes in the user's place when a turn is stopped,
+ * by Esc or by a dialog answered No. A log that can't be read answers false.
+ */
+export function readTurnInterrupted(workingDirectory: string, sessionId: string): boolean {
+  let raw: string;
+  try { raw = fs.readFileSync(sessionJsonlPath(workingDirectory, sessionId), 'utf-8'); }
+  catch { return false; }
+  return turnInterruptedIn(raw);
+}
+
+/** {@link readTurnInterrupted} over a transcript already in hand. */
+export function turnInterruptedIn(raw: string): boolean {
+  const lines = raw.split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!lines[i].trim()) continue;
+    let rec: JsonlRecord;
+    try { rec = JSON.parse(lines[i]) as JsonlRecord; }
+    catch { continue; }
+    if (rec.type === 'user' || rec.type === 'assistant') {
+      return rec.type === 'user' && /^\[Request interrupted/.test(extractText(rec.message?.content).trim());
+    }
+  }
+  return false;
+}
+
 /** {@link readTurnEnded} over a transcript already in hand. */
 export function turnEndedIn(raw: string): boolean {
   const lines = raw.split('\n');

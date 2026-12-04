@@ -1304,3 +1304,123 @@ describe('a dialog with tabs', () => {
     expect(pty.written).toEqual([]);
   });
 });
+
+/**
+ * A question of Claude's in a pty, as 2.1.332 runs it: the row above the rule
+ * is a line to type on, Enter there sends what it holds and declines the
+ * question when it holds nothing. With `boxes` the question takes several
+ * answers: typing ticks the row, and a `Submit` row follows it.
+ */
+function fakeQuestion({ boxes = false } = {}): ModalPty & { written: string[]; answer: () => string | null; typed: () => string } {
+  const rows = boxes ? ['[ ] Apple', '[ ] Banana', '', 'Submit', 'Chat about this'] : ['Red', 'Blue', '', 'Chat about this'];
+  const typeRow = 2;
+  let cursor = 0;
+  let text = '';
+  let answer: string | null = null;
+  const written: string[] = [];
+  return {
+    written,
+    answer: () => answer,
+    typed: () => text,
+    write(data: string) {
+      written.push(data);
+      if (data === '\x1b[B') cursor = Math.min(rows.length - 1, cursor + 1);
+      else if (data === '\x1b[A') cursor = Math.max(0, cursor - 1);
+      else if (data === '\x15') { if (cursor === typeRow) text = ''; }
+      else if (data === '\r') answer = cursor === typeRow ? text || 'declined' : rows[cursor];
+      else if (cursor === typeRow) text += data;
+    },
+    screen() {
+      if (answer !== null) return working;
+      let number = 0;
+      const drawn = rows.flatMap((label, i) => {
+        const glyph = i === cursor ? '❯' : ' ';
+        if (label === 'Submit') return [`${glyph}    Submit`];
+        number += 1;
+        const shown = i !== typeRow ? label
+          : boxes ? `[${text ? '✔' : ' '}] ${text || 'Type something'}` : text || 'Type something.';
+        return [...(label === 'Chat about this' ? [SEP] : []), `${glyph} ${number}. ${shown}`];
+      });
+      return [SEP, ' ☐ Color', 'Red or blue?', ...drawn, 'Enter to select · ↑/↓ to navigate · Esc to cancel'].join('\n');
+    },
+  };
+}
+
+/** The dialog under a plan, on 2.1.332 in a session started with the bypass flag. */
+const planDialog = [
+  SEP,
+  ' Claude has written up a plan and is ready to execute. Would you like to proceed?',
+  ' ❯ 1. Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session',
+  '   2. Yes, manually approve edits',
+  '   3. Tell Claude what to change',
+  '      shift+tab to approve with this feedback',
+  ' ctrl+g to edit in Vim · ~/.claude/plans/create-hello-file.md',
+].join('\n');
+
+describe("answering Claude's question in words", () => {
+  afterEach(() => {
+    _resetTypedAnswersForTests();
+    vi.restoreAllMocks();
+  });
+
+  it('offers every row but the one that is typed into', () => {
+    expect(buildChoices(parseModal(fakeQuestion().screen())!).map((c) => c.label))
+      .toEqual(['1. Red', '2. Blue', '4. Chat about this', 'Esc — cancel']);
+    expect(buildChoices(parseModal(fakeQuestion({ boxes: true }).screen())!).map((c) => c.label))
+      .toEqual(['1. [ ] Apple', '2. [ ] Banana', 'Submit', '4. Chat about this', 'Esc — cancel']);
+    // A plan's row stays: tapped with nothing typed, it turns the plan down.
+    expect(buildChoices(parseModal(planDialog)!).map((c) => c.label)).toContain('3. Tell Claude what to change');
+  });
+
+  it('says a message is taken, and what it does', () => {
+    expect(typedInput(parseModal(fakeQuestion().screen())!)).toBe('row');
+    expect(typedInput(parseModal(planDialog)!)).toBe('row');
+    const closing = (screen: string) => buildModalMessage(parseModal(screen)!, '/tmp/x', 'mid-turn').text;
+    expect(closing(fakeQuestion().screen())).toContain('✏️ Or send a message to answer in your own words.');
+    expect(closing(fakeQuestion({ boxes: true }).screen())).toContain('✏️ Or send a message to add an answer of your own.');
+    expect(closing(planDialog)).toContain('✏️ Or send a message saying what to change.');
+  });
+
+  it('types the message on the row and sends it', async () => {
+    const pty = fakeQuestion();
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await type(sent, 1, 'purple,\nplease');
+
+    expect(await pending).toMatchObject({ kind: 'answered', label: 'typed “purple, please”' });
+    expect(pty.answer()).toBe('purple, please');
+    expect(pty.written).toEqual(['\x1b[B', '\x1b[B', '\x15', 'purple, please', '\r']);
+  });
+
+  it('ticks a row with a checkbox and leaves it, with nothing sent', async () => {
+    const pty = fakeQuestion({ boxes: true });
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayDialog(pty, '42', ctx, '/tmp/x', 'mid-turn', QUICK);
+    await type(sent, 1, 'kiwi');
+    // Shown again, with the answer in it and its row still not a button.
+    await vi.waitFor(() => expect(sent).toHaveLength(2), { timeout: 3000 });
+    expect(sent[1].text).toContain('3. [✔] kiwi');
+    expect(sent[1].buttons).toEqual(['1. [ ] Apple', '2. [ ] Banana', 'Submit', '4. Chat about this', 'Esc — cancel', '✋ Leave it alone']);
+    expect(pty.answer()).toBeNull();
+    expect(pty.written).toEqual(['\x1b[B', '\x1b[B', '\x15', 'kiwi', '\x1b[A']);
+
+    await tap(sent, 2, 'Submit');
+    expect(await pending).toMatchObject({ kind: 'closed', label: 'Submit' });
+    expect(pty.answer()).toBe('Submit');
+  });
+
+  it('sends nothing when the row did not take the text', async () => {
+    const pty = fakeQuestion();
+    const write = pty.write.bind(pty);
+    pty.write = (data) => { if (data.startsWith('\x1b') || data === '\x15') write(data); else pty.written.push(data); };
+    const { ctx, sent } = fakeCtx();
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn');
+    await type(sent, 1, 'purple');
+
+    expect(await pending).toEqual({ kind: 'failed', why: "the dialog didn't take the text" });
+    expect(pty.answer()).toBeNull();
+  });
+});

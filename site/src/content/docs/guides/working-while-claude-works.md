@@ -78,7 +78,7 @@ rather than @mentioning the bot.
 ## Answering Claude Code's dialogs
 
 Claude Code's own dialogs arrive as buttons too: a permission prompt, a menu like `/mcp`
-or `/config`. Two kinds also take a message.
+or `/config`, a question Claude asks, a plan to approve. Some also take a message.
 
 At a permission prompt, send what Claude should do instead:
 
@@ -94,6 +94,15 @@ A dialog with a text field (`/add-dir`'s path, `/export`'s file name, the search
 `/config`) takes a message as what to type there, in place of what the field holds. The
 dialog then comes back as it stands, with the path's completions or the settings that
 matched, and nothing is added or saved until you tap.
+
+A question Claude asks you comes with its choices as buttons. Send a message instead to
+answer in your own words, as *Type something* does in the terminal. Several questions at
+once are a tab each, with a **Submit** tab to review and send them. Where a question takes
+more than one answer, each tap ticks a box, a message adds an answer of your own, and
+**Submit** moves on.
+
+Under a plan, a message says what to change: it goes back to Claude as *Tell Claude what to
+change* does, and plan mode stays on.
 
 A dialog with tabs shows them under its heading, the open one in brackets, and has a
 button for each of the others. `/config` opens Claude Code's settings on its Config tab,

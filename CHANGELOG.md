@@ -5,7 +5,27 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ## Unreleased
 
+### Added
+
+- **Claude Code's own question dialog.** `AskUserQuestion` was switched off
+  in the bot's sessions, from when a dialog had nobody to answer it, and
+  Claude was pointed at the bot's `telecoder_ask_user` in its place. Dialogs
+  reach the chat as buttons now, so it is back on: a tab for each question,
+  boxes to tick where a question takes several answers, the review screen
+  before anything is sent, and *Chat about this*. A message answers in your
+  own words, as the *Type something* row does. `telecoder_ask_user` stays,
+  for questions with more than four options.
+
+- **A message under a plan says what to change.** It is typed into the
+  plan's *Tell Claude what to change* row and sent, and plan mode stays on.
+
 ### Fixed
+
+- **A turn ends when its dialog is answered No.** Refusing a permission
+  prompt, or leaving any dialog a tool had opened with Esc, ends the turn in
+  Claude Code. The bot kept waiting for the refused tool to finish, which it
+  never does, so the chat showed a turn still running until the two-hour
+  ceiling or `/cancel`.
 
 - **A mode Claude Code moves to itself stays.** `/plan` turns plan mode on,
   and Claude can enter it with a tool of its own. In a terminal that lasts.

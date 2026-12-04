@@ -1025,3 +1025,110 @@ describe('a cursor drawn grey', () => {
     expect(modal.resting).toBeUndefined();
   });
 });
+
+describe("Claude's question dialog", () => {
+  /** One question, as a 2.1.332 pty drew it, with the cursor on `row` (from 1). */
+  function question(row: number): string {
+    const at = (n: number) => (n === row ? '❯' : ' ');
+    return [
+      '❯ Ask me a colour.',
+      '',
+      SEP,
+      ' ☐ Color',
+      '',
+      'Red or blue?',
+      '',
+      `${at(1)} 1. Red`,
+      '     Pick red',
+      `${at(2)} 2. Blue`,
+      '     Pick blue',
+      `${at(3)} 3. Type something.`,
+      SEP,
+      `${at(4)} 4. Chat about this`,
+      '',
+      'Enter to select · ↑/↓ to navigate · Esc to cancel',
+    ].join('\n');
+  }
+
+  /** A question that takes several answers, with the cursor on `row`: 5 is `Submit`, 6 the row under the rule. */
+  function boxes(row: number, typed = 'Type something'): string {
+    const at = (n: number) => (n === row ? '❯' : ' ');
+    return [
+      SEP,
+      '←  ☐ Fruit  ✔ Submit  →',
+      '',
+      'Which fruits?',
+      '',
+      `${at(1)} 1. [✔] Apple`,
+      '         A red one',
+      `${at(2)} 2. [ ] Banana`,
+      '         A yellow one',
+      `${at(3)} 3. [ ] Cherry`,
+      '         A small one',
+      `${at(4)} 4. [${typed === 'Type something' ? ' ' : '✔'}] ${typed}`,
+      `${at(5)}    Submit`,
+      SEP,
+      `${at(6)} 5. Chat about this`,
+      '',
+      'Enter to select · ↑/↓ to navigate · Esc to cancel',
+    ].join('\n');
+  }
+
+  const openTab = (screen: string, open: string) => screen.split('\n').map((line) => {
+    const marks = Array.from({ length: 120 }, () => ' ');
+    const at = line.startsWith('←') ? line.indexOf(` ${open} `) : -1;
+    if (at >= 0) marks.fill('#', at, at + open.length + 2);
+    return marks.join('');
+  }).join('\n');
+
+  it('reads the rows on both sides of the rule inside it', () => {
+    const modal = parseModal(question(1))!;
+    expect(modal.title).toBe('☐ Color');
+    expect(modal.options.map((o) => [o.number, o.text, o.detail])).toEqual([
+      [1, 'Red', 'Pick red'],
+      [2, 'Blue', 'Pick blue'],
+      [3, 'Type something.', undefined],
+      [4, 'Chat about this', undefined],
+    ]);
+    expect(modal.highlighted).toBe(0);
+  });
+
+  it('reads them the same with the cursor under the rule', () => {
+    const modal = parseModal(question(4))!;
+    expect(modal.options.map((o) => o.text)).toEqual(['Red', 'Blue', 'Type something.', 'Chat about this']);
+    expect(modal.highlighted).toBe(3);
+  });
+
+  it('does not reach past the seam for an echoed prompt above a list with its cursor on it', () => {
+    const screen = ['❯ 1. is my prompt', SEP, '❯ 2. Blue', '  3. Green', ' Enter to select · Esc to cancel'].join('\n');
+    expect(parseModal(screen)!.options.map((o) => o.text)).toEqual(['Blue', 'Green']);
+  });
+
+  it('counts the row a list of checkboxes ends on', () => {
+    const modal = parseModal(boxes(1))!;
+    expect(modal.options.map((o) => [o.number, o.text])).toEqual([
+      [1, '[✔] Apple'], [2, '[ ] Banana'], [3, '[ ] Cherry'], [4, '[ ] Type something'],
+      [undefined, 'Submit'], [5, 'Chat about this'],
+    ]);
+    // And it is no longer the description of the row above it.
+    expect(modal.options[3].detail).toBeUndefined();
+    expect(modal.options[0].detail).toBe('A red one');
+  });
+
+  it('reads the list with the cursor on that row, and on the one under the rule', () => {
+    expect(parseModal(boxes(5))!.highlighted).toBe(4);
+    expect(parseModal(boxes(5))!.options).toHaveLength(6);
+    expect(parseModal(boxes(6))!.highlighted).toBe(5);
+    expect(parseModal(boxes(4, 'kiwi'))!.options[3].text).toBe('[✔] kiwi');
+  });
+
+  it('reads tabs drawn between arrows, with the question as the heading', () => {
+    const screen = boxes(1);
+    const modal = parseModal(screen, openTab(screen, '☐ Fruit'))!;
+    expect(modal.tabs).toEqual({ names: ['☐ Fruit', '✔ Submit'], active: 0, arrows: true });
+    expect(modal.title).toBe('Which fruits?');
+    // The row of tabs is shown as tabs, not as a line of the dialog.
+    expect(modal.parts[0]).toMatchObject({ kind: 'text', lines: ['Which fruits?'] });
+    expect(tabsOn(screen, openTab(screen, '✔ Submit'))).toMatchObject({ active: 1 });
+  });
+});

@@ -100,6 +100,12 @@ export interface EndOfTurnSignals {
    * else says finished, because it reads the log.
    */
   turnEndedInLog: () => boolean;
+  /**
+   * A dialog was answered this turn, and the log now ends on the note Claude
+   * Code leaves when a turn is interrupted. Asked only while a tool is counted
+   * as open and the screen says finished, because it reads the log.
+   */
+  turnInterruptedAtDialog: () => boolean;
 }
 
 /** Why a turn cannot end yet. Null means it may. */
@@ -143,15 +149,22 @@ export type TurnHold =
  * chat got an empty "Done", and the answer was never sent. So without Stop,
  * the log has to show the turn's end too, and only a long quiet — a Stop hook
  * lost on its way — ends a turn that has neither.
+ *
+ * One open tool is not waited for: the one whose dialog was answered No. A
+ * permission prompt refused, a question of Claude's declined, a plan turned
+ * down or any of them left with Esc ends the turn on the spot. The tool had
+ * announced itself and never reports back, and no Stop follows an interrupted
+ * turn, so the count stayed at one and the turn was held until the hard
+ * ceiling with claude sitting at its prompt. The log says which it is: an
+ * interrupted turn ends on `[Request interrupted by user for tool use]`.
  */
 export function turnHold(s: EndOfTurnSignals): TurnHold {
   // Stop is authoritative. All it waits for is the screen to settle.
   if (s.stopReceived) return s.isIdle ? null : 'working';
 
-  if (s.inflightTools > 0) return 'tools';
-  if (!(s.isIdle && s.hasInputBox && !s.stillGenerating && s.claudeProducedSomething)) {
-    return 'working';
-  }
+  const looksFinished = s.isIdle && s.hasInputBox && !s.stillGenerating && s.claudeProducedSomething;
+  if (s.inflightTools > 0 && !(looksFinished && s.turnInterruptedAtDialog())) return 'tools';
+  if (!looksFinished) return 'working';
   // Everything says finished, which is also how the moment after a dialog is
   // answered looks. That one is not finished.
   if (s.resumingAfterDialog) return 'resuming';

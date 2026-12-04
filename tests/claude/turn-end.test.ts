@@ -98,6 +98,7 @@ function done(overrides: Partial<EndOfTurnSignals> = {}): EndOfTurnSignals {
     resumingAfterDialog: false,
     stopWaitOver: false,
     turnEndedInLog: () => true,
+    turnInterruptedAtDialog: () => false,
     ...overrides,
   };
 }
@@ -179,5 +180,29 @@ describe('turnHold', () => {
     ['claude has written nothing yet', { claudeProducedSomething: false }],
   ])('holds while %s', (_label, signal) => {
     expect(turnHold(done(signal))).toBe('working');
+  });
+});
+
+describe('a tool whose dialog was answered No', () => {
+  it('holds the turn while the tool is open, as any open tool does', () => {
+    expect(turnHold(done({ inflightTools: 1 }))).toBe('tools');
+  });
+
+  it('lets the turn end once the log says it was interrupted there', () => {
+    expect(turnHold(done({ inflightTools: 1, turnInterruptedAtDialog: () => true }))).toBeNull();
+  });
+
+  it('reads the log only when the screen says finished', () => {
+    const turnInterruptedAtDialog = vi.fn(() => true);
+    expect(turnHold(done({ inflightTools: 1, stillGenerating: true, turnInterruptedAtDialog }))).toBe('tools');
+    expect(turnHold(done({ inflightTools: 1, hasInputBox: false, turnInterruptedAtDialog }))).toBe('tools');
+    expect(turnHold(done({ inflightTools: 1, isIdle: false, turnInterruptedAtDialog }))).toBe('tools');
+    expect(turnInterruptedAtDialog).not.toHaveBeenCalled();
+  });
+
+  it('is not asked about a turn with no tool open', () => {
+    const turnInterruptedAtDialog = vi.fn(() => true);
+    expect(turnHold(done({ turnInterruptedAtDialog }))).toBeNull();
+    expect(turnInterruptedAtDialog).not.toHaveBeenCalled();
   });
 });
