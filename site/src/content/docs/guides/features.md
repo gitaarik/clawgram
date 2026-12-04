@@ -110,6 +110,9 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
   tick where several answers fit, and a message for an answer of your own
 - Answer a question in your own words: send a message instead of tapping, like the
   *Type something* row in Claude Code's own dialog
+- A plan to approve arrives in full, ahead of the buttons that answer it, and a message
+  under it says what to change
+  ([how](working-while-claude-works.md#answering-claude-codes-dialogs))
 - Several questions at once arrive as one form: step through them, go back to change an
   answer, and nothing reaches Claude until you tap Submit, as in Claude Code's own dialog
 - Secrets stay out of the chat: you send a key, the bot deletes it and hands it to the

@@ -101,8 +101,11 @@ once are a tab each, with a **Submit** tab to review and send them. Where a ques
 more than one answer, each tap ticks a box, a message adds an answer of your own, and
 **Submit** moves on.
 
-Under a plan, a message says what to change: it goes back to Claude as *Tell Claude what to
-change* does, and plan mode stays on.
+A plan to approve comes in two messages: the plan itself, in full, then the question with
+its buttons. Claude Code's screen holds only the end of a long plan, so the bot reads the
+plan from the file Claude Code keeps it in. A very long one arrives as that file. A message
+says what to change: it goes back to Claude as *Tell Claude what to change* does, plan mode
+stays on, and the changed plan is posted when Claude asks again.
 
 A dialog with tabs shows them under its heading, the open one in brackets, and has a
 button for each of the others. `/config` opens Claude Code's settings on its Config tab,

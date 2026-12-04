@@ -16,6 +16,7 @@
  */
 
 import type { DialogStep } from './modal-relay.js';
+import { asksToApprovePlan } from './plan-text.js';
 import { tailLines } from './tui-state.js';
 
 export type PermissionModeId = 'manual' | 'acceptEdits' | 'plan' | 'auto' | 'bypassPermissions';
@@ -161,9 +162,6 @@ export function modeClaudeChose(
   return onScreen;
 }
 
-/** The question Claude Code puts over the rows that answer a plan, as a line of its own. */
-const PLAN_APPROVAL = /^Claude has written up a plan\b.*\bproceed\?$/i;
-
 /**
  * True when the answers a dialog was given approved a plan: one of the `Yes`
  * rows under "Claude has written up a plan and is ready to execute. Would you
@@ -183,11 +181,9 @@ const PLAN_APPROVAL = /^Claude has written up a plan\b.*\bproceed\?$/i;
  * Measured against Claude Code 2.1.330.
  */
 export function approvesPlan(steps: DialogStep[]): boolean {
-  return steps.some(({ dialog, option }) => {
-    if (!option || !/^Yes\b/.test(option.text)) return false;
-    const prose = dialog.parts.flatMap((part) => (part.kind === 'text' ? part.lines : []));
-    return [dialog.title, ...prose].some((line) => PLAN_APPROVAL.test(line.trim()));
-  });
+  return steps.some(({ dialog, option }) => (
+    option !== undefined && /^Yes\b/.test(option.text) && asksToApprovePlan(dialog)
+  ));
 }
 
 /** What the switcher needs from the pty, kept narrow so it can be tested. */

@@ -174,6 +174,18 @@ const ROW_NUMBER = /^(\d{1,2})\.\s+(\S.*)$/u;
  */
 const MORE_ROWS = /^\s*([↑↓])\s+(\d+)\s+more\s*$/u;
 /**
+ * What a dialog too tall for the screen draws under its rows: `↑ 25 more
+ * lines`, for the part of it that has scrolled off the top. A plan of any
+ * length does this. It is about the dialog and not its list, though it sits in
+ * the cursor's column with its words where a row's would be, which is how a
+ * list marks a row at the edge of its window. Read as that, it was a fourth
+ * row without a number under a plan's three, the dialog no longer ended on a
+ * numbered list, and the screen was not a dialog at all: a plan longer than
+ * the screen was never offered for approval, and its turn sat there until the
+ * ceiling. Measured on Claude Code 2.1.332.
+ */
+const SCROLLED_OFF = /^\s*[↑↓]\s+\d+\s+more\s+lines?\s*$/u;
+/**
  * A text field: a rounded box one row high, drawn the dialog's full width.
  *
  *     ╭──────────────────────────────╮
@@ -328,6 +340,12 @@ function findFooter(lines: string[]): { index: number; hints: ModalKeyHint[] } |
  * Numbered rows only, because that is how claude draws a list meant for
  * picking from, and it keeps this to the shape that was measured. The index is
  * just past the list, where a footer would be; there are no hints to go with it.
+ *
+ * A plan's approval is this shape too: its last line names a key this parser
+ * doesn't count as one (`ctrl+g to edit in Vim`) and the plan's file, which
+ * wraps onto a line or two of its own. The note that the dialog has scrolled
+ * ({@link SCROLLED_OFF}) is not counted against what may follow the list, or
+ * a long plan with a long name would have one line too many.
  */
 function findListEnd(lines: string[], width: number): { index: number; hints: ModalKeyHint[] } | null {
   const seam = lastRuleBefore(lines, lines.length);
@@ -335,7 +353,8 @@ function findListEnd(lines: string[], width: number): { index: number; hints: Mo
   const { options, list } = extractOptions(lines.slice(seam + 1), width);
   if (!list || options.length < 2 || options.some((o) => o.number === undefined)) return null;
   const index = seam + 1 + list.end + 1;
-  return lines.length - index <= MAX_FOOTER_CHROME ? { index, hints: [] } : null;
+  const after = lines.slice(index).filter((line) => !SCROLLED_OFF.test(line));
+  return after.length <= MAX_FOOTER_CHROME ? { index, hints: [] } : null;
 }
 
 /**
@@ -599,6 +618,7 @@ function rowRole(line: string, col: number, glyphCol: number): 'row' | 'edge' | 
   const at = line.search(/\S/);
   if (at < 0) return 'skip';
   if (MORE_ROWS.test(line)) return 'more';
+  if (SCROLLED_OFF.test(line)) return 'end';
   if (at === col) return LIST_HEADING.test(line) ? 'skip' : 'row';
   if (at === glyphCol && /[↑↓]/u.test(line[at]!) && line.slice(at + 1).search(/\S/) === col - at - 1) {
     return 'edge';

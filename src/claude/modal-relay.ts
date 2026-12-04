@@ -52,6 +52,7 @@ import {
   arrowsTo, keystrokeFor, parseModal, tabsOn, type ModalOption, type ModalTabs, type TuiModal,
 } from './tui-modal.js';
 import { hasInputBox, screenSignature } from './tui-state.js';
+import { asksToApprovePlan, showPlan, type PlanShown } from './plan-text.js';
 import { acceptTypedAnswers, acknowledgeTypedAnswer, shownTypedAnswer } from './typed-answer.js';
 import { clip, EntityText, type EntityMessage } from '../telegram/entities.js';
 import { parseSessionKey } from '../utils/session-key.js';
@@ -410,6 +411,10 @@ function closingLine(modal: TuiModal, stage: RelayStage): string {
  * offers nothing pressable, or when nobody answers — the caller turns each of
  * those into a message saying the prompt was not delivered, which is the
  * honest outcome and leaves the dialog for a person to deal with.
+ *
+ * A plan's approval dialog is the question without the plan, so the plan goes
+ * out first (plan-text.ts). `shown` is what {@link relayDialog} has already
+ * posted of it, so that one dialog doesn't post one plan twice.
  */
 export async function relayModal(
   pty: ModalPty,
@@ -417,9 +422,12 @@ export async function relayModal(
   ctx: Context,
   cwd: string,
   stage: RelayStage,
+  shown?: PlanShown,
 ): Promise<ModalOutcome> {
-  const modal = read(pty);
+  const screenText = pty.screen();
+  const modal = read(pty, screenText);
   if (!modal) return { kind: 'declined', why: 'the screen could not be read as a dialog' };
+  if (asksToApprovePlan(modal)) await showPlan(ctx, sessionKey, cwd, screenText, shown);
 
   const choices = buildChoices(modal);
   const typing = typedInput(modal);
@@ -954,8 +962,9 @@ export async function relayDialog(
   timing: DialogTiming,
 ): Promise<DialogOutcome> {
   const steps: DialogStep[] = [];
+  const shown: PlanShown = {};
   for (;;) {
-    const outcome = await relayModal(pty, sessionKey, ctx, cwd, stage);
+    const outcome = await relayModal(pty, sessionKey, ctx, cwd, stage, shown);
     if (outcome.kind !== 'answered') return outcome;
     steps.push({ dialog: outcome.dialog, label: outcome.label, ...(outcome.option ? { option: outcome.option } : {}) });
     const next = await afterPress(pty, outcome.dialog, timing);

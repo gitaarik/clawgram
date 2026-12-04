@@ -42,6 +42,20 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Fixed
 
+- **A plan to approve arrives with the plan.** Claude Code asks "Would you
+  like to proceed?" under the plan it has written, and only the question and
+  its rows reached the chat, so a plan was approved there without being
+  read. The plan is now posted in full ahead of the buttons, read from the
+  file Claude Code keeps it in, since its screen holds only the end of a
+  long one. A very long plan is sent as that file, and a plan sent back for
+  changes is posted again when Claude asks a second time.
+
+- **A plan longer than the screen can be approved.** Claude Code notes
+  under such a plan's choices that part of it has scrolled away (`↑ 25 more
+  lines`), and the bot read that note as a fourth choice it could make
+  nothing of. The dialog then never reached the chat, and the turn sat
+  waiting until the two-hour ceiling or `/cancel`.
+
 - **A chat's mode is the one it is put in, on a busy machine too.** The bot
   cycles Claude Code to a chat's mode with Shift+Tab before each message, and
   pressed again when the screen had not redrawn in time, which took the

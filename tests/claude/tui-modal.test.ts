@@ -1132,3 +1132,61 @@ describe("Claude's question dialog", () => {
     expect(tabsOn(screen, openTab(screen, '✔ Submit'))).toMatchObject({ active: 1 });
   });
 });
+
+describe('a plan too long for the screen', () => {
+  /**
+   * The end of the approval dialog off a live 2.1.332 pty, for a plan of 45
+   * steps: the top of the plan has scrolled away, and the dialog says so
+   * under its rows. `footer` is the hint and the plan's file as drawn.
+   */
+  const longPlan = (...footer: string[]): string => [
+    ...Array.from({ length: 27 }, (_, i) => ` ${i + 19}. Create f${i + 19}.txt containing the number ${i + 19}`),
+    '╌'.repeat(120),
+    '',
+    SEP,
+    ' Claude has written up a plan and is ready to execute. Would you like to proceed?',
+    '',
+    ' ❯ 1. Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session',
+    '   2. Yes, manually approve edits',
+    '   3. Tell Claude what to change',
+    '      shift+tab to approve with this feedback',
+    ' ↑ 25 more lines',
+    ...footer,
+  ].join('\n');
+
+  const name = 'plan-creating-45-files-structured-axolotl-of-0ebb7bba-1410-4dc8-9cf8-ec95aacc3e1c.md';
+
+  it('is still the dialog, with its three rows', () => {
+    const modal = parseModal(longPlan(' ctrl+g to edit in Vim ·', ` ~/.claude/plans/${name}`))!;
+    expect(modal.title).toBe('Claude has written up a plan and is ready to execute. Would you like to proceed?');
+    expect(modal.options.map((o) => o.text)).toEqual([
+      'Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session',
+      'Yes, manually approve edits',
+      'Tell Claude what to change',
+    ]);
+    expect(modal.highlighted).toBe(0);
+    // The note is about the dialog, not a list that scrolls.
+    expect(modal.more).toEqual({ above: 0, below: 0 });
+    expect(modal.body).not.toContain('more lines');
+  });
+
+  it('is read the same with the file on the hint line, or cut across two', () => {
+    const rows = (screen: string) => parseModal(screen)?.options.map((o) => o.number);
+    expect(rows(longPlan(` ctrl+g to edit in Vim · ~/.claude/plans/${name}`))).toEqual([1, 2, 3]);
+    const long = `~/.claude/plans/${'a-very-long-slug-'.repeat(4)}${name}`;
+    expect(rows(longPlan(' ctrl+g to edit in Vim ·', ` ${long.slice(0, 119)}`, ` ${long.slice(119)}`))).toEqual([1, 2, 3]);
+  });
+
+  it('leaves a list that scrolls reading as it did', () => {
+    const list = [
+      SEP,
+      '  Tools for sjs-dev',
+      '    ↑ 2 more',
+      '  ❯ 3. read_job',
+      '    4. list_jobs',
+      '    ↓ 92 more',
+      ' ↑/↓ to navigate · Enter to confirm · Esc to cancel',
+    ].join('\n');
+    expect(parseModal(list)!.more).toEqual({ above: 2, below: 92 });
+  });
+});
