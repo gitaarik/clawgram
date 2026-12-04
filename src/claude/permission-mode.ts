@@ -249,9 +249,38 @@ export async function ensurePermissionMode(
   let last: PermissionModeId | null = from;
   for (let i = 0; i < MAX_PRESSES; i++) {
     pty.write(SHIFT_TAB);
-    await delay(settleMs);
-    last = parsePermissionMode(pty.screen());
+    last = await modeAfterPress(pty, last, settleMs);
     if (last === target) return { kind: 'switched', from, to: target };
   }
   return { kind: 'stuck', from, last };
+}
+
+/**
+ * How many settle periods a press gets to show on screen before it is taken
+ * to have done nothing.
+ */
+const PRESS_PATIENCE = 5;
+
+/**
+ * The mode on screen once a press has shown there.
+ *
+ * One settle period is what a press takes on an idle machine. On a busy one
+ * the indicator can still read the old mode at that point, and a second press
+ * sent then is a second step: the session was seen to arrive at the target
+ * from the first, counted as switched, and went one mode further a moment
+ * later. Seen once against a live pty, with three claudes starting at the
+ * same time: a chat set to auto ran its turn in manual. So a press is waited
+ * on until the indicator changes, and only one that changes nothing for
+ * PRESS_PATIENCE periods is followed by another.
+ */
+async function modeAfterPress(
+  pty: ModePty, before: PermissionModeId | null, settleMs: number,
+): Promise<PermissionModeId | null> {
+  let seen: PermissionModeId | null = before;
+  for (let waited = 0; waited < PRESS_PATIENCE; waited++) {
+    await delay(settleMs);
+    seen = parsePermissionMode(pty.screen());
+    if (seen !== null && seen !== before) return seen;
+  }
+  return seen;
 }

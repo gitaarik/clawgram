@@ -42,6 +42,12 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Fixed
 
+- **A chat's mode is the one it is put in, on a busy machine too.** The bot
+  cycles Claude Code to a chat's mode with Shift+Tab before each message, and
+  pressed again when the screen had not redrawn in time, which took the
+  session one mode past the one asked for: a chat on auto ran a turn in
+  manual. Each press is now waited on until it shows.
+
 - **A turn ends when its dialog is answered No.** Refusing a permission
   prompt, or leaving any dialog a tool had opened with Esc, ends the turn in
   Claude Code. The bot kept waiting for the refused tool to finish, which it

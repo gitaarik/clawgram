@@ -126,6 +126,34 @@ describe('ensurePermissionMode', () => {
     }
   });
 
+  it('waits for a press to show before pressing again, on a screen that is slow to redraw', async () => {
+    // The indicator catches up two reads after each press, as on a busy machine.
+    const written: string[] = [];
+    let actual = 0;
+    let shown = 0;
+    let readsSincePress = 0;
+    const pty: ModePty = {
+      write(data) {
+        written.push(data);
+        actual = (actual + 1) % BYPASS_CYCLE.length;
+        readsSincePress = 0;
+      },
+      screen() {
+        if (++readsSincePress > 2) shown = actual;
+        return screenIn(BYPASS_CYCLE[shown]);
+      },
+    };
+
+    // The first read of the loop is the one before any press.
+    readsSincePress = 2;
+    const outcome = await ensurePermissionMode(pty, 'auto', 0);
+
+    expect(outcome).toEqual({ kind: 'switched', from: 'bypassPermissions', to: 'auto' });
+    // One press, where pressing at the first unchanged read went on to manual.
+    expect(written).toEqual(['\x1b[Z']);
+    expect(BYPASS_CYCLE[actual]).toBe('auto');
+  });
+
   it('presses nothing at a screen it cannot read', async () => {
     const written: string[] = [];
     const pty: ModePty = { write: (d) => written.push(d), screen: () => `${SEP}\n❯ \n${SEP}` };
