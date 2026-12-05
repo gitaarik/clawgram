@@ -223,6 +223,8 @@ const parkedMessageSchema = z.object({
   awaitsTurn: z.boolean().optional(),
   /** A turn has run since the question went up, so it's to be asked again below the new reply. */
   repost: z.boolean().optional(),
+  /** What's to follow it once it's handled, as /refocus's task follows its compact. See replayInPlace. */
+  then: z.custom<Partial<Message>>(isRecord).optional(),
 });
 
 type ParkedMessage = z.infer<typeof parkedMessageSchema>;
@@ -438,17 +440,13 @@ export function takeBackAllQueued(api: Api, sessionKey: SessionKey, keep?: Queue
 /** Replays under way, by entry key, and whether each was dropped on the way. */
 const watchedReplays = new Map<string, boolean>();
 
-/** How many times each session was stopped, so a caller can tell a stop came in meanwhile. */
-const stops = new Map<SessionKey, number>();
-
 /**
- * How many times the session has been stopped with /cancel, or by a message
- * sent in place of its turn. A caller with more to send after a turn compares
- * the count from before it, and a stop in between means the rest isn't wanted.
+ * What's to follow a replay under way, by its entry key. A stop takes it away,
+ * since the rest isn't wanted then; one that keeps the replay in line, to go in
+ * place of the turn, leaves it. Setting the replay aside moves it onto the
+ * message set aside, to follow whenever that's sent.
  */
-export function stopCount(sessionKey: SessionKey): number {
-  return stops.get(sessionKey) ?? 0;
-}
+const followUps = new Map<string, { sessionKey: SessionKey; then: Partial<Message> }>();
 
 /**
  * What /cancel does to a session: drop what's waiting, withdraw a request for a
@@ -458,7 +456,10 @@ export function stopCount(sessionKey: SessionKey): number {
  */
 export async function stopTurn(api: Api, sessionKey: SessionKey, keep?: QueuedMessage):
   Promise<{ stopped: boolean; dropped: number }> {
-  stops.set(sessionKey, stopCount(sessionKey) + 1);
+  const kept = keep && entryKey(keep.chatId, keep.messageId);
+  for (const [key, followUp] of followUps) {
+    if (followUp.sessionKey === sessionKey && key !== kept) followUps.delete(key);
+  }
   // First, because the turn ending is what would let them through.
   const takenBack = takeBackAllQueued(api, sessionKey, keep);
   // Before the turn, too: until the request is withdrawn, the next message
@@ -792,14 +793,9 @@ export async function handleSteer(ctx: Context): Promise<void> {
   });
 }
 
-/** Back through the whole chain, as if it had just arrived. */
+/** Back through the whole chain, as if it had just arrived, with what was to follow it. */
 function sendParked(message: ParkedMessage): void {
-  const { update } = message;
-  // Handlers ignore a message from before the bot started, which this is after
-  // any restart since it arrived.
-  update.message.date = Math.floor(Date.now() / 1000);
-  markAlreadyAddressed(update);
-  void botRef?.handleUpdate(update).catch((err: unknown) => {
+  void sendThrough(message.update, message.then).catch((err: unknown) => {
     console.error(`[Queued] Sending set-aside message ${message.messageId} failed:`, sanitizeError(err));
   });
 }
@@ -1018,6 +1014,7 @@ async function handleParkTap(ctx: Context, key: string): Promise<void> {
     senderId: entry.senderId,
     update: entry.update,
     noticeId: ctx.callbackQuery?.message?.message_id,
+    then: followUps.get(key)?.then,
   });
   saveParked();
   armReminders();
@@ -1159,28 +1156,56 @@ export async function replayIntoThread(update: Update, threadId: number, changes
 /**
  * The same replay, in the chat or thread the update came from. False when the
  * message never reached the handlers: taken back, or set aside, while it waited
- * behind a turn. A caller with something to send after it, the way /refocus
- * sends its task after the compact, sends nothing more then.
+ * behind a turn.
+ *
+ * `then`, when given, is sent once the replay is handled, the way /refocus sends
+ * its task after the compact: the replay's message again, with `then` over it
+ * (its text, entities and id, which has to differ). Not after a stop, or once
+ * the replay was taken back. A replay set aside takes it along, and it follows
+ * whenever that's sent, after a restart too, so `then` has to survive JSON:
+ * give `entities: []` rather than leaving the replay's own in place.
  */
-export async function replayInPlace(update: Update, changes: Partial<Message> = {}): Promise<boolean> {
-  return replay(update, changes);
+export async function replayInPlace(
+  update: Update, changes: Partial<Message> = {}, then?: Partial<Message>,
+): Promise<boolean> {
+  return replay(update, changes, then);
 }
 
-async function replay(update: Update, changes: Partial<Message>): Promise<boolean> {
+async function replay(update: Update, changes: Partial<Message>, then?: Partial<Message>): Promise<boolean> {
   if (!update.message || !botRef) return false;
   const copy = structuredClone(update) as MessageUpdate;
   Object.assign(copy.message, changes);
   delete (copy.message as { reply_to_message?: unknown }).reply_to_message;
-  copy.message.date = Math.floor(Date.now() / 1000);
-  markAlreadyAddressed(copy);
-  const key = entryKey(copy.message.chat.id, copy.message.message_id);
+  return sendThrough(copy, then);
+}
+
+/** The update through the whole chain, then `then` unless a stop or a take-back meant it isn't wanted. */
+async function sendThrough(update: MessageUpdate, then?: Partial<Message>): Promise<boolean> {
+  if (!botRef) return false;
+  // Handlers ignore a message from before the bot started, which a message set
+  // aside is after any restart since it arrived.
+  update.message.date = Math.floor(Date.now() / 1000);
+  markAlreadyAddressed(update);
+  const key = entryKey(update.message.chat.id, update.message.message_id);
+  const sessionKey = getSessionKeyFromCtx({ chat: update.message.chat, message: update.message })?.sessionKey;
   watchedReplays.set(key, false);
+  if (then && sessionKey) followUps.set(key, { sessionKey, then });
+  let reached: boolean;
+  let next: Partial<Message> | undefined;
   try {
-    await botRef.handleUpdate(copy);
-    return watchedReplays.get(key) !== true;
+    await botRef.handleUpdate(update);
+    reached = watchedReplays.get(key) !== true;
+    next = followUps.get(key)?.then;
   } finally {
     watchedReplays.delete(key);
+    followUps.delete(key);
   }
+  if (then && !(reached && next)) {
+    console.log(`[Queued] Not following message ${update.message.message_id} in ${sessionKey ?? 'its chat'}: `
+      + (reached ? 'the session was stopped' : 'it was taken back or set aside'));
+  }
+  if (reached && next) await replay(update, next);
+  return reached;
 }
 
 async function handleBranchTap(ctx: Context, key: string): Promise<void> {

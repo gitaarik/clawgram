@@ -1636,6 +1636,98 @@ describe('/refocus', () => {
     expect(started).toEqual([compact('write the migration')]);
   });
 
+  describe('waiting behind a turn', () => {
+    /** A turn running, and /refocus behind it. Its notice is 5000, the compact's ack 5001. */
+    async function queuedBehindFirst(): Promise<void> {
+      send('first');
+      await advance();
+      send('/refocus write the migration');
+      await advance();
+      expect(acksFor(5000)).toHaveLength(1);
+    }
+
+    /** queuedBehindFirst, with the compact set aside and the question up. */
+    async function setAsideAndAsked(): Promise<void> {
+      await queuedBehindFirst();
+      await tapButton('queued:park:5000', { ackId: 5001 });
+      turns.get('first')!.release();
+      await advance();
+      expect(remindersFor(5000)).toHaveLength(1);
+      expect(started).toEqual(['first']);
+    }
+
+    async function compactThenTask(): Promise<void> {
+      expect(started).toEqual(['first', compact('write the migration')]);
+      turns.get(compact('write the migration'))!.release();
+      await advance();
+      expect(started).toEqual(['first', compact('write the migration'), 'write the migration']);
+    }
+
+    it('still sends the task after an Interrupt & send, whose stop is for the compact', async () => {
+      await queuedBehindFirst();
+
+      await tapButton('queued:steer:5000', { ackId: 5001 });
+      await advance();
+
+      expect(turns.get('first')!.cancelled).toBe(true);
+      await compactThenTask();
+    });
+
+    it('takes the task along when the compact is set aside, and sends it after a Send', async () => {
+      await setAsideAndAsked();
+
+      await tapButton('queued:send:5000');
+      await advance();
+
+      await compactThenTask();
+    });
+
+    it('sends the task after a compact set aside goes in place of the turn', async () => {
+      await queuedBehindFirst();
+      await tapButton('queued:park:5000', { ackId: 5001 });
+      await advance();
+
+      await tapButton('queued:steer:5000', { ackId: 5001 });
+      await advance();
+
+      expect(turns.get('first')!.cancelled).toBe(true);
+      await compactThenTask();
+    });
+
+    it('keeps the task of a compact set aside across a restart', async () => {
+      await setAsideAndAsked();
+      forgetParkedMessages();
+      initParkedMessages(bot);
+
+      await tapButton('queued:send:5000');
+      await advance();
+
+      await compactThenTask();
+    });
+
+    it('sends no task when the compact set aside is dropped', async () => {
+      await setAsideAndAsked();
+
+      await tapButton('queued:drop:5000');
+      await drain();
+
+      expect(started).toEqual(['first']);
+    });
+
+    it('sends no task when the compact set aside is sent and then cancelled', async () => {
+      await setAsideAndAsked();
+      await tapButton('queued:send:5000');
+      await advance();
+
+      send('/cancel');
+      await advance();
+      expect(turns.get(compact('write the migration'))!.cancelled).toBe(true);
+      await drain();
+
+      expect(started).toEqual(['first', compact('write the migration')]);
+    });
+  });
+
   it('keeps the formatting of the task', async () => {
     const entities: { type: string; offset: number; length: number }[] = [];
     bot.on('message:text', () => {});

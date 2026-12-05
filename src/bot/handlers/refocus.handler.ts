@@ -11,7 +11,7 @@
 
 import type { Context } from 'grammy';
 import { getSessionKeyFromCtx } from '../../utils/session-key.js';
-import { replayInPlace, stopCount } from '../middleware/queued-messages.js';
+import { replayInPlace } from '../middleware/queued-messages.js';
 import { requireSession } from './session-guard.js';
 import { sanitizeError } from '../../utils/sanitize.js';
 
@@ -35,7 +35,8 @@ export function refocusCompactFocus(task: string): string {
  * itself, and what it sends goes through the whole chain, so the compact waits
  * behind a running turn like any message, with the same ack and Take back.
  * The task follows once the compact is over, unless the compact was taken back
- * or set aside, or the session was stopped meanwhile.
+ * or the session was stopped meanwhile. A compact set aside takes the task along,
+ * and it follows whenever the compact is sent.
  *
  * Two replays of one update need two ids, or the message handler drops the
  * second as a retry. The notice this posts lends the compact its id, and the
@@ -68,23 +69,15 @@ export async function handleRefocus(ctx: Context): Promise<void> {
   const taskEntities = message.entities
     ?.filter((e) => e.offset >= argStart && e.type !== 'bot_command')
     .map((e) => ({ ...e, offset: e.offset - argStart }));
-  const stopsBefore = stopCount(keyInfo.sessionKey);
-  const update = ctx.update;
-  void (async () => {
-    const compacted = await replayInPlace(update, {
-      message_id: noticeId,
-      text: `/compact ${refocusCompactFocus(task)}`,
-      entities: [{ type: 'bot_command', offset: 0, length: '/compact'.length }],
-    });
-    if (!compacted || stopCount(keyInfo.sessionKey) !== stopsBefore) {
-      console.log(`[Refocus] Not sending the task in ${keyInfo.sessionKey}: the compact was stopped or taken back`);
-      return;
-    }
-    await replayInPlace(update, {
-      text: task,
-      entities: taskEntities?.length ? taskEntities : undefined,
-    });
-  })().catch((err: unknown) => {
+  void replayInPlace(ctx.update, {
+    message_id: noticeId,
+    text: `/compact ${refocusCompactFocus(task)}`,
+    entities: [{ type: 'bot_command', offset: 0, length: '/compact'.length }],
+  }, {
+    message_id: message.message_id,
+    text: task,
+    entities: taskEntities ?? [],
+  }).catch((err: unknown) => {
     console.error(`[Refocus] Refocusing ${keyInfo.sessionKey} failed:`, sanitizeError(err));
   });
 }
