@@ -98,6 +98,12 @@ describe('the user setup at spawn', () => {
     expect(Object.keys(JSON.parse(valueOf(args, '--mcp-config')).mcpServers)).toContain('telecoder-tools');
   });
 
+  it('leaves claude the tool its /schedule manages cloud tasks with', () => {
+    (new PtyProvider() as unknown as Internals)._getOrCreateSession(KEY);
+    // The two that fire inside the process stay blocked; RemoteTrigger doesn't.
+    expect(valueOf(fake.spawns[0].args, '--disallowedTools')).toBe('CronCreate,ScheduleWakeup');
+  });
+
   it('keeps the live pty while the roster stays as it was', () => {
     const provider = new PtyProvider() as unknown as Internals;
     const first = provider._getOrCreateSession(KEY);

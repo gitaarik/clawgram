@@ -16,6 +16,7 @@ const {
   teardown,
   classifyAsyncTool,
   movedToBackground,
+  onSessionSwitched,
 } = await import('../../src/claude/monitor-relay.js');
 const { taskTracker } = await import('../../src/telegram/task-tracker.js');
 const { _inspectCard } = await import('../../src/telegram/background-activity-card.js');
@@ -319,6 +320,64 @@ describe('task tracking', () => {
 
     teardown(SESSION_KEY);
 
+    expect(taskTracker.getTasks(SESSION_KEY)).toHaveLength(0);
+  });
+});
+
+// Claude Code's own /clear, /resume and /branch move the running claude to
+// another session. A background task outlives that, and reports in the log of
+// the session its claude is in by then (measured on 2.1.332 with a /clear).
+describe('a claude that changes session', () => {
+  const NEXT_ID = '11111111-2222-3333-4444-555555555555';
+  const nextLog = () => path.join(path.dirname(logPath()), `${NEXT_ID}.jsonl`);
+
+  function completionRecord(toolUseId: string): string {
+    const text = `<task-notification><task-id>task_1</task-id><tool-use-id>${toolUseId}</tool-use-id>`
+      + '<status>completed</status><summary>all done</summary></task-notification>';
+    return JSON.stringify({
+      type: 'user',
+      origin: { kind: 'task-notification' },
+      message: { role: 'user', content: [{ type: 'text', text }] },
+    }) + '\n';
+  }
+
+  afterEach(() => {
+    fs.rmSync(nextLog(), { force: true });
+  });
+
+  it('keeps a task armed, and hears it finish in a log that was not there yet', async () => {
+    seedLog();
+    arm('bash_background', 'npm run build', 'toolu_s1');
+
+    onSessionSwitched(SESSION_KEY, NEXT_ID);
+    expect(taskTracker.getTasks(SESSION_KEY)).toHaveLength(1);
+
+    // A /clear's session has no log until its first record.
+    fs.writeFileSync(nextLog(), completionRecord('toolu_s1'));
+    await vi.waitFor(() => expect(taskTracker.getTasks(SESSION_KEY)).toHaveLength(0), { timeout: 3000 });
+  });
+
+  it('reads on from the end of a log that was already there, as a resumed one is', () => {
+    seedLog();
+    // An older run's notification, in the transcript being resumed.
+    fs.writeFileSync(nextLog(), completionRecord('toolu_s2'));
+    arm('bash_background', 'npm test', 'toolu_s2');
+
+    onSessionSwitched(SESSION_KEY, NEXT_ID);
+    markTurnEnd(SESSION_KEY);
+    expect(taskTracker.getTasks(SESSION_KEY)).toHaveLength(1);
+
+    fs.appendFileSync(nextLog(), completionRecord('toolu_s2'));
+    markTurnEnd(SESSION_KEY);
+    expect(taskTracker.getTasks(SESSION_KEY)).toHaveLength(0);
+  });
+
+  it('first reads what the session it leaves wrote last', () => {
+    seedLog();
+    arm('bash_background', 'npm run lint', 'toolu_s3');
+    appendNotification('toolu_s3', 'completed');
+
+    onSessionSwitched(SESSION_KEY, NEXT_ID);
     expect(taskTracker.getTasks(SESSION_KEY)).toHaveLength(0);
   });
 });

@@ -85,6 +85,8 @@ describe('buildSettingsJson', () => {
 			'PostToolUse',
 			'PostToolUseFailure',
 			'PreToolUse',
+			'SessionEnd',
+			'SessionStart',
 			'Stop',
 		]);
 	});

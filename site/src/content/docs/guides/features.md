@@ -28,7 +28,8 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - `/compact`, `/context` and `/usage`, as in the CLI, and `/projectcommands` lists every slash
   command a project has
 - `/cc <command>` runs Claude Code's own command where the bot has one of the same name:
-  `/cc model`, `/cc usage`
+  `/cc model`, `/cc usage`. When that command moves Claude Code to another session
+  (`/cc clear`, `/cc resume`, `/cc branch`), the bot follows it there
 - `/rewind`, as in the CLI: go back to an earlier prompt and restore the conversation, the
   files Claude edited since, or both
   ([Going back](threads-and-branches.md#going-back-in-the-same-thread))
@@ -101,6 +102,7 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - Background tasks and Monitor events relayed to Telegram as they happen
 - `/tasks` and `/shells` to inspect and stop what's running, with a background task's output so far
 - `/loop` for recurring prompts, as in Claude Code (`/loop 5m …`, `… every 1h`), plus `daily 9am` or cron
+- `/schedule`, Claude Code's scheduled tasks that run in Anthropic's cloud, as in the CLI
 - [Background and scheduled work](background-and-scheduled-work.md)
 
 ## Claude can reach you

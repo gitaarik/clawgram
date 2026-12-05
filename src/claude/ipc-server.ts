@@ -93,6 +93,40 @@ export function unregisterSessionChat(claudeSessionId: string): void {
 }
 
 /**
+ * The sessions a claude has moved on to, each mapped to the id it was started
+ * with. Claude Code's own /clear, /resume and /branch put the running process
+ * on another session (session-switch.ts), and from then on its hooks carry the
+ * new id, while the turn and the chat stay registered under the first one, as
+ * the MCP subprocess goes on sending it.
+ *
+ * A session left behind keeps its entry until the claude exits: a background
+ * agent started there must still meet the permission gate. A registration
+ * under an id of its own always wins over an alias, so another claude that
+ * resumes a session this one left is not mistaken for it.
+ */
+const sessionAliases = new Map<string, string>();
+
+/** Route hooks that carry `claudeSessionId` to what is registered under `startedAs`. */
+export function aliasSession(claudeSessionId: string, startedAs: string): void {
+  if (claudeSessionId === startedAs) sessionAliases.delete(claudeSessionId);
+  else sessionAliases.set(claudeSessionId, startedAs);
+}
+
+/** Drop every alias of the claude started as `startedAs`: it has exited. */
+export function forgetSessionAliases(startedAs: string): void {
+  for (const [alias, target] of sessionAliases) {
+    if (target === startedAs) sessionAliases.delete(alias);
+  }
+}
+
+/** The turn, or failing that the chat, a call that names `sessionId` belongs to. */
+function findTurn(sessionId: string, betweenTurns: boolean): ActiveTurn | undefined {
+  const registeredAs = (id: string) => activeTurns.get(id) ?? (betweenTurns ? sessionChats.get(id) : undefined);
+  const alias = sessionAliases.get(sessionId);
+  return registeredAs(sessionId) ?? (alias ? registeredAs(alias) : undefined);
+}
+
+/**
  * What an MCP tool is told when there is no chat to run it in. The bare ack a
  * hook gets has no message, and a tool result made of it was an empty text
  * block, which the MCP SDK rejects with a schema dump naming nothing.
@@ -125,6 +159,15 @@ export interface IpcHandlerOptions {
    * hook gets a bare ack and a tool gets NO_CHAT_MESSAGE.
    */
   noTurn?: (body: Record<string, unknown>) => unknown;
+  /**
+   * Find the turn by the claude the hook ran in (the id that claude was
+   * started with, in the IPC_STARTED_AS_HEADER) and not by the session the
+   * payload names. For the one hook that reports a session the bot has not
+   * heard of yet: SessionStart.
+   */
+  byClaude?: boolean;
+  /** Having no turn is ordinary for this route, and not worth a log line. */
+  quietWithoutTurn?: boolean;
 }
 
 interface RegisteredHandler extends IpcHandlerOptions {
@@ -144,6 +187,14 @@ export function registerIpcHandler(path: string, fn: IpcHandler, options: IpcHan
 export const IPC_TOKEN_ENV = 'TELECODER_IPC_TOKEN';
 /** The header every IPC request carries it in. */
 export const IPC_TOKEN_HEADER = 'X-TeleCoder-Token';
+
+/**
+ * The env var a pty carries the session id it was started with in, and the
+ * header its hooks send it in. Unlike the `session_id` of a hook's payload it
+ * stays what it was when Claude Code moves the process to another session.
+ */
+export const IPC_STARTED_AS_ENV = 'TELECODER_CLAUDE_SESSION_ID';
+export const IPC_STARTED_AS_HEADER = 'X-TeleCoder-Session-Id';
 
 /** Made once per bot process; a restarted bot respawns its ptys with the new one. */
 const ipcToken = randomBytes(32).toString('hex');
@@ -176,14 +227,17 @@ export function getIpcUrl(): string {
   return `http://127.0.0.1:${getIpcPort()}`;
 }
 
-function extractSessionId(body: Record<string, unknown>, req: http.IncomingMessage): string | undefined {
+function extractSessionId(
+  body: Record<string, unknown>,
+  req: http.IncomingMessage,
+  byClaude = false,
+): string | undefined {
   // Claude's hook payloads use snake_case `session_id`. MCP bridge calls pass
   // it explicitly in the same field for consistency.
-  const fromBody = typeof body.session_id === 'string' ? body.session_id : undefined;
-  if (fromBody) return fromBody;
-  const fromHeader = req.headers['x-telecoder-session-id'];
-  if (typeof fromHeader === 'string') return fromHeader;
-  return undefined;
+  const fromBody = typeof body.session_id === 'string' && body.session_id ? body.session_id : undefined;
+  const header = req.headers[IPC_STARTED_AS_HEADER.toLowerCase()];
+  const fromHeader = typeof header === 'string' && header ? header : undefined;
+  return byClaude ? fromHeader ?? fromBody : fromBody ?? fromHeader;
 }
 
 export async function startIpcServer(): Promise<{ port: number }> {
@@ -235,15 +289,15 @@ export async function startIpcServer(): Promise<{ port: number }> {
       // acked and ignored.
       const isTool = path.startsWith('/mcp/');
       const betweenTurns = registered.betweenTurns ?? isTool;
-      const sessionId = extractSessionId(payload, req);
-      const turn = sessionId
-        ? activeTurns.get(sessionId) ?? (betweenTurns ? sessionChats.get(sessionId) : undefined)
-        : undefined;
+      const sessionId = extractSessionId(payload, req, registered.byClaude);
+      const turn = sessionId ? findTurn(sessionId, betweenTurns) : undefined;
       if (!turn) {
         // Don't fail a hook — hooks that fail noisily can block claude. Just
         // log and ack, unless the route says what no turn means for it. A
         // tool is told what didn't happen.
-        console.warn(`[IPC] ${path} received with no active turn (sessionId=${sessionId ?? 'missing'})`);
+        if (!registered.quietWithoutTurn) {
+          console.warn(`[IPC] ${path} received with no active turn (sessionId=${sessionId ?? 'missing'})`);
+        }
         const reply = registered.noTurn
           ? registered.noTurn(payload)
           : isTool ? { success: false, message: NO_CHAT_MESSAGE } : { ok: true, ignored: true };

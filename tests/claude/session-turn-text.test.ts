@@ -11,7 +11,7 @@ vi.mock('os', async (importOriginal) => {
   return { ...actual, default: actual, homedir: () => process.env.TELECODER_TEST_HOME ?? actual.homedir() };
 });
 
-const { describeLogTail, readCommandReply, readLastAssistantTurnText, readRecentExchanges, readUserPrompts } = await import('../../src/claude/session-jsonl.js');
+const { describeLogTail, readCommandReply, readCommandReplySince, readLastAssistantTurnText, readRecentExchanges, readUserPrompts } = await import('../../src/claude/session-jsonl.js');
 
 const CWD = '/home/someone/dev/telecoder';
 const SESSION = 'aaaaaaaa-bbbb-cccc-dddd-ffffffffffff';
@@ -442,6 +442,52 @@ describe('readCommandReply', () => {
 
   it('is undefined when the session log is not on disk', () => {
     expect(readCommandReply(CWD, 'no-such-session', 0)).toBeUndefined();
+  });
+});
+
+// A command that moves claude to another session writes its records in that
+// session's log: Claude Code's /clear, /resume and /branch (session-switch.ts).
+describe('readCommandReplySince', () => {
+  const at = (iso: string, rec: Record<string, unknown>) => ({ ...rec, timestamp: iso });
+  const SUBMITTED = Date.parse('2026-12-04T11:56:10.000Z');
+  const command = (name: string) =>
+    ({ type: 'system', subtype: 'local_command', content: `<command-name>/${name}</command-name>` });
+  const printed = (text: string) =>
+    ({ type: 'system', subtype: 'local_command', content: `<local-command-stdout>${text}</local-command-stdout>` });
+
+  it('answers a /branch with what it printed, past the conversation the new log was copied from', () => {
+    // How 2.1.332 writes a branch: the copy keeps its records' own times.
+    writeLog([
+      at('2026-12-04T11:55:00.000Z', command('mcp')),
+      at('2026-12-04T11:55:01.000Z', printed('MCP dialog dismissed')),
+      at('2026-12-04T11:56:06.000Z', assistant('a1', 'Two')),
+      { type: 'mode' },
+      at('2026-12-04T11:56:15.727Z', command('branch')),
+      at('2026-12-04T11:56:15.727Z', printed("Branched session. You're now in the new one.")),
+    ]);
+    expect(readCommandReplySince(CWD, SESSION, SUBMITTED)).toBe("Branched session. You're now in the new one.");
+  });
+
+  it('finds nothing to say for a /clear, which prints nothing', () => {
+    writeLog([
+      { type: 'mode' },
+      at('2026-12-04T11:56:15.000Z', command('clear')),
+      at('2026-12-04T11:56:15.000Z', printed('')),
+    ]);
+    expect(readCommandReplySince(CWD, SESSION, SUBMITTED)).toBeUndefined();
+  });
+
+  it('finds nothing in a resumed log, where every record is older than the command', () => {
+    writeLog([
+      at('2026-12-04T11:55:00.000Z', command('mcp')),
+      at('2026-12-04T11:55:01.000Z', printed('MCP dialog dismissed')),
+      at('2026-12-04T11:55:30.000Z', assistant('a1', 'one')),
+    ]);
+    expect(readCommandReplySince(CWD, SESSION, SUBMITTED)).toBeUndefined();
+  });
+
+  it('is undefined when the session log is not on disk', () => {
+    expect(readCommandReplySince(CWD, 'no-such-session', 0)).toBeUndefined();
   });
 });
 

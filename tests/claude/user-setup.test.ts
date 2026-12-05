@@ -112,6 +112,8 @@ describe('the settings pinned for the terminal driving', () => {
 			'PostToolUse',
 			'PostToolUseFailure',
 			'PreToolUse',
+			'SessionEnd',
+			'SessionStart',
 			'Stop',
 		]);
 	});

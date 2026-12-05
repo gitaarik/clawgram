@@ -123,6 +123,13 @@ deny. Tap **↓ — select** to move from the tabs into the list, then a rule to
 Claude Code's own model picker, `/cc usage` its usage dialog. The bot's own permission
 gate is `/gate`.
 
+Three of those change session inside the Claude Code that is already running: `/cc clear`,
+`/cc resume` and `/cc branch`. The bot follows the chat into the session Claude Code moved
+to, and the conversation you left stays in `/resume`. The difference from the bot's own
+`/clear` is what keeps running: the bot's starts a fresh Claude Code, and `/cc clear`
+keeps the one you have, so a background task carries on and reports in the new
+conversation.
+
 ## Messages that have to wait
 
 A message you send while Claude is busy, and not waiting on an answer from you, is queued,

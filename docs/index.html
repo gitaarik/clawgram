@@ -2671,7 +2671,8 @@
             <div class="feature-icon"><svg><use href="#i-clock"/></svg></div>
             <h3>Scheduled tasks</h3>
             <p><code>/loop</code> runs a prompt on a cadence, as in Claude Code — <code>5m</code>,
-            <code>every 1h</code>, <code>weekdays 14:00</code>. Claude can set its own up too, with hard caps on spend.</p>
+            <code>every 1h</code>, <code>weekdays 14:00</code>. Claude can set its own up too, with hard caps on spend.
+            <code>/schedule</code>, Claude Code's tasks that run in Anthropic's cloud, works as in the CLI.</p>
           </div>
           <div class="feature-card" data-category="background">
             <div class="feature-icon"><svg><use href="#i-reap"/></svg></div>
@@ -3335,7 +3336,7 @@ CCR_AUTOSTART=true</pre>
             </div>
             <div class="command-row">
               <code class="command-code">/cc &lt;command&gt;</code>
-              <span class="command-desc">Run Claude Code's own command of that name, where the bot has a command called the same: <code>/cc model</code> opens Claude Code's own model picker, <code>/cc usage</code> its usage dialog. Arguments go along</span>
+              <span class="command-desc">Run Claude Code's own command of that name, where the bot has a command called the same: <code>/cc model</code> opens Claude Code's own model picker, <code>/cc usage</code> its usage dialog. Arguments go along. <code>/cc clear</code>, <code>/cc resume</code> and <code>/cc branch</code> change session inside the running Claude Code, and the bot follows it there</span>
             </div>
             <div class="command-row">
               <code class="command-code">/cancel</code>

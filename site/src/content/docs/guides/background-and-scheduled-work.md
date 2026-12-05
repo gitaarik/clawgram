@@ -56,6 +56,14 @@ that comes due while Claude is busy waits its turn.
 Claude can schedule prompts too: ask it to *"check this every hour"*, and the
 loop shows up in `/loops` like your own.
 
+### Cloud scheduled tasks
+
+`/schedule` is Claude Code's own command for scheduled tasks that run in Anthropic's
+cloud, which it used to call routines. It works here as in the terminal: Claude creates,
+lists, changes and runs them for you. Such a task runs on Anthropic's servers whether or
+not the bot is up, and its runs don't report to the chat; you find them on claude.ai. For
+a prompt that runs in this thread's conversation, use `/loop`.
+
 ## Unattended jobs
 
 A command that needs your approval still asks, even in a scheduled turn, and the turn waits

@@ -56,6 +56,8 @@ interface MonitorState {
   claudeSessionId: string;
   jsonlPosition: number;
   watcher: fs.FSWatcher | null;
+  /** Looking for a log that isn't on disk yet, to watch it once it is. See startWatching. */
+  lookingForLog: NodeJS.Timeout | null;
   inTurn: boolean;
   /**
    * A turn claude started itself is underway: something arrived between our
@@ -200,6 +202,8 @@ async function sendFormatted(
 }
 
 const COALESCE_MS = 200;
+/** How often to look for a session log that isn't on disk yet. */
+const LOG_LOOK_EVERY_MS = 250;
 
 export function setMonitorRelayBot(bot: Bot): void {
   botRef = bot;
@@ -286,6 +290,7 @@ export function onAsyncToolArmed(
       claudeSessionId,
       jsonlPosition: 0,
       watcher: null,
+      lookingForLog: null,
       inTurn: true,
       selfTurnOpen: false,
       pendingRead: null,
@@ -540,13 +545,31 @@ export function teardown(sessionKey: string): void {
   taskTracker.clear(sessionKey);
 }
 
+/**
+ * Watch the session's log from where it ends now. A log that isn't on disk
+ * yet is looked for until it is, and then read from its start: the session
+ * Claude Code's /clear moves to has no log until its first record, and a
+ * background task that outlived the /clear reports in that one.
+ */
 function startWatching(state: MonitorState): void {
   const filePath = sessionJsonlPath(state.cwd, state.claudeSessionId);
   try {
     state.jsonlPosition = fs.statSync(filePath).size;
   } catch {
     state.jsonlPosition = 0;
+    state.lookingForLog = setInterval(() => {
+      if (!fs.existsSync(filePath)) return;
+      stopWatcher(state);
+      watchLog(state, filePath);
+      handleChange(state);
+    }, LOG_LOOK_EVERY_MS);
+    state.lookingForLog.unref();
+    return;
   }
+  watchLog(state, filePath);
+}
+
+function watchLog(state: MonitorState, filePath: string): void {
   try {
     state.watcher = fs.watch(filePath, { persistent: false }, () => {
       // fs.watch can fire repeatedly for a single append (rename + change
@@ -574,7 +597,27 @@ export function onSessionMoved(sessionKey: string, cwd: string): void {
   startWatching(state);
 }
 
+/**
+ * Watch the log of the session the chat's claude is in now: Claude Code's own
+ * /clear, /resume or /branch moved it there (session-switch.ts). The tasks
+ * armed so far stay armed. A background task outlives the switch and reports
+ * in the session its claude is in by then.
+ */
+export function onSessionSwitched(sessionKey: string, claudeSessionId: string): void {
+  const state = states.get(sessionKey);
+  if (!state || state.claudeSessionId === claudeSessionId) return;
+  // What the session it leaves wrote last is still this relay's to read.
+  drain(state);
+  state.claudeSessionId = claudeSessionId;
+  stopWatcher(state);
+  startWatching(state);
+}
+
 function stopWatcher(state: MonitorState): void {
+  if (state.lookingForLog) {
+    clearInterval(state.lookingForLog);
+    state.lookingForLog = null;
+  }
   if (state.watcher) {
     try { state.watcher.close(); } catch { /* already gone */ }
     state.watcher = null;

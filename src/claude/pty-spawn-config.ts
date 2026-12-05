@@ -27,9 +27,26 @@ import {
   hookCurlTimeoutSeconds,
   hookTimeoutSeconds,
 } from './permission-gate.js';
-import { IPC_TOKEN_ENV, IPC_TOKEN_HEADER } from './ipc-server.js';
+import { IPC_STARTED_AS_ENV, IPC_STARTED_AS_HEADER, IPC_TOKEN_ENV, IPC_TOKEN_HEADER } from './ipc-server.js';
 import { enabledPluginsSetting } from './enabled-plugins.js';
 import { hasGuestUsers } from '../utils/admins.js';
+
+/**
+ * When SessionEnd and SessionStart run their hook: the reasons a claude leaves
+ * a session to go on in another, and the ways it comes to be in one. Spelled
+ * out here and not imported, to keep this file free of session state;
+ * session-switch.ts reads the same values out of the payloads.
+ */
+export const SESSION_END_MATCHER = 'clear|resume';
+export const SESSION_START_MATCHER = 'clear|resume|fork';
+
+/**
+ * Claude Code's scheduling tools a pty starts without: both fire inside the
+ * claude process, as a prompt nobody sent, where the chat never hears of it.
+ * RemoteTrigger is not one of them. It manages tasks that run in Anthropic's
+ * cloud, for Claude Code's /schedule.
+ */
+export const NATIVE_SCHEDULING_BLOCKED = ['CronCreate', 'ScheduleWakeup'];
 
 /** What claude is told when the PreToolUse hook gets no verdict from the bot. */
 export const GATE_UNREACHABLE_REASON = 'TeleCoder permission gate unreachable — tool blocked';
@@ -114,9 +131,16 @@ function hasAcceptedBypassWarning(): boolean {
  * at run time ($TELECODER_IPC_TOKEN) rather than written into this JSON: the
  * JSON is a command-line argument, which any local user can read in `ps`.
  *
- * Stop is registered as one of the end-of-turn signals, and CwdChanged so the
- * bot follows Claude Code's /cd. SubagentStop and UserPromptSubmit are not
- * registered.
+ * Beside the token goes the session id the pty was started with
+ * ($TELECODER_CLAUDE_SESSION_ID, from the environment too). A hook's payload
+ * names the session claude is in, which Claude Code's own /clear, /resume and
+ * /branch change; the header says which claude ran the hook.
+ *
+ * Stop is registered as one of the end-of-turn signals, CwdChanged so the bot
+ * follows Claude Code's /cd, and SessionEnd with SessionStart so it follows
+ * claude into another session (session-switch.ts). Those two are matched to
+ * the reasons and sources of such a move, so neither runs when claude starts,
+ * compacts or exits. SubagentStop and UserPromptSubmit are not registered.
  *
  * CLAUDE_PLUGINS rides along in the same payload. The flag tier this lands in
  * outranks user, project and local settings and merges with them, so naming a
@@ -141,6 +165,7 @@ function hasAcceptedBypassWarning(): boolean {
 export function buildSettingsJson(ipcPort: number): string {
   const curl = (eventName: string, extra = '') =>
     `curl -s${extra} -X POST -H 'Content-Type: application/json' -H "${IPC_TOKEN_HEADER}: $${IPC_TOKEN_ENV}" ` +
+    `-H "${IPC_STARTED_AS_HEADER}: $${IPC_STARTED_AS_ENV}" ` +
     `--data-binary @- 'http://127.0.0.1:${ipcPort}/hook/${eventName}'`;
   const hookCommand = (eventName: string) => `${curl(eventName)} >/dev/null 2>&1; exit 0`;
 
@@ -193,6 +218,10 @@ export function buildSettingsJson(ipcPort: number): string {
       Stop: [{ hooks: [{ type: 'command', command: hookCommand('stop') }] }],
       // Claude Code's /cd moves the session; the bot follows (session-move.ts).
       CwdChanged: [{ hooks: [{ type: 'command', command: hookCommand('cwdChanged') }] }],
+      // Claude Code's own /clear, /resume and /branch move claude to another
+      // session; the bot follows (session-switch.ts).
+      SessionEnd: [{ matcher: SESSION_END_MATCHER, hooks: [{ type: 'command', command: hookCommand('sessionEnd') }] }],
+      SessionStart: [{ matcher: SESSION_START_MATCHER, hooks: [{ type: 'command', command: hookCommand('sessionStart') }] }],
     },
   });
 }
@@ -228,7 +257,7 @@ export function buildMcpToolsSystemPromptNote(): string {
   // the model confidently uses these tools when they're the right fit.
   tools.push('- Async built-ins (Monitor, `Bash(run_in_background=true)`, `Task`/`Agent`) — supported in TeleCoder. Task-notifications that fire between user turns are relayed to Telegram with a "📡 Monitor — ...", "⚙️ Backgrounded: ...", or "🤖 Subagent started: ..." header, paired with the actual event payload and your response. Use these freely for "watch X", "run X in background while continuing", or "delegate Y to a subagent" tasks.');
   tools.push('- PushNotification (built-in) — supported in TeleCoder. The message text is relayed to Telegram as "🔔 <message>". Use the normal rules: only when the user might have walked away and there\'s something they\'d act on now.');
-  tools.push('- For scheduled/recurring tasks, prefer telecoder_loop / telecoder_schedule over the built-in CronCreate / ScheduleWakeup / RemoteTrigger — those don\'t reach back into Telegram.');
+  tools.push('- For scheduled/recurring tasks, prefer telecoder_loop / telecoder_schedule over the built-in CronCreate / ScheduleWakeup — those don\'t reach back into Telegram. Cloud scheduled tasks are another thing and work as in any Claude Code session: /schedule and RemoteTrigger manage tasks that run on Anthropic\'s servers, whose runs don\'t report to this chat.');
   tools.push('- mcp__telecoder-tools__telecoder_set_topic — update the conversation topic shown in the footer under each reply and as the thread\'s name. Call proactively when the topic of work shifts. Empty string clears it. Keep topics 1-4 words.');
   return [
     'You have access to TeleCoder-specific MCP tools listed below. They are loaded lazily — call them directly when relevant; do not try to reproduce their behavior with WebFetch/Bash.',

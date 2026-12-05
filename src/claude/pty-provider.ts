@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import { randomUUID } from 'crypto';
 import { config } from '../config.js';
 import { sessionManager } from './session-manager.js';
-import { claudeSessionFileExists, describeLogTail, hasForeignThinkingSignatures, sessionJsonlPath, readCommandReply, readLastApiErrorFromJsonl, readLastAssistantTurnText, readLastCompactionFromJsonl, readLastUsageFromJsonl, readLastUserPromptMarker, readTurnEnded, readTurnInterrupted, sessionJsonlMtimeMs, sessionJsonlSize, type CompactionInfo, type UserPromptMarker } from './session-jsonl.js';
+import { claudeSessionFileExists, describeLogTail, hasForeignThinkingSignatures, sessionJsonlPath, readCommandReply, readCommandReplySince, readLastApiErrorFromJsonl, readLastAssistantTurnText, readLastCompactionFromJsonl, readLastUsageFromJsonl, readLastUserPromptMarker, readTurnEnded, readTurnInterrupted, sessionJsonlMtimeMs, sessionJsonlSize, type CompactionInfo, type UserPromptMarker } from './session-jsonl.js';
 import { clearDeliveredProse, getDeliveredProse, stripDeliveredPrefix } from './turn-prose.js';
 import { PtyTurnStream, TurnProseReader } from './pty-stream.js';
 import { isNativeCompactCommand } from './command-parser.js';
@@ -18,8 +18,11 @@ import { legacyEnv } from '../utils/legacy-env.js';
 import { hasGuestUsers } from '../utils/admins.js';
 import { userPreferences } from '../providers/user-preferences.js';
 import {
+  aliasSession,
+  forgetSessionAliases,
   getIpcPort,
   getIpcToken,
+  IPC_STARTED_AS_ENV,
   IPC_TOKEN_ENV,
   registerActiveTurn,
   registerIpcHandler,
@@ -44,6 +47,7 @@ import {
   buildMcpEnv,
   buildPtySystemPromptNote,
   loadsUserSetup,
+  NATIVE_SCHEDULING_BLOCKED,
   userSetupIsolationArgs,
 } from './pty-spawn-config.js';
 import { getModelsForBinary } from './model-catalog.js';
@@ -89,6 +93,7 @@ import { isSuggestionsEnabled } from '../telegram/suggestions-settings.js';
 import { resolvePtyClaudeBin } from '../utils/resolve-claude-bin.js';
 import { withPendingCarryOver } from './carry-over.js';
 import { onSessionMove } from './session-move.js';
+import { onSessionSwitch, type SwitchSource } from './session-switch.js';
 import type { Context } from 'grammy';
 import { type AgentOptions, type AgentResponse, type Provider, type ProviderName, type ModelInfo, type AgentUsage, type EditDiffEvent, type ToolResultEvent } from '../providers/types.js';
 
@@ -392,10 +397,19 @@ interface PtySession {
    */
   userSetup: boolean;
   /**
-   * Pre-minted UUID passed to `claude --session-id`. Used as the registry key
-   * for hook event dispatch (the hook payload's `session_id` matches this).
+   * The session this claude is in. It starts as `startedAs`, and Claude Code's
+   * own /clear, /resume and /branch move it on (session-switch.ts): the log to
+   * read is this one's.
    */
   claudeSessionId: string;
+  /**
+   * The session id this claude was started with: a pre-minted UUID passed to
+   * `claude --session-id`, or the one resumed. It is the key the turn and the
+   * chat are registered under for hook and MCP dispatch, and it stays that
+   * for the life of the process. The MCP subprocess sends it, and so do the
+   * hooks, beside the `session_id` of their payload.
+   */
+  startedAs: string;
   lastChunkAt: number;
   /** When a turn last picked this session up; with screenChangedAt, how long it has sat idle. */
   lastUsedAt: number;
@@ -477,6 +491,12 @@ interface PtySession {
    * for them and the NO_JSONL_FALLBACK_MS path still applies.
    */
   submittedSlashCommand: boolean;
+  /**
+   * How this turn moved claude to another session, if it did: Claude Code's
+   * own /clear, /resume or /branch, or a plan approved with "clear context".
+   * The turn's records from then on are in that session's log.
+   */
+  switchedThisTurn: SwitchSource | null;
   /**
    * Id of the collapsed paste carrying the current turn's prompt, when claude
    * swallowed it into a `[Pasted text #N]` placeholder rather than drawing the
@@ -604,6 +624,23 @@ export class PtyProvider implements Provider {
     onSessionMove((sessionKey, cwd) => {
       const live = this.sessions.get(sessionKey);
       if (live) live.cwd = cwd;
+    });
+    // Claude Code's own /clear, /resume or /branch put a live pty on another
+    // session. Its hooks name that one from here on, and its log is where the
+    // rest of this turn, and every later one, is written.
+    onSessionSwitch((sessionKey, claudeSessionId, source) => {
+      const live = this.sessions.get(sessionKey);
+      if (!live) return;
+      aliasSession(claudeSessionId, live.startedAs);
+      live.claudeSessionId = claudeSessionId;
+      // The usage of the conversation that was left.
+      this.usageCache.delete(sessionKey);
+      if (!live.inTurn) return;
+      // What was measured at submit was measured in the other log.
+      live.switchedThisTurn = source;
+      live.jsonlSizeAtSubmit = sessionJsonlSize(live.cwd, claudeSessionId);
+      live.promptMarkerAtSubmit = undefined;
+      if (live.stream) this._startStream(live, sessionKey);
     });
   }
 
@@ -769,7 +806,7 @@ export class PtyProvider implements Provider {
     // Claude can start a turn of its own before the first prompt (a resumed
     // session reporting a task that ended while it was down), and a tool
     // called there needs the chat.
-    if (options?.telegramCtx) registerSessionChat(session.claudeSessionId, sessionKey, options.telegramCtx);
+    if (options?.telegramCtx) registerSessionChat(session.startedAs, sessionKey, options.telegramCtx);
     return true;
   }
 
@@ -855,9 +892,15 @@ export class PtyProvider implements Provider {
     // before the command and sent it again, as though the menu had said it.
     // Nor does the screen scrape below stand in for one: the last `●` on
     // screen is that same reply. An empty answer reads as "Done".
-    const fromJsonl = turnSession?.submittedSlashCommand
-      ? this._readCommandReply(sessionKey, turnSession.jsonlSizeAtSubmit) ?? ''
-      : this._readAssistantResponseFromJsonl(sessionKey);
+    //
+    // A command that moved claude to another session wrote its records in
+    // that session's log, and most print nothing: what it did is the answer.
+    const fromJsonl = !turnSession?.submittedSlashCommand
+      ? this._readAssistantResponseFromJsonl(sessionKey)
+      : turnSession.switchedThisTurn
+        ? this._readCommandReplySince(sessionKey, turnSession.submitTimeMs)
+          ?? switchNote(turnSession.switchedThisTurn, turnSession.claudeSessionId)
+        : this._readCommandReply(sessionKey, turnSession.jsonlSizeAtSubmit) ?? '';
 
     // First-turn-in-fresh-cwd failure: claude's TUI is still rendering the
     // welcome banner when _waitForReady's ❯ check trips, our prompt+Enter
@@ -1035,6 +1078,13 @@ export class PtyProvider implements Provider {
     return readCommandReply(botSession.workingDirectory, botSession.claudeSessionId, fromByte);
   }
 
+  /** {@link _readCommandReply} for a command that moved claude to another session: what it wrote there since `sinceMs`. */
+  private _readCommandReplySince(sessionKey: string, sinceMs: number): string | undefined {
+    const botSession = sessionManager.getSession(sessionKey);
+    if (!botSession?.claudeSessionId) return undefined;
+    return readCommandReplySince(botSession.workingDirectory, botSession.claudeSessionId, sinceMs);
+  }
+
   /**
    * Tail the active session's JSONL log for the most recent usage block and
    * cache it. Falls back to undefined if claude hasn't written a usage record
@@ -1106,11 +1156,11 @@ export class PtyProvider implements Provider {
         }
       },
     };
-    registerActiveTurn(session.claudeSessionId, activeTurn);
+    registerActiveTurn(session.startedAs, activeTurn);
     // Kept past this turn: claude starts a turn of its own when a background
     // task reports back, and a tool it calls there — ask_user, send_file —
     // reaches the user in this chat.
-    if (options?.telegramCtx) registerSessionChat(session.claudeSessionId, sessionKey, options.telegramCtx);
+    if (options?.telegramCtx) registerSessionChat(session.startedAs, sessionKey, options.telegramCtx);
     // Tell the monitor relay we're in a turn so it suppresses event posts
     // for assistant text that's being delivered through the normal pipeline.
     markTurnStart(sessionKey);
@@ -1141,7 +1191,7 @@ export class PtyProvider implements Provider {
     if (abortSignal?.aborted) {
       // Pre-aborted (e.g. user hit /cancel before we even started writing). Skip
       // the whole pty round-trip and return whatever's currently on screen.
-      unregisterActiveTurn(session.claudeSessionId);
+      unregisterActiveTurn(session.startedAs);
       return this._getScreenText(session);
     }
     abortSignal?.addEventListener('abort', abortHandler);
@@ -1168,6 +1218,7 @@ export class PtyProvider implements Provider {
       // prompt actually landed rather than trusting a bumped mtime.
       session.promptMarkerAtSubmit = this._currentPromptMarker(sessionKey);
       session.submittedSlashCommand = prompt.trimStart().startsWith('/');
+      session.switchedThisTurn = null;
       session.rewound = null;
 
       // Submit handling for claude's TUI input editor:
@@ -1282,7 +1333,7 @@ export class PtyProvider implements Provider {
       session.turnRelay = null;
       if (abortKillTimer) clearTimeout(abortKillTimer);
       abortSignal?.removeEventListener('abort', abortHandler);
-      unregisterActiveTurn(session.claudeSessionId);
+      unregisterActiveTurn(session.startedAs);
       // Re-enable monitor-event relay; the turn pipeline is done forwarding.
       markTurnEnd(sessionKey);
     }
@@ -1361,7 +1412,7 @@ export class PtyProvider implements Provider {
     const settingsJson = buildSettingsJson(ipcPort);
     const mcpConfigJson = buildMcpConfigJson(buildMcpEnv({
       TELECODER_IPC_PORT: String(ipcPort),
-      TELECODER_CLAUDE_SESSION_ID: claudeSessionId,
+      [IPC_STARTED_AS_ENV]: claudeSessionId,
       // Workspace root for the MCP subprocess (used by list_projects). This is
       // the top-level dev directory (`config.WORKSPACE_DIR`), NOT the current
       // project cwd — list_projects needs to enumerate sibling projects.
@@ -1403,15 +1454,20 @@ export class PtyProvider implements Provider {
       // the chat through the relay like any other (modal-relay.ts), tabs,
       // checkboxes and typed answers included.
       //
-      // CronCreate / ScheduleWakeup / RemoteTrigger are blocked: their
-      // fires land outside our session (cron in claude's own process, RemoteTrigger on
-      // claude.ai's servers) and never reach the Telegram chat.
-      // telecoder_loop / telecoder_schedule replace them and route fires
-      // through the bot. Set TELECODER_ALLOW_NATIVE_SCHEDULING=1 to keep
-      // the built-ins enabled if you want to experiment.
+      // CronCreate and ScheduleWakeup are blocked: their fires land inside
+      // claude's own process, as a prompt nobody sent, and never reach the
+      // Telegram chat. telecoder_loop / telecoder_schedule replace them and
+      // route fires through the bot. Set TELECODER_ALLOW_NATIVE_SCHEDULING=1
+      // to keep the built-ins enabled if you want to experiment.
+      //
+      // RemoteTrigger is not on this list any more. It manages scheduled
+      // tasks that run in Anthropic's cloud, which is all Claude Code's
+      // /schedule does, and such a task was never going to fire in this
+      // process or report to this chat: it runs with the terminal closed.
+      // Blocking it kept /schedule from working and bought nothing.
       ...(legacyEnv('ALLOW_NATIVE_SCHEDULING') === '1'
         ? []
-        : ['--disallowedTools', 'CronCreate,ScheduleWakeup,RemoteTrigger']),
+        : ['--disallowedTools', NATIVE_SCHEDULING_BLOCKED.join(',')]),
     ];
 
     // Five minutes past the question timeout, and never under the 15 min it
@@ -1428,6 +1484,9 @@ export class PtyProvider implements Provider {
         // The IPC server's token, for the hooks and the MCP subprocess (which
         // inherits claude's env). Here and nowhere in `args`, which `ps` shows.
         [IPC_TOKEN_ENV]: getIpcToken(),
+        // The session this claude starts in, for its hooks to say which
+        // claude they ran in once Claude Code has moved it to another one.
+        [IPC_STARTED_AS_ENV]: claudeSessionId,
         // Belt and braces alongside the stripped markers above: whatever else
         // the bot inherited, this pty must write its session log — the bot has
         // no other way to read the model's reply.
@@ -1483,6 +1542,7 @@ export class PtyProvider implements Provider {
       executable,
       userSetup,
       claudeSessionId,
+      startedAs: claudeSessionId,
       lastChunkAt: Date.now(),
       lastUsedAt: Date.now(),
       screenSeen: null,
@@ -1504,6 +1564,7 @@ export class PtyProvider implements Provider {
       jsonlSizeAtSubmit: 0,
       promptMarkerAtSubmit: undefined,
       submittedSlashCommand: false,
+      switchedThisTurn: null,
       submittedPasteId: undefined,
       lastTypedPrompt: undefined,
       boxMayHold: undefined,
@@ -1534,7 +1595,8 @@ export class PtyProvider implements Provider {
       watchUnregister(sessionKey, session.xterm);
       if (this.sessions.get(sessionKey) === session) {
         this.sessions.delete(sessionKey);
-        unregisterSessionChat(session.claudeSessionId);
+        unregisterSessionChat(session.startedAs);
+        forgetSessionAliases(session.startedAs);
         // claude went down on its own — a crash, an OOM kill — so nothing has
         // been through _cleanupSession. Its background tasks went with it, and
         // the respawn reports them stopped by task id alone, which the relay
@@ -2634,7 +2696,8 @@ export class PtyProvider implements Provider {
       if(session.hardTimer) clearTimeout(session.hardTimer);
       this._stopStream(session);
       this.sessions.delete(sessionKey);
-      unregisterSessionChat(session.claudeSessionId);
+      unregisterSessionChat(session.startedAs);
+      forgetSessionAliases(session.startedAs);
       watchUnregister(sessionKey, session.xterm);
     }
     // Stop any monitor relay tied to this session — the JSONL it was watching
@@ -2909,6 +2972,17 @@ function armAsyncTool(
     startedAt,
     typeof toolInput.command === 'string' ? toolInput.command : undefined,
   );
+}
+
+/**
+ * The answer to a command that moved claude to another session and printed
+ * nothing, as Claude Code's /clear and /resume do: its terminal shows the
+ * change by redrawing the screen.
+ */
+export function switchNote(source: SwitchSource, claudeSessionId: string): string {
+  if (source === 'clear') return 'New conversation. The previous one stays in /resume.';
+  if (source === 'fork') return `Branched into session ${claudeSessionId}.`;
+  return `Resumed session ${claudeSessionId}.`;
 }
 
 /**

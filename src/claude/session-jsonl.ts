@@ -204,6 +204,37 @@ export function readCommandReply(
   return commandReplyIn(log.subarray(fromByte).toString('utf-8'));
 }
 
+/**
+ * {@link readCommandReply} for a command that moved its claude to another
+ * session, as Claude Code's /clear, /resume and /branch do (session-switch.ts):
+ * the records it wrote are in that session's log, where no byte offset taken
+ * at submit means anything. A /branch log opens with a copy of the conversation
+ * it branched from, and a resumed one is all older, so the command's records
+ * are told from the rest by when they were written.
+ */
+export function readCommandReplySince(
+  workingDirectory: string,
+  sessionId: string,
+  sinceMs: number,
+): string | undefined {
+  let log: string;
+  try {
+    log = fs.readFileSync(sessionJsonlPath(workingDirectory, sessionId), 'utf-8');
+  } catch {
+    return undefined;
+  }
+  const written = log.split('\n').filter((line) => {
+    if (!line.trim()) return false;
+    try {
+      const at = Date.parse((JSON.parse(line) as JsonlRecord).timestamp ?? '');
+      return at >= sinceMs;
+    } catch {
+      return false;
+    }
+  });
+  return commandReplyIn(written.join('\n'));
+}
+
 /** {@link readCommandReply} over a turn's records already in hand. */
 export function commandReplyIn(raw: string): string | undefined {
   const prose: string[] = [];

@@ -14,6 +14,7 @@ import { describe, it, expect } from 'vitest';
 const {
 	buildMcpToolsSystemPromptNote,
 	buildPtySystemPromptNote,
+	NATIVE_SCHEDULING_BLOCKED,
 	PASTED_MESSAGE_NOTE,
 } = await import('../../src/claude/pty-spawn-config.js');
 
@@ -33,5 +34,15 @@ describe('buildPtySystemPromptNote', () => {
 		// question of its own, in bypass mode too, which overruled the mode the
 		// chat had picked with /mode. It describes tools; it sets no policy.
 		expect(buildPtySystemPromptNote()).not.toMatch(/destructive|irreversible|before running/i);
+	});
+
+	it('steers away from the scheduling tools that fire in the process, and not from cloud tasks', () => {
+		// RemoteTrigger was once blocked and named beside the other two, which
+		// left Claude Code's /schedule with no tool to work with. A cloud task
+		// runs on Anthropic's servers either way.
+		const steer = buildMcpToolsSystemPromptNote().split('\n').find((line) => line.includes('RemoteTrigger'));
+		expect(steer).toContain('over the built-in CronCreate / ScheduleWakeup —');
+		expect(steer).toContain('/schedule and RemoteTrigger manage tasks that run on Anthropic');
+		expect(NATIVE_SCHEDULING_BLOCKED).toEqual(['CronCreate', 'ScheduleWakeup']);
 	});
 });

@@ -13,7 +13,9 @@
  *   TELECODER_IPC_PORT          loopback IPC server port
  *   TELECODER_IPC_TOKEN         secret the IPC server requires on every call;
  *                               inherited from claude's env, never in args
- *   TELECODER_CLAUDE_SESSION_ID claude's session_id; used as the IPC routing key
+ *   TELECODER_CLAUDE_SESSION_ID the session id claude was started with; the IPC
+ *                               routing key, also once Claude Code's /clear,
+ *                               /resume or /branch has moved it to another
  *   TELECODER_WORKSPACE_ROOT    workspace root for security checks
  */
 
