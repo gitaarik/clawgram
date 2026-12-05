@@ -8,6 +8,7 @@ import { sessionManager } from './session-manager.js';
 import { claudeSessionFileExists, describeLogTail, hasForeignThinkingSignatures, sessionJsonlPath, readCommandReply, readCommandReplySince, readLastApiErrorFromJsonl, readLastAssistantTurnText, readLastCompactionFromJsonl, readLastUsageFromJsonl, readLastUserPromptMarker, readTurnEnded, readTurnInterrupted, sessionJsonlMtimeMs, sessionJsonlSize, type CompactionInfo, type UserPromptMarker } from './session-jsonl.js';
 import { clearDeliveredProse, getDeliveredProse, splitDelivered } from './turn-prose.js';
 import { dialogHooks } from './turn-prose-flush.js';
+import { pausedTurnRemainder, type PausedTurn } from './paused-turn.js';
 import { PtyTurnStream, TurnProseReader } from './pty-stream.js';
 import { isNativeCompactCommand } from './command-parser.js';
 import { isCancelled } from './request-queue.js';
@@ -232,6 +233,12 @@ const DIALOG_SETTLE_MS = 500;
  * runs. Any new output re-arms the timer anyway, so this only paces the wait.
  */
 const GENERATING_RECHECK_MS = 500;
+/**
+ * How often a turn looks for a dialog on a screen that stands still while the
+ * pty keeps writing: see _watchForDialog. A read of the whole buffer each
+ * time, so no faster than it has to be.
+ */
+const DIALOG_WATCH_MS = 500;
 
 /**
  * How long a turn waits for claude to pick itself back up after a dialog was
@@ -553,6 +560,12 @@ interface PtySession {
    * than a way to hang a turn until the hard ceiling.
    */
   turnRelay: { sessionKey: string; options: AgentOptions | undefined } | null;
+  /**
+   * The turn the bot stopped waiting on with its dialog still open, until the
+   * input box is back and what it went on to write has been posted. See
+   * paused-turn.ts.
+   */
+  pausedTurn: PausedTurn | null;
   /**
    * True while a mid-turn dialog is out for an answer. The end-of-turn timer
    * keeps ticking underneath, and without this it would relay the same dialog
@@ -1584,6 +1597,7 @@ export class PtyProvider implements Provider {
       idUnclaimed,
       updateBannerChecked: false,
       turnRelay: null,
+      pausedTurn: null,
       relayingModal: false,
       dialogAnsweredAt: null,
       dialogClosedThisTurn: false,
@@ -1801,6 +1815,41 @@ export class PtyProvider implements Provider {
     return hasInputBox(this._getScreenText(session));
   }
 
+  /**
+   * Find a dialog the end-of-turn timer cannot: one on a screen that stands
+   * still while the pty goes on writing.
+   *
+   * That timer runs once the pty has been silent for IDLE_MS, and every chunk
+   * pushes it out again. A permission dialog over a collapsed call is never
+   * silent that long: the call's `●` blinks about every 0.6 seconds for as
+   * long as the dialog waits (see screenSignature), so the dialog was relayed
+   * only when two redraws happened to fall far enough apart, and otherwise sat
+   * unseen while the turn ran to its ceiling. Stillness of what the screen
+   * shows is the test the readiness wait already uses, for the same reason.
+   *
+   * Runs for the turn it was started for and stops with it. `_relayMidTurn`
+   * is the same call the timer makes, and `relayingModal` keeps the two from
+   * relaying one dialog twice.
+   */
+  private _watchForDialog(session: PtySession, turn: (text: string) => void): void {
+    let signature: string | null = null;
+    let stillSince = Date.now();
+    const look = () => {
+      if (session.endOfTurnResolver !== turn || !session.turnRelay) return;
+      const screenText = this._getScreenText(session);
+      const current = screenSignature(screenText);
+      if (current !== signature) {
+        signature = current;
+        stillSince = Date.now();
+      } else if (Date.now() - stillSince >= IDLE_MS && !session.relayingModal
+        && blockingModal(screenText, screenMarks(session.xterm))) {
+        this._relayMidTurn(session);
+      }
+      setTimeout(look, DIALOG_WATCH_MS);
+    };
+    setTimeout(look, DIALOG_WATCH_MS);
+  }
+
   private _awaitEndOfTurn(session: PtySession): Promise<string> {
     return new Promise((resolve, reject) => {
       // Intentionally NOT resetting xterm: the pty is shared across turns.
@@ -1821,6 +1870,7 @@ export class PtyProvider implements Provider {
       session.endOfTurnResolver = resolve;
       session.endOfTurnRejector = reject;
       session.idleTimer = setTimeout(() => this._checkEndOfTurn(session), IDLE_MS);
+      this._watchForDialog(session, resolve);
       session.hardTimer = setTimeout(() => {
         if (session.endOfTurnRejector) {
           const r = session.endOfTurnRejector;
@@ -1976,16 +2026,18 @@ export class PtyProvider implements Provider {
       ? [RESUME_SETTLE_IDLE_MS, RESUME_STARTUP_MAX_MS, RESUME_READY_CEILING_MS]
       : [IDLE_MS, STARTUP_MAX_MS, STARTUP_READY_CEILING_MS];
 
-    // One relay per prompt. A dialog with several screens — a menu, or one
-    // dialog straight behind another — is followed inside that relay until
-    // the input box is back. A dialog that opens after that, once claude has
-    // already returned to its input box, wants a person at a terminal, not a
-    // bot working through a stack of them on someone's behalf.
-    let relayed = false;
+    // Every dialog in the way is relayed, one after another, for as long as
+    // they keep coming. A prompt can be held behind a turn of claude's own —
+    // one the bot let go of at a dialog, or one a background task started —
+    // and that turn asks whatever it asks: permission for a command, then for
+    // the next one. Someone at a terminal answers each as it opens, and so
+    // does the chat. This used to stop at one relay per prompt and call a
+    // second dialog a fault, which cost the message that was waiting.
     for (;;) {
       const verdict = await this._waitForReady(session, sessionKey, idleMs, capMs, ceilingMs, abortSignal);
       if (verdict === 'ready') {
         session.awaitingResumeReplay = false;
+        await this._postPausedTurnReply(session, sessionKey, options);
         return 'ready';
       }
       if (verdict === 'aborted') return 'aborted';
@@ -1999,19 +2051,11 @@ export class PtyProvider implements Provider {
         console.warn(`[PtyProvider] ${sessionKey}: claude is at its ${setup} screen — not logged in or not set up`);
         throw new ClaudeNotLoggedInError(setup);
       }
-      if (verdict === 'modal' && !relayed) {
-        relayed = true;
+      if (verdict === 'modal') {
         // Throws unless a key was actually pressed, in which case we go round
         // and wait for the input box the dialog was covering.
         await this._relayModal(session, sessionKey, options, 'before-prompt');
         continue;
-      }
-      if (verdict === 'modal') {
-        throw new Error(
-          "Claude Code opened another dialog straight after the last one, so your message "
-          + "wasn't delivered. That usually wants a person at the terminal — check the "
-          + 'session before sending it again.',
-        );
       }
       // Leave awaitingResumeReplay set on failure: the replay is still the
       // thing we're waiting out, so the retry deserves the same patience.
@@ -2143,9 +2187,50 @@ export class PtyProvider implements Provider {
     session.relayingModal = true;
     void this._relayModal(session, relay.sessionKey, relay.options, 'mid-turn')
       .catch((error: unknown) => {
+        // Still open: claude is paused on it, not finished, and carries on
+        // once someone answers. Remember the turn, so what it writes then
+        // still reaches the chat. See paused-turn.ts.
+        if (blockingModal(this._getScreenText(session), screenMarks(session.xterm))) {
+          session.pausedTurn = {
+            promptId: this._currentPromptMarker(relay.sessionKey)?.id,
+            delivered: getDeliveredProse(relay.sessionKey),
+          };
+        }
         this._failTurn(session, error instanceof Error ? error : new Error(String(error)));
       })
       .finally(() => { session.relayingModal = false; });
+  }
+
+  /**
+   * Post what a paused turn wrote after the bot stopped waiting on it, now
+   * that claude is back at its input box. Called on the way to submitting the
+   * next prompt, so the old turn's answer lands above the new turn's.
+   *
+   * Best-effort: a failure here must not cost the prompt that is waiting.
+   */
+  private async _postPausedTurnReply(
+    session: PtySession, sessionKey: string, options: AgentOptions | undefined,
+  ): Promise<void> {
+    const paused = session.pausedTurn;
+    if (!paused) return;
+    session.pausedTurn = null;
+    const ctx = (options as { telegramCtx?: Context } | undefined)?.telegramCtx;
+    if (!ctx?.chat?.id) return;
+    try {
+      const rest = pausedTurnRemainder(
+        paused,
+        this._currentPromptMarker(sessionKey)?.id,
+        readLastAssistantTurnText(session.cwd, session.claudeSessionId),
+      );
+      if (!rest) return;
+      const { messageSender } = await import('../telegram/message-sender.js');
+      await messageSender.sendMessage(ctx, rest);
+      // Under this prompt's live message: its own answer goes below it.
+      messageSender.noteInterveningPost(sessionKey);
+      console.log(`[PtyProvider] ${sessionKey}: posted the rest of a turn left paused on a dialog`);
+    } catch (error) {
+      console.warn(`[PtyProvider] ${sessionKey}: couldn't post a paused turn's reply:`, sanitizeError(error));
+    }
   }
 
   /** End the in-flight turn with `error`, if one is still waiting. */

@@ -287,6 +287,31 @@ describe('screenSignature', () => {
   it('ignores trailing whitespace the TUI pads rows with', () => {
     expect(screenSignature('❯   \n')).toBe(screenSignature('❯\n'));
   });
+
+  // Frames of a live 130x50 pty on claude 2.1.332, about 0.6 seconds apart for
+  // as long as the permission dialog under the row stayed open.
+  it.each([
+    ['● Reading 1 file… (ctrl+o to expand)', '  Reading 1 file… (ctrl+o to expand)'],
+    ['● Searching for 2 patterns… (ctrl+o to expand)', '  Searching for 2 patterns… (ctrl+o to expand)'],
+    ['● Bash(npm test)', '  Bash(npm test)'],
+  ])('is unchanged when a call\'s bullet blinks: %s', (on, off) => {
+    const at = (row: string) => [
+      '❯ count the bytes',
+      row,
+      '  ⎿  $ tail -n 2 /var/log/app.log | wc -c',
+      SEP,
+      ' Bash command',
+      ' Do you want to proceed?',
+      ' ❯ 1. Yes',
+      '   2. No',
+      ' Esc to cancel · Tab to amend',
+    ].join('\n');
+    expect(screenSignature(at(on))).toBe(screenSignature(at(off)));
+  });
+
+  it('still sees a bullet of Claude\'s text come and go', () => {
+    expect(screenSignature('● All set.\n❯ ')).not.toBe(screenSignature('  All set.\n❯ '));
+  });
 });
 
 /**

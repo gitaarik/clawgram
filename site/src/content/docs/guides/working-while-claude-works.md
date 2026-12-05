@@ -83,6 +83,13 @@ or `/config`, a question Claude asks, a plan to approve. Some also take a messag
 When a dialog opens partway through a turn, what Claude has written so far is posted above
 it, and the rest of the reply arrives under it as a new message once you have answered.
 
+A dialog nobody answers within the question timeout
+([`QUESTION_TIMEOUT_MINUTES`](../reference/configuration.md), ten minutes unless set) stays
+open in Claude Code, and the bot stops waiting on the turn, so the chat is free again. Your
+next message brings the dialog's buttons back. Answer them and Claude carries on with the
+turn it was in: any further dialog it opens arrives as well, what it goes on to write is
+posted when that turn ends, and your message is delivered after it.
+
 At a permission prompt, send what Claude should do instead:
 
 ```

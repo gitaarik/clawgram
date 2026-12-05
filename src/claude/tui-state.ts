@@ -102,12 +102,20 @@ const SUBAGENT_ROW = /^\s*◯\s.*\d+[smh](?:\s+·\s+[↑↓]\s*[\d.,]+[kKmM]?\s*
  * With a subagent running that refused every message for as long as it ran,
  * though the input box was open and accepting them. Dropping those rows is
  * enough.
+ *
+ * A call's `●` is taken off its row too. It blinks while the call runs, and it
+ * goes on blinking under the permission dialog the call opened: measured on
+ * claude 2.1.332, the row claude collapses calls into (`● Reading 1 file…
+ * (ctrl+o to expand)`) redraws with and without it about every 0.6 seconds
+ * for as long as the dialog waits. That is under any stillness worth asking
+ * for, so the dialog was only ever read by luck, and a message sent at it came
+ * back after a minute as "input box never appeared".
  */
 export function screenSignature(screenText: string): string {
   return screenText
     .split('\n')
     .filter((line) => !LIVE_SPINNER.test(line) && !SUBAGENT_ROW.test(line))
-    .map((line) => line.trimEnd())
+    .map((line) => (TOOL_CALL_ROW.test(line) ? line.replace('●', ' ') : line).trimEnd())
     .join('\n');
 }
 

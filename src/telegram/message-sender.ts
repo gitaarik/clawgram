@@ -327,7 +327,8 @@ export class MessageSender {
     taskListDisplay.onPost((sessionKey) => this.noteInterveningPost(sessionKey));
   }
 
-  private noteInterveningPost(sessionKey: string | undefined): void {
+  /** Something was posted under the turn's live message: its final answer then goes out as a new message, below that. */
+  noteInterveningPost(sessionKey: string | undefined): void {
     if (!sessionKey) return;
     const prev = this.interveningPostsThisStream.get(sessionKey) ?? 0;
     this.interveningPostsThisStream.set(sessionKey, prev + 1);

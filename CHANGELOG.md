@@ -47,6 +47,32 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Fixed
 
+- **A permission prompt for a read or a search reaches the chat.** Claude
+  Code folds reads and searches into one row (`● Reading 1 file…`), and that
+  row's bullet goes on blinking under the permission prompt the call opened,
+  about every 0.6 seconds. The bot looked for a dialog only on a screen that
+  had stood still for 1.2 seconds, so it found this one by luck. A message
+  sent while it was open came back after a minute as *Claude Code's input
+  box never appeared*, and inside a turn the buttons could take most of a
+  minute to arrive (41 seconds when measured, 3 now). The blinking bullet no
+  longer counts as the screen changing, and a running turn looks for a
+  dialog on a still screen, not only on a silent terminal.
+
+- **A message held behind a turn that asks twice is delivered.** A message
+  that arrives while Claude Code is still in a turn of its own waits for
+  that turn, and relays a dialog that is in the way. It relayed one: a
+  second was refused with *Claude Code opened another dialog straight after
+  the last one*, and the message was dropped. Every dialog is now relayed as
+  it opens, as each would be answered in a terminal.
+
+- **A turn picked up after an unanswered dialog reports back.** A dialog
+  nobody answers in time is left open and the chat is freed; the next
+  message brings its buttons back, and Claude Code then carries on with the
+  turn it was in. Nothing was watching that turn any more, so what Claude
+  wrote after the dialog reached nobody: a plan approved late was carried
+  out in silence. The rest of that turn's reply is now posted when it ends,
+  ahead of the message that was waiting.
+
 - **Claude's progress notes are shown.** Newer models can have what Claude
   says before a tool call arrive as a short note, which Claude Code draws in
   a terminal like any other text and files in the session's log as a
