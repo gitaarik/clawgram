@@ -46,7 +46,7 @@ import type { Context } from 'grammy';
 import type { Message, MessageEntity } from 'grammy/types';
 import {
   closeAnsweredQuestion, closeExpiredQuestion, createPendingQuestion, questionTimeoutMinutes,
-  resolvePendingQuestionWithText,
+  resolvePendingQuestionWithText, type AskUserAnswer,
 } from './ask-user.js';
 import {
   arrowsTo, keystrokeFor, parseModal, tabsOn, type ModalOption, type ModalTabs, type TuiModal,
@@ -374,6 +374,8 @@ export function openDialogError(dialog: OpenDialog, stage: RelayStage): string {
  * with Enter, which answers the question or sends the plan back. Under a
  * question that takes several answers the row has a checkbox, and typing
  * ticks it: the dialog is then shown again with the other boxes still to tap.
+ * The question's row has no button, since a tap has nothing to type. The
+ * plan's has one, and a tap on it asks for the note ({@link askWhatToChange}).
  */
 export function typedInput(modal: TuiModal): 'field' | 'note' | 'row' | null {
   if (modal.field) return 'field';
@@ -443,6 +445,9 @@ function closingLine(modal: TuiModal, stage: RelayStage): string {
  * A plan's approval dialog is the question without the plan, so the plan goes
  * out first (plan-text.ts). `shown` is what {@link relayDialog} has already
  * posted of it, so that one dialog doesn't post one plan twice.
+ *
+ * One row is not pressed when tapped: a plan's `Tell Claude what to change`,
+ * which asks for the note first ({@link askWhatToChange}).
  */
 export async function relayModal(
   pty: ModalPty,
@@ -450,7 +455,7 @@ export async function relayModal(
   ctx: Context,
   cwd: string,
   stage: RelayStage,
-  shown?: PlanShown,
+  shown: PlanShown = {},
   hooks?: RelayHooks,
 ): Promise<ModalOutcome> {
   const screenText = pty.screen();
@@ -469,7 +474,55 @@ export async function relayModal(
     return { kind: 'declined', why: 'the dialog offers no keys this bot can press' };
   }
 
-  // Waits QUESTION_TIMEOUT_MINUTES, like any other question the turn asks.
+  const answer = await ask(ctx, sessionKey, message, choices, labels, typing !== null, hooks);
+  if (!answer) return { kind: 'timeout' };
+  const choice = answer.typed ? undefined : choices[answer.index];
+  if (!answer.typed && !choice) return { kind: 'declined', why: 'you chose to leave it alone' };
+
+  const current = stillOpen(pty, modal);
+  if (!current) return CHANGED;
+
+  if (!choice) {
+    const typing = typedInput(current);
+    if (typing === 'field') return typeIntoField(pty, current, answer.label);
+    if (typing === 'row') return typeIntoRow(pty, current, answer.label);
+    return refuseWithNote(pty, current, answer.label);
+  }
+  if (choice.kind === 'key') {
+    pty.write(choice.key);
+    return { kind: 'answered', label: choice.label, dialog: current };
+  }
+  if (choice.kind === 'tab') return switchTab(pty, current, choice.index, choice.label);
+  if (choice.kind === 'page') {
+    const awake = await wake(pty, current);
+    if ('kind' in awake) return awake;
+    return awake.more.uncounted
+      ? reveal(pty, awake, choice.direction, choice.label)
+      : scroll(pty, awake, choice.direction, choice.label);
+  }
+  // The plan's row for a note is a line to type on, and a tap can't type.
+  if (feedbackRow(current)?.index === choice.index) {
+    const note = await askWhatToChange(pty, sessionKey, ctx, current, choice, hooks);
+    return note === 'back' ? relayModal(pty, sessionKey, ctx, cwd, stage, shown, hooks) : note;
+  }
+  return pressOption(pty, current, choice.index, choice.label);
+}
+
+/**
+ * Put a question to the chat and wait for what comes back: a tap, a message
+ * when `typing` says the question takes one, or null when nobody answers in
+ * QUESTION_TIMEOUT_MINUTES, as for any other question a turn asks. The
+ * question's message is closed here in the two cases no tap closed it.
+ */
+async function ask(
+  ctx: Context,
+  sessionKey: string,
+  message: EntityMessage,
+  choices: ModalChoice[],
+  labels: string[],
+  typing: boolean,
+  hooks: RelayHooks | undefined,
+): Promise<AskUserAnswer | null> {
   const { id, promise } = createPendingQuestion(labels, undefined, sessionKey);
   const keyboard = layOut(choices, labels, (idx) => `q:${id}:${idx}`);
   const { sent, entities } = await send(ctx, sessionKey, message, keyboard);
@@ -497,43 +550,71 @@ export async function relayModal(
       `No answer within ${questionTimeoutMinutes()} min, so I left the dialog alone.`,
       entities,
     );
-    return { kind: 'timeout' };
+    return null;
   }
   // A tap closes its question in bot.ts; a typed answer has no tap to do it.
   if (answer.typed) {
     await closeAnsweredQuestion(ctx.api, sent, message.text, shownTypedAnswer(answer.label), entities);
   }
-  const choice = answer.typed ? undefined : choices[answer.index];
-  if (!answer.typed && !choice) return { kind: 'declined', why: 'you chose to leave it alone' };
+  return answer;
+}
 
-  // The tap can come minutes after the message went out. A key meant for this
-  // dialog means something else anywhere else — at the input box, `s` is a
-  // letter typed into the next message — so look again before pressing it.
+const CHANGED: ModalOutcome = { kind: 'failed', why: 'the dialog changed before your answer reached it' };
+
+/**
+ * `modal` as it now stands on screen, or null when it has gone or become
+ * another dialog.
+ *
+ * The tap can come minutes after the message went out. A key meant for this
+ * dialog means something else anywhere else — at the input box, `s` is a
+ * letter typed into the next message — so look again before pressing it.
+ */
+function stillOpen(pty: ModalPty, modal: TuiModal): TuiModal | null {
   const screen = pty.screen();
   const current = hasInputBox(screen) ? null : read(pty, screen);
-  if (!current || !sameDialog(current, modal)) {
-    return { kind: 'failed', why: 'the dialog changed before your answer reached it' };
-  }
+  return current && sameDialog(current, modal) ? current : null;
+}
 
-  if (!choice) {
-    const typing = typedInput(current);
-    if (typing === 'field') return typeIntoField(pty, current, answer.label);
-    if (typing === 'row') return typeIntoRow(pty, current, answer.label);
-    return refuseWithNote(pty, current, answer.label);
-  }
-  if (choice.kind === 'key') {
-    pty.write(choice.key);
-    return { kind: 'answered', label: choice.label, dialog: current };
-  }
-  if (choice.kind === 'tab') return switchTab(pty, current, choice.index, choice.label);
-  if (choice.kind === 'page') {
-    const awake = await wake(pty, current);
-    if ('kind' in awake) return awake;
-    return awake.more.uncounted
-      ? reveal(pty, awake, choice.direction, choice.label)
-      : scroll(pty, awake, choice.direction, choice.label);
-  }
-  return pressOption(pty, current, choice.index, choice.label);
+/** What a tap on a plan's `Tell Claude what to change` is answered with. */
+const WITHOUT_NOTE = '↩️ Send it back with no note';
+const BACK_TO_CHOICES = '◀️ Back to the choices';
+
+/**
+ * Ask what should change in a plan, after a tap on the row that says so.
+ *
+ * In a terminal the row is a line to type on: the cursor lands there, the
+ * note is typed, and Enter sends the plan back with it. A tap is the cursor
+ * landing and nothing more. It used to be pressed like any other row, which
+ * is Enter on the empty line, so the plan went back with no note and the
+ * turn ended there. The note the tap had announced arrived after it as a new
+ * prompt.
+ *
+ * So the tap asks, and the next message is the note ({@link typeIntoRow}).
+ * Enter on the empty line still has its button, and so does the way back to
+ * the plan's other rows, which in a terminal is an arrow key. `back` asks the
+ * caller to show the dialog again.
+ */
+async function askWhatToChange(
+  pty: ModalPty,
+  sessionKey: string,
+  ctx: Context,
+  modal: TuiModal,
+  row: Extract<ModalChoice, { kind: 'row' }>,
+  hooks: RelayHooks | undefined,
+): Promise<ModalOutcome | 'back'> {
+  const message = new EntityText()
+    .add('✏️ ').bold('What should change?').newline()
+    .italic("Send it as a message and I'll give it to Claude with the plan.")
+    .build();
+  const answer = await ask(ctx, sessionKey, message, [], [WITHOUT_NOTE, BACK_TO_CHOICES], true, hooks);
+  if (!answer) return { kind: 'timeout' };
+  if (!answer.typed && answer.index !== 0) return 'back';
+
+  const current = stillOpen(pty, modal);
+  if (!current) return CHANGED;
+  return answer.typed
+    ? typeIntoRow(pty, current, answer.label)
+    : pressOption(pty, current, row.index, row.label);
 }
 
 /**

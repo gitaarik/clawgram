@@ -39,6 +39,11 @@ reasoning — the commit bodies are the long form, this is the index.
 
 - **A message under a plan says what to change.** It is typed into the
   plan's *Tell Claude what to change* row and sent, and plan mode stays on.
+  A tap on that row asks for the message. In a terminal the row is a line to
+  type on, and the tap used to press Enter on it empty, so the plan went back
+  with no note and the note arrived after it as a new prompt. Under the
+  request, *Send it back with no note* still does that, and *Back to the
+  choices* shows the plan's buttons again.
 
 ### Fixed
 

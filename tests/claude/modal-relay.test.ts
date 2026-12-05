@@ -1368,7 +1368,7 @@ describe("answering Claude's question in words", () => {
       .toEqual(['1. Red', '2. Blue', '4. Chat about this', 'Esc — cancel']);
     expect(buildChoices(parseModal(fakeQuestion({ boxes: true }).screen())!).map((c) => c.label))
       .toEqual(['1. [ ] Apple', '2. [ ] Banana', 'Submit', '4. Chat about this', 'Esc — cancel']);
-    // A plan's row stays: tapped with nothing typed, it turns the plan down.
+    // A plan's row stays: tapped, it asks for the note (plan-text.test.ts).
     expect(buildChoices(parseModal(planDialog)!).map((c) => c.label)).toContain('3. Tell Claude what to change');
   });
 

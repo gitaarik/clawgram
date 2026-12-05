@@ -7,7 +7,7 @@ import { asksToApprovePlan, planFileOn, readPlan, showPlan, type PlanShown } fro
 import { relayModal, type ModalPty } from '../../src/claude/modal-relay.js';
 import { parseModal } from '../../src/claude/tui-modal.js';
 import { resolvePendingQuestion } from '../../src/claude/ask-user.js';
-import { _resetTypedAnswersForTests } from '../../src/claude/typed-answer.js';
+import { _resetTypedAnswersForTests, pickTaker } from '../../src/claude/typed-answer.js';
 
 const SEP = '─'.repeat(120);
 const FENCE = '╌'.repeat(120);
@@ -330,6 +330,159 @@ describe('with a project on disk', () => {
       await pending;
 
       expect(sent).toHaveLength(1);
+    });
+
+    describe('a tap on the row that takes a note', () => {
+      const ROWS = [
+        'Yes, and switch to BYPASS PERMISSIONS (no further prompts) for this session',
+        'Yes, manually approve edits',
+        'Tell Claude what to change',
+      ];
+      const NOTE_ROW = '3. Tell Claude what to change';
+      const INPUT_BOX = [SEP, '❯ ', SEP, '  ⏵⏵ bypass permissions on (shift+tab to cycle)'].join('\n');
+
+      /**
+       * The approval dialog as 2.1.332 runs it: its third row is a line to
+       * type on, and Enter there sends the plan back with whatever it holds.
+       */
+      function livePlan(): ModalPty & { written: string[]; ended: () => string | null; close: () => void } {
+        let cursor = 0;
+        let text = '';
+        let ended: string | null = null;
+        const written: string[] = [];
+        return {
+          written,
+          ended: () => ended,
+          close: () => { ended = 'closed elsewhere'; },
+          write(data: string) {
+            written.push(data);
+            if (data === '\x1b[B') cursor = Math.min(ROWS.length - 1, cursor + 1);
+            else if (data === '\x1b[A') cursor = Math.max(0, cursor - 1);
+            else if (data === '\x15') { if (cursor === 2) text = ''; }
+            else if (data === '\r') ended = cursor === 2 ? `sent back: ${text || '(no note)'}` : ROWS[cursor];
+            else if (cursor === 2) text += data;
+          },
+          screen() {
+            if (ended !== null) return INPUT_BOX;
+            return [
+              SEP,
+              ' Claude has written up a plan and is ready to execute. Would you like to proceed?',
+              '',
+              ...ROWS.map((row, i) => ` ${i === cursor ? '❯' : ' '} ${i + 1}. ${i === 2 && text ? text : row}`),
+              '      shift+tab to approve with this feedback',
+              '',
+              ' ctrl+g to edit in Vim · plans/p.md',
+            ].join('\n');
+          },
+        };
+      }
+
+      /** Tap the button reading `label` on message `n` (from 1), once it is out. */
+      async function tap(sent: Sent[], n: number, label: string): Promise<void> {
+        await vi.waitFor(() => expect(sent).toHaveLength(n), { timeout: 3000 });
+        const message = sent[n - 1];
+        const index = message.buttons!.indexOf(label);
+        expect(index, `"${label}" on message ${n}: ${message.buttons!.join(' | ')}`).toBeGreaterThanOrEqual(0);
+        const [, id, choice] = message.callbacks![index].split(':');
+        resolvePendingQuestion(id, Number(choice));
+      }
+
+      /** Send `text` as a message once message `n` is out and open to one. */
+      async function say(sent: Sent[], n: number, text: string): Promise<void> {
+        await vi.waitFor(() => {
+          expect(sent).toHaveLength(n);
+          expect(pickTaker('42'), 'a question open to a message').toBeDefined();
+        }, { timeout: 3000 });
+        const msgCtx = { from: { id: 1 }, react: vi.fn(async () => true) } as unknown as Context;
+        expect(await pickTaker('42')!.take(msgCtx, text)).toBe(true);
+      }
+
+      beforeEach(() => fs.writeFileSync(path.join(cwd, 'plans', 'p.md'), 'The plan.'));
+
+      it('asks what to change, and presses nothing until it is told', async () => {
+        const plan = livePlan();
+        const { ctx, sent } = fakeCtx();
+        const hooks: string[] = [];
+
+        const pending = relayModal(plan, '42', ctx, cwd, 'mid-turn', undefined, {
+          posted: async () => { hooks.push(`posted:${sent.length}`); },
+          settled: async () => { hooks.push(`settled:${sent.length}`); },
+        });
+        // The plan, the dialog, then the request for the note.
+        await tap(sent, 2, NOTE_ROW);
+        await vi.waitFor(() => expect(sent).toHaveLength(3), { timeout: 3000 });
+
+        expect(sent[2].text).toContain('What should change?');
+        expect(sent[2].buttons).toEqual(['↩️ Send it back with no note', '◀️ Back to the choices']);
+        expect(plan.written).toEqual([]);
+        expect(plan.ended()).toBeNull();
+
+        await say(sent, 3, 'use a flag,\nnot a file');
+
+        expect(await pending).toMatchObject({ kind: 'answered', label: 'typed “use a flag, not a file”' });
+        expect(plan.ended()).toBe('sent back: use a flag, not a file');
+        expect(plan.written).toEqual(['\x1b[B', '\x1b[B', '\x15', 'use a flag, not a file', '\r']);
+        // The request counts as a question in the chat, as the dialog does.
+        expect(hooks).toEqual(['posted:2', 'settled:2', 'posted:3', 'settled:3']);
+      });
+
+      it('sends the plan back with no note when that is what was tapped', async () => {
+        const plan = livePlan();
+        const { ctx, sent } = fakeCtx();
+
+        const pending = relayModal(plan, '42', ctx, cwd, 'mid-turn');
+        await tap(sent, 2, NOTE_ROW);
+        await tap(sent, 3, '↩️ Send it back with no note');
+
+        expect(await pending).toMatchObject({
+          kind: 'answered', label: NOTE_ROW, option: { text: 'Tell Claude what to change' },
+        });
+        expect(plan.ended()).toBe('sent back: (no note)');
+      });
+
+      it('shows the choices again on the way back, without the plan a second time', async () => {
+        const plan = livePlan();
+        const { ctx, sent } = fakeCtx();
+
+        const pending = relayModal(plan, '42', ctx, cwd, 'mid-turn');
+        await tap(sent, 2, NOTE_ROW);
+        await tap(sent, 3, '◀️ Back to the choices');
+        await vi.waitFor(() => expect(sent).toHaveLength(4), { timeout: 3000 });
+
+        expect(sent[3].text).toContain('Would you like to proceed?');
+        expect(plan.written).toEqual([]);
+
+        await tap(sent, 4, '2. Yes, manually approve edits');
+        expect(await pending).toMatchObject({ kind: 'answered', label: '2. Yes, manually approve edits' });
+        expect(plan.ended()).toBe('Yes, manually approve edits');
+        expect(sent).toHaveLength(4);
+      });
+
+      it('types nothing when the dialog went away before the note came', async () => {
+        const plan = livePlan();
+        const { ctx, sent } = fakeCtx();
+
+        const pending = relayModal(plan, '42', ctx, cwd, 'mid-turn');
+        await tap(sent, 2, NOTE_ROW);
+        await vi.waitFor(() => expect(sent).toHaveLength(3), { timeout: 3000 });
+        plan.close();
+        await say(sent, 3, 'use a flag');
+
+        expect(await pending).toEqual({ kind: 'failed', why: 'the dialog changed before your answer reached it' });
+        expect(plan.written).toEqual([]);
+      });
+
+      it('still takes a message under the dialog itself as the note', async () => {
+        const plan = livePlan();
+        const { ctx, sent } = fakeCtx();
+
+        const pending = relayModal(plan, '42', ctx, cwd, 'mid-turn');
+        await say(sent, 2, 'use a flag');
+
+        expect(await pending).toMatchObject({ kind: 'answered', label: 'typed “use a flag”' });
+        expect(plan.ended()).toBe('sent back: use a flag');
+        expect(sent).toHaveLength(2);
+      });
     });
   });
 });
