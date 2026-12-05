@@ -293,6 +293,22 @@ describe('with a project on disk', () => {
       expect(sent[1].buttons).toContain('2. Yes, manually approve edits');
     });
 
+    it('posts what Claude wrote before the plan, then the plan, then the buttons', async () => {
+      fs.writeFileSync(path.join(cwd, 'plans', 'p.md'), '1. Create hello.txt\n2. Check it.\n');
+      const { ctx, sent } = fakeCtx();
+      const before: number[] = [];
+
+      const pending = relayModal(pty(screen()), '42', ctx, cwd, 'mid-turn', undefined, {
+        beforePost: async () => { before.push(sent.length); },
+      });
+      await leaveAlone(sent, 2);
+      await pending;
+
+      // The hook that posts the turn's prose ran with nothing of the plan out yet.
+      expect(before).toEqual([0]);
+      expect(sent[0].text).toContain('Create hello.txt');
+    });
+
     it('still sends the dialog when the plan could not be sent', async () => {
       fs.writeFileSync(path.join(cwd, 'plans', 'p.md'), 'The plan.');
       const { ctx, sent } = fakeCtx({ failFirst: true });

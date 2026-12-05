@@ -7,6 +7,7 @@ import { config } from '../config.js';
 import { sessionManager } from './session-manager.js';
 import { claudeSessionFileExists, describeLogTail, hasForeignThinkingSignatures, sessionJsonlPath, readCommandReply, readCommandReplySince, readLastApiErrorFromJsonl, readLastAssistantTurnText, readLastCompactionFromJsonl, readLastUsageFromJsonl, readLastUserPromptMarker, readTurnEnded, readTurnInterrupted, sessionJsonlMtimeMs, sessionJsonlSize, type CompactionInfo, type UserPromptMarker } from './session-jsonl.js';
 import { clearDeliveredProse, getDeliveredProse, stripDeliveredPrefix } from './turn-prose.js';
+import { dialogHooks } from './turn-prose-flush.js';
 import { PtyTurnStream, TurnProseReader } from './pty-stream.js';
 import { isNativeCompactCommand } from './command-parser.js';
 import { isCancelled } from './request-queue.js';
@@ -2177,7 +2178,13 @@ export class PtyProvider implements Provider {
     const outcome = await relayDialog(pty, sessionKey, ctx, session.cwd, stage, {
       clearMs: DIALOG_CLEAR_MS,
       settleMs: DIALOG_SETTLE_MS,
-    });
+    }, dialogHooks({
+      sessionKey,
+      ctx,
+      // Only a turn that streams has prose of its own in the log to post.
+      flushes: () => stage === 'mid-turn' && session.stream !== null,
+      chat: async () => (await import('../telegram/message-sender.js')).messageSender,
+    }));
     console.warn(`[PtyProvider] ${sessionKey}: claude opened a dialog — relay ${outcome.kind}`);
 
     if (outcome.kind !== 'closed') throw new Error(openDialogError(outcome, stage));

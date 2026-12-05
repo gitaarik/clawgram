@@ -41,8 +41,7 @@ import { resolveAskUserArgs, runAskUserForm } from './ask-user-form.js';
 import { acceptTypedAnswers, acknowledgeTypedAnswer, shownTypedAnswer } from './typed-answer.js';
 import { createPendingPoll } from './poll-user.js';
 import { scheduler } from './scheduler.js';
-import { readLastAssistantTurnText } from './session-jsonl.js';
-import { getDeliveredProse, recordDeliveredProse, stripDeliveredPrefix } from './turn-prose.js';
+import { flushTurnProse } from './turn-prose-flush.js';
 import { parseSessionKey } from '../utils/session-key.js';
 import { parseSecretRequest, requestSecret } from './secret-request.js';
 
@@ -81,40 +80,6 @@ registerIpcHandler('/mcp/set_topic', async (turn, body) => {
     message: topic ? `Topic set to "${topic}".` : 'Topic cleared.',
   };
 });
-
-/**
- * Post the assistant prose written so far in this PTY turn as its own message,
- * so a question that follows it doesn't arrive ahead of its own reasoning.
- *
- * Reads the same JSONL the end-of-turn path reads, subtracts whatever an
- * earlier flush in this turn already sent, and records the new high-water mark
- * for {@link stripDeliveredPrefix} to remove at end-of-turn.
- *
- * Best-effort throughout: no claude session id yet, an unreadable log, or a
- * failed send all just mean the prose stays where it was — the question still
- * goes out, carrying its own `context` block.
- */
-async function flushTurnProse(
-  sessionKey: string,
-  ctx: Context,
-  messageSender: { sendMessage(ctx: Context, text: string): Promise<number | null> },
-): Promise<void> {
-  try {
-    const botSession = sessionManager.getSession(sessionKey);
-    if (!botSession?.claudeSessionId) return;
-
-    const soFar = readLastAssistantTurnText(botSession.workingDirectory, botSession.claudeSessionId);
-    if (!soFar) return;
-
-    const fresh = stripDeliveredPrefix(soFar, getDeliveredProse(sessionKey)).trim();
-    if (!fresh) return;
-
-    await messageSender.sendMessage(ctx, fresh);
-    recordDeliveredProse(sessionKey, soFar);
-  } catch (err) {
-    console.debug('[AskUser] Prose flush skipped:', err instanceof Error ? err.message : err);
-  }
-}
 
 // ── /mcp/ask_user ────────────────────────────────────────────────────
 // Long-polling IPC handler: registers a pending question in the shared

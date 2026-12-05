@@ -212,6 +212,34 @@ export function layOut(
 export type RelayStage = 'before-prompt' | 'mid-turn';
 
 /**
+ * What the chat side does around a dialog's message, when the dialog belongs
+ * to a turn that has a live message of its own (pty-provider's dialogHooks).
+ *
+ * The dialog is posted under that live message. Without these the turn's
+ * reasoning for the question stays in the live message above it, and the
+ * turn's final answer is edited in up there too, where nobody looks: the
+ * dialog stays the last thing in the chat.
+ */
+export interface RelayHooks {
+  /** Nothing of the dialog is in the chat yet. */
+  beforePost?(): Promise<void>;
+  /** The dialog's message is in the chat. */
+  posted?(): Promise<void>;
+  /** It was answered, or timed out. */
+  settled?(): Promise<void>;
+}
+
+/** Run a hook. The dialog is the only way to answer claude from the chat, so a hook never costs it. */
+async function tell(hook: (() => Promise<void>) | undefined): Promise<void> {
+  if (!hook) return;
+  try {
+    await hook();
+  } catch (err) {
+    console.warn('[ModalRelay] a relay hook failed:', sanitizeError(err));
+  }
+}
+
+/**
  * The message above the buttons: claude's dialog, laid out for a phone.
  *
  * The screen does not travel well as it is. Claude hard-wraps it at 120
@@ -423,10 +451,12 @@ export async function relayModal(
   cwd: string,
   stage: RelayStage,
   shown?: PlanShown,
+  hooks?: RelayHooks,
 ): Promise<ModalOutcome> {
   const screenText = pty.screen();
   const modal = read(pty, screenText);
   if (!modal) return { kind: 'declined', why: 'the screen could not be read as a dialog' };
+  await tell(hooks?.beforePost);
   if (asksToApprovePlan(modal)) await showPlan(ctx, sessionKey, cwd, screenText, shown);
 
   const choices = buildChoices(modal);
@@ -435,6 +465,7 @@ export async function relayModal(
   const message = buildModalMessage(modal, cwd, stage);
   if (choices.length === 0 && !typing) {
     await send(ctx, sessionKey, message, undefined);
+    await tell(hooks?.posted);
     return { kind: 'declined', why: 'the dialog offers no keys this bot can press' };
   }
 
@@ -442,6 +473,7 @@ export async function relayModal(
   const { id, promise } = createPendingQuestion(labels, undefined, sessionKey);
   const keyboard = layOut(choices, labels, (idx) => `q:${id}:${idx}`);
   const { sent, entities } = await send(ctx, sessionKey, message, keyboard);
+  await tell(hooks?.posted);
 
   // A message sent now is for the dialog, when it has a place for one.
   const stopTyped = typing
@@ -458,6 +490,7 @@ export async function relayModal(
     : undefined;
   const answer = await promise;
   stopTyped?.();
+  await tell(hooks?.settled);
   if (!answer) {
     await closeExpiredQuestion(
       ctx.api, sent, message.text,
@@ -960,11 +993,12 @@ export async function relayDialog(
   cwd: string,
   stage: RelayStage,
   timing: DialogTiming,
+  hooks?: RelayHooks,
 ): Promise<DialogOutcome> {
   const steps: DialogStep[] = [];
   const shown: PlanShown = {};
   for (;;) {
-    const outcome = await relayModal(pty, sessionKey, ctx, cwd, stage, shown);
+    const outcome = await relayModal(pty, sessionKey, ctx, cwd, stage, shown, hooks);
     if (outcome.kind !== 'answered') return outcome;
     steps.push({ dialog: outcome.dialog, label: outcome.label, ...(outcome.option ? { option: outcome.option } : {}) });
     const next = await afterPress(pty, outcome.dialog, timing);

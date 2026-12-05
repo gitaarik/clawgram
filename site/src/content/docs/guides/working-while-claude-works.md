@@ -80,6 +80,9 @@ rather than @mentioning the bot.
 Claude Code's own dialogs arrive as buttons too: a permission prompt, a menu like `/mcp`
 or `/config`, a question Claude asks, a plan to approve. Some also take a message.
 
+When a dialog opens partway through a turn, what Claude has written so far is posted above
+it, and the rest of the reply arrives under it as a new message once you have answered.
+
 At a permission prompt, send what Claude should do instead:
 
 ```

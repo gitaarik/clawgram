@@ -42,6 +42,16 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Fixed
 
+- **The reply lands under a dialog, not above it.** A dialog Claude Code
+  opens partway through a turn (a plan to approve, a question, a permission
+  prompt) is posted under the turn's live message. What Claude wrote to set
+  it up stayed in that message, and so did the turn's final answer, edited in
+  above the dialog where a Telegram edit neither notifies nor moves. After
+  the last tap the chat looked as if nothing had come back. What Claude has
+  written so far is now posted above the dialog, and the answer is posted
+  under it as a new message, as it was for the bot's own `telecoder_ask_user`
+  questions.
+
 - **A plan to approve arrives with the plan.** Claude Code asks "Would you
   like to proceed?" under the plan it has written, and only the question and
   its rows reached the chat, so a plan was approved there without being

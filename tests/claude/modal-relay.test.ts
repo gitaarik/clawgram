@@ -3,7 +3,7 @@ import type { Context } from 'grammy';
 import type { MessageEntity } from 'grammy/types';
 import {
   blockingModal, buildChoices, buildModalMessage, layOut, openDialogError, relayDialog, relayModal, typedInput,
-  type ModalPty, type OpenDialog,
+  type ModalPty, type OpenDialog, type RelayHooks,
 } from '../../src/claude/modal-relay.js';
 import { parseModal } from '../../src/claude/tui-modal.js';
 import { resolvePendingQuestion } from '../../src/claude/ask-user.js';
@@ -1422,5 +1422,72 @@ describe("answering Claude's question in words", () => {
 
     expect(await pending).toEqual({ kind: 'failed', why: "the dialog didn't take the text" });
     expect(pty.answer()).toBeNull();
+  });
+});
+
+describe('relay hooks', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** Hooks that note when each ran, and how many messages were out by then. */
+  function recordingHooks(sent: Sent[]): { log: string[]; hooks: RelayHooks } {
+    const log: string[] = [];
+    const note = (name: string) => async () => { log.push(`${name}:${sent.length}`); };
+    return { log, hooks: { beforePost: note('beforePost'), posted: note('posted'), settled: note('settled') } };
+  }
+
+  it('says when a dialog is about to go out, when it is out, and when it is answered', async () => {
+    const pty = fakePty([fetchDialogAt(0)]);
+    const { ctx, sent } = fakeCtx();
+    const { log, hooks } = recordingHooks(sent);
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn', undefined, hooks);
+    await vi.waitFor(() => expect(log).toEqual(['beforePost:0', 'posted:1']));
+    resolvePendingQuestion(questionId(sent), 0);
+
+    expect(await pending).toMatchObject({ kind: 'answered' });
+    expect(log).toEqual(['beforePost:0', 'posted:1', 'settled:1']);
+  });
+
+  it('says so for every screen of a dialog that has more than one', async () => {
+    const pty = fakeMcp();
+    const { ctx, sent } = fakeCtx();
+    const { log, hooks } = recordingHooks(sent);
+
+    const pending = relayDialog(pty, '42', ctx, '/tmp/x', 'mid-turn', QUICK, hooks);
+    await tap(sent, 1, '✔ sjs-dev 111 tools');
+    await tap(sent, 2, '2. Reconnect');
+
+    expect(await pending).toMatchObject({ kind: 'closed' });
+    expect(log).toEqual([
+      'beforePost:0', 'posted:1', 'settled:1',
+      'beforePost:1', 'posted:2', 'settled:2',
+    ]);
+  });
+
+  it('says nothing about a screen it could not read, which puts nothing in the chat', async () => {
+    const pty = fakePty([inputBox]);
+    const { ctx, sent } = fakeCtx();
+    const { log, hooks } = recordingHooks(sent);
+
+    expect((await relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn', undefined, hooks)).kind).toBe('declined');
+    expect(log).toEqual([]);
+  });
+
+  it('still relays the dialog when a hook fails', async () => {
+    const pty = fakePty([fetchDialogAt(0)]);
+    const { ctx, sent } = fakeCtx();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fail = async () => { throw new Error('chat side broke'); };
+
+    const pending = relayModal(pty, '42', ctx, '/tmp/x', 'mid-turn', undefined, {
+      beforePost: fail, posted: fail, settled: fail,
+    });
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    resolvePendingQuestion(questionId(sent), 0);
+
+    expect(await pending).toMatchObject({ kind: 'answered', label: '1. Yes' });
+    expect(warn).toHaveBeenCalledTimes(3);
   });
 });
