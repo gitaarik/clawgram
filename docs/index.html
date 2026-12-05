@@ -2536,8 +2536,9 @@
             <h3>Delete a thread cleanly</h3>
             <p><code>/threaddelete</code> deletes a thread and ends its session, even mid-turn;
             the conversation stays in <code>/resume</code>. A thread deleted from Telegram's own
-            menu is noticed the first time anything is sent into it, and an idle PTY session's
-            <code>claude</code> is ended after an hour, so deleted threads leave nothing running.
+            menu is noticed within a minute or so in a private chat, by a check that posts
+            nothing, and an idle PTY session's <code>claude</code> is ended after an hour, so
+            deleted threads leave nothing running.
             A deleted branch can be reopened: the message that linked to it offers
             <strong>🌱 Reopen branch</strong>, which carries it on in a new thread.</p>
           </div>

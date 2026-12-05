@@ -112,7 +112,7 @@ import { groupMentionMiddleware } from './middleware/group-mention.middleware.js
 import { groupRoleMiddleware } from './middleware/group-role.middleware.js';
 import { trackForceReplyPrompts } from '../telegram/force-reply-tracker.js';
 import { initThreadTitles } from '../telegram/thread-titles.js';
-import { watchForDeletedThreads } from './deleted-threads.js';
+import { startDeletedThreadSweep, watchForDeletedThreads } from './deleted-threads.js';
 import { startPtyIdleReaper } from '../claude/pty-idle-reaper.js';
 import { handleThreadDelete, handleThreadDeleteCallback, handleThreadKeep } from './handlers/command/thread.js';
 import { handleThreadCleanup, handleThreadCleanupCallback } from './handlers/command/cleanup.js';
@@ -271,7 +271,9 @@ export async function createBot(botInfo?: UserFromGetMe): Promise<Bot> {
   // Telegram says nothing when a thread is deleted, but a send into one fails:
   // take that as the news, and end the session the thread had.
   watchForDeletedThreads(bot);
-  // And end PTY claudes left idle, a thread deleted by hand among them.
+  // A thread deleted by hand while idle sends nothing, so ask about each now and then.
+  startDeletedThreadSweep(bot);
+  // And end PTY claudes left idle.
   startPtyIdleReaper();
 
   // Auto-retry on transient network errors (ECONNRESET, socket hang up, etc.)

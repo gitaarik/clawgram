@@ -166,10 +166,10 @@ from (the "Branched into" reply, the `/spinoff` confirmation or the "Asked in a 
 note) gets a **🌱 Reopen branch** button in place of its link. Tapping it opens a new
 thread that carries on the branch's conversation where it was when the thread went, with
 the settings of the thread you tap it in, and the button links to the new thread from
-then on. This works for threads deleted with `/threaddelete` or `/threadcleanup`, and for
-threads deleted by hand once TeleCoder has noticed (see below). Telegram doesn't tell the
-bot about a thread deleted from its own menu, so delete a branch with `/threaddelete` if you
-may want it back: the button is there straight away.
+then on. Reopening takes you into the new thread where Telegram allows that from a button;
+otherwise tap the button once more. This works for threads deleted with `/threaddelete` or
+`/threadcleanup` straight away, and for threads deleted by hand within a minute or so, once
+TeleCoder has noticed (see below).
 
 ## Spring cleaning
 
@@ -202,9 +202,13 @@ one at a time with `/threaddelete`.
 ## Threads deleted by hand
 
 Deleting a thread from Telegram's own menu works too, but Telegram doesn't tell the bot.
-TeleCoder notices the first time it tries to send something into the thread, and ends the
-session then; a branch's link then offers to reopen it, as above. Until then, a link to the
-thread just doesn't open it. A thread deleted while idle sends nothing, so its `claude`
+So in a private chat TeleCoder checks for itself: about once a minute it asks Telegram about
+each thread it knows, in a way that posts nothing, and ends the session of any thread that
+is gone. A branch's link then offers to reopen it, as above. Until that check comes round, a
+link to the thread just doesn't open it.
+
+In a group, TeleCoder notices the first time it tries to send something into the deleted
+topic, and ends the session then. A topic deleted while idle sends nothing, so its `claude`
 process is ended once it has been idle for an hour (`CLAUDE_PTY_IDLE_TIMEOUT_MS`), as is
 any other idle session's. That costs the next message there a few seconds while the
 conversation resumes, and nothing else. A session with a turn, a background task or a

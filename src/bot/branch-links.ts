@@ -11,7 +11,8 @@
  * button resumes the branch's conversation in a new thread (branch:reopen in
  * branch.handler.ts), after which it links to that thread instead.
  *
- * A thread deleted by hand while idle isn't noticed, so its links stay dead.
+ * A thread deleted by hand is let go within a minute or so, by the sweep in
+ * deleted-threads.ts; until then its links open nothing.
  */
 
 import * as crypto from 'crypto';
@@ -87,6 +88,11 @@ export function recordBranchLink(link: Omit<BranchLink, 'id' | 'gone'>): void {
 
 export function getBranchLink(id: string): BranchLink | undefined {
   return links().find((l) => l.id === id);
+}
+
+/** The branch threads some message still links to as open. */
+export function linkedBranchThreads(): string[] {
+  return links().filter((l) => !l.gone).map((l) => l.threadKey);
 }
 
 /** The branch is open again, in `threadKey`. */

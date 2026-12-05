@@ -21,8 +21,10 @@ vi.mock('../../src/telegram/thread-titles.js', () => ({ forgetThreadTitle, markT
 const forgetPrefs = vi.fn();
 vi.mock('../../src/providers/user-preferences.js', () => ({ userPreferences: { forgetThread: forgetPrefs } }));
 
-const { forgetThread, isThreadGoneError, watchForDeletedThreads, resetDeletedThreadsForTest } =
+const { forgetThread, isThreadGoneError, watchForDeletedThreads, resetDeletedThreadsForTest, probeThread, sweepDeletedThreads, isThreadForgotten } =
   await import('../../src/bot/deleted-threads.js');
+const { sessionHistory } = await import('../../src/claude/session-history.js');
+const { recordBranchLink, resetBranchLinksForTest } = await import('../../src/bot/branch-links.js');
 const { handleThreadDelete, handleThreadDeleteCallback, handleThreadKeep } = await import('../../src/bot/handlers/command/thread.js');
 const { isThreadKept, setThreadKept, resetKeptThreadsForTest } = await import('../../src/bot/kept-threads.js');
 
@@ -121,6 +123,99 @@ describe('watchForDeletedThreads', () => {
     await transform(async () => ({ ok: true, result: true }), 'sendMessage', { chat_id: CHAT, message_thread_id: THREAD });
     await new Promise((r) => setTimeout(r, 0));
     expect(clearConversation).not.toHaveBeenCalled();
+  });
+});
+
+/** A Bot API that turns the probe down the way Telegram does: by thread first, then by the button. */
+function probeApi(deleted: Set<number>) {
+  const refuse = (description: string) => new GrammyError('probe', { ok: false, error_code: 400, description }, 'sendMessage', {});
+  return {
+    sendMessage: vi.fn(async (_chat: number, _text: string, other: { message_thread_id: number }) => {
+      throw refuse(deleted.has(other.message_thread_id)
+        ? 'Bad Request: message thread not found'
+        : "Bad Request: inline keyboard button URL 'not a url' is invalid: Disallowed character in URL host");
+    }),
+    deleteMessage: vi.fn(async () => true),
+    editMessageReplyMarkup: vi.fn(async () => true),
+  };
+}
+
+describe('probeThread', () => {
+  it('tells a live thread from a deleted one by how the send is refused', async () => {
+    const fake = probeApi(new Set([7]));
+    expect(await probeThread(fake as never, CHAT, 6)).toBe('alive');
+    expect(await probeThread(fake as never, CHAT, 7)).toBe('gone');
+    // What it sends can't go through: the button's URL isn't one.
+    const [, , other] = fake.sendMessage.mock.calls[0] as unknown as [number, string, { reply_markup: { inline_keyboard: Array<Array<{ url: string }>> } }];
+    expect(other.reply_markup.inline_keyboard[0][0].url).toBe('not a url');
+  });
+
+  it('takes any other refusal as no answer', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fake = probeApi(new Set());
+    fake.sendMessage.mockRejectedValueOnce(new GrammyError('x', { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' }, 'sendMessage', {}));
+    expect(await probeThread(fake as never, CHAT, 6)).toBe('unknown');
+    fake.sendMessage.mockRejectedValueOnce(new Error('socket hang up'));
+    expect(await probeThread(fake as never, CHAT, 6)).toBe('unknown');
+  });
+
+  it('deletes the message again if the send went through after all', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fake = probeApi(new Set());
+    fake.sendMessage.mockResolvedValueOnce({ message_id: 55 } as never);
+    expect(await probeThread(fake as never, CHAT, 6)).toBe('unsendable-sent');
+    expect(fake.deleteMessage).toHaveBeenCalledWith(CHAT, 55);
+  });
+});
+
+describe('sweepDeletedThreads', () => {
+  const PRIVATE = 5550001;
+  const knownThread = (chatId: number, threadId: number) =>
+    sessionHistory.saveSession(`${chatId}:${threadId}`, `conv_${chatId}_${threadId}`, '/tmp', '', undefined);
+
+  beforeEach(() => {
+    resetBranchLinksForTest();
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+  });
+
+  it('lets go of the threads that are gone, and only those', async () => {
+    knownThread(PRIVATE, 11);
+    knownThread(PRIVATE, 12);
+    const fake = probeApi(new Set([12]));
+    expect(await sweepDeletedThreads(fake as never, 0)).toEqual([`${PRIVATE}:12`]);
+    expect(isThreadForgotten(`${PRIVATE}:12`)).toBe(true);
+    expect(isThreadForgotten(`${PRIVATE}:11`)).toBe(false);
+    // A thread let go isn't asked about again.
+    fake.sendMessage.mockClear();
+    await sweepDeletedThreads(fake as never, 0);
+    expect(fake.sendMessage.mock.calls.map(([, , other]) => other.message_thread_id)).not.toContain(12);
+  });
+
+  it('asks about a branch a message links to, and offers to reopen it once gone', async () => {
+    recordBranchLink({ chatId: PRIVATE, messageId: 70, originKey: String(PRIVATE), threadKey: `${PRIVATE}:31`, keep: [] });
+    const fake = probeApi(new Set([31]));
+    expect(await sweepDeletedThreads(fake as never, 0)).toContain(`${PRIVATE}:31`);
+    expect(fake.editMessageReplyMarkup).toHaveBeenCalledWith(PRIVATE, 70, expect.anything());
+  });
+
+  it('leaves group topics and chats themselves alone', async () => {
+    knownThread(-1009990001, 41);
+    sessionHistory.saveSession(String(PRIVATE), 'conv_chat', '/tmp', '', undefined);
+    const fake = probeApi(new Set([41]));
+    await sweepDeletedThreads(fake as never, 0);
+    expect(fake.sendMessage.mock.calls.some(([chat]) => chat === -1009990001)).toBe(false);
+    expect(isThreadForgotten('-1009990001:41')).toBe(false);
+  });
+
+  it('stops asking once a probe is sent as a message', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    knownThread(PRIVATE, 51);
+    const fake = probeApi(new Set());
+    fake.sendMessage.mockResolvedValue({ message_id: 56 } as never);
+    await sweepDeletedThreads(fake as never, 0);
+    const asked = fake.sendMessage.mock.calls.length;
+    await sweepDeletedThreads(fake as never, 0);
+    expect(fake.sendMessage.mock.calls.length).toBe(asked);
   });
 });
 

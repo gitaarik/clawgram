@@ -3,9 +3,10 @@
  *
  * A PTY session keeps its `claude` running between turns, a few hundred MB
  * each, and nothing else ever ends one short of /clear, a crash or a restart.
- * Threads make that add up: every thread is a session, and a thread deleted
- * in Telegram leaves its claude behind for good, since Telegram tells the bot
- * nothing about it.
+ * Threads make that add up: every thread is a session, and a group topic
+ * deleted in Telegram leaves its claude behind for good, since Telegram tells
+ * the bot nothing about it and only private chats are checked for deleted
+ * threads (bot/deleted-threads.ts).
  *
  * So every few minutes, the claudes idle longer than CLAUDE_PTY_IDLE_TIMEOUT_MS
  * are ended. That costs the next message in such a session a few seconds of

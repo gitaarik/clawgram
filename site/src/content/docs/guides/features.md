@@ -70,9 +70,10 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - `/refocus <task>` does the same in this chat: compacts around the task, then starts on it
 - `/tree` draws the conversation's branch tree; tap a point to carry on that branch or branch
   from it
-- `/threaddelete` deletes a thread and ends its session. A thread deleted by hand is noticed
-  the first time something is sent into it, and an idle PTY session's `claude` is ended after
-  an hour either way
+- `/threaddelete` deletes a thread and ends its session. A thread deleted by hand in a private
+  chat is noticed within a minute or so, by a check that posts nothing; in a group, the first
+  time something is sent into it. An idle PTY session's `claude` is ended after an hour either
+  way
 - A deleted branch thread can be reopened: the message that linked to it gets a 🌱 Reopen
   branch button, which carries the branch's conversation on in a new thread
 - `/threadcleanup` deletes a private chat's idle threads in one go. It lists them to tick, leaves
