@@ -167,7 +167,9 @@ note) gets a **🌱 Reopen branch** button in place of its link. Tapping it open
 thread that carries on the branch's conversation where it was when the thread went, with
 the settings of the thread you tap it in, and the button links to the new thread from
 then on. This works for threads deleted with `/threaddelete` or `/threadcleanup`, and for
-threads deleted by hand once TeleCoder has noticed (see below).
+threads deleted by hand once TeleCoder has noticed (see below). Telegram doesn't tell the
+bot about a thread deleted from its own menu, so delete a branch with `/threaddelete` if you
+may want it back: the button is there straight away.
 
 ## Spring cleaning
 
