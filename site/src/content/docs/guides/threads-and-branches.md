@@ -170,8 +170,8 @@ confirmation or the "Asked in a branch" note) get a **🌱 Reopen branch** butto
 of their Open button. Tapping it opens a new
 thread that carries on the branch's conversation where it was when the thread went, with
 the settings of the thread you tap it in, and the button links to the new thread from
-then on. Reopening takes you into the new thread where Telegram allows that from a button;
-otherwise tap the button once more. This works for threads deleted with `/threaddelete` or
+then on. Telegram doesn't let a button like this take you there, so tap the button once
+more, now an Open button, to go to the new thread. This works for threads deleted with `/threaddelete` or
 `/threadcleanup` straight away, and for threads deleted by hand within a minute or so, once
 TeleCoder has noticed (see below).
 

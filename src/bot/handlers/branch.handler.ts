@@ -758,19 +758,10 @@ async function reopenBranch(ctx: Context, link: BranchLink): Promise<void> {
   const moved = moveBranchLinks(goneKey, threadKey);
   console.log(`[Branch] Reopened ${goneKey} as ${threadKey}, conversation ${claudeSessionId}`);
   const url = threadLink(ctx, threadId);
-  // Answering with the thread's link has the app open it, where Telegram
-  // takes such a link. It documents that only for a bot's ?start= links, so
-  // a refusal falls back to saying so, and the button below opens the thread.
-  let opened = false;
-  if (url) {
-    try {
-      await ctx.answerCallbackQuery({ url });
-      opened = true;
-    } catch (err) {
-      console.log('[Branch] Telegram would not open the reopened thread from the tap:', sanitizeError(err));
-    }
-  }
-  if (!opened) await ctx.answerCallbackQuery({ text: 'Reopened in a new thread.' });
+  // The tap can't open the thread itself: Telegram refuses a thread link as
+  // the answer to a button (URL_INVALID, tried 2026-12-05). The Open button
+  // the messages get below does.
+  await ctx.answerCallbackQuery({ text: url ? 'Reopened in a new thread. Tap Open to go there.' : 'Reopened in a new thread.' });
   // Every message that offered to reopen it links to the new thread.
   for (const each of moved) {
     try {
