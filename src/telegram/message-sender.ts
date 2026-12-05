@@ -77,6 +77,19 @@ export const BACKGROUND_HINT_LINE = '  ⎿ /ctrlb to run in background';
 const LOG_POINTER_LINE = '⏳ Working — live log below ↓';
 
 /**
+ * How long after an answer the turn's live message waits before it moves under
+ * it, so the bot's own "✅ You answered" lands above the live message rather
+ * than under it.
+ */
+const ANSWER_SETTLE_MS = 1500;
+
+/**
+ * What the live message from before a question reads once the turn has moved
+ * on under the answer, should it be impossible to delete.
+ */
+const MOVED_POINTER_LINE = '↓ The turn carries on below';
+
+/**
  * Cap on a tool's detail in the status line under the action log. Verbose mode
  * shows paths and patterns whole, and the line shares its message with up to
  * ten actions.
@@ -146,6 +159,10 @@ interface StreamState {
   lastPostId: number | null;
   /** A refresh held back by the edit throttle, due when the throttle allows. */
   flushTimer: NodeJS.Timeout | null;
+  /** The move under an answer, waiting for the bot's confirmation of it to land first. */
+  moveTimer: NodeJS.Timeout | null;
+  /** The live message is being posted again further down: live edits wait until it is there. */
+  moving: boolean;
   /**
    * Live edits sent and not yet answered. One can outlast the turn: autoRetry
    * holds an edit Telegram rate-limited for up to a minute, then sends it
@@ -508,6 +525,8 @@ export class MessageSender {
       overflowIds: [],
       lastPostId: null,
       flushTimer: null,
+      moveTimer: null,
+      moving: false,
       liveEdits: new Set(),
       ended: false,
       streamIntervalMs: ctx.chat?.type === 'private' ? STREAM_EDIT_INTERVAL_MS : GROUP_STREAM_EDIT_INTERVAL_MS,
@@ -544,7 +563,12 @@ export class MessageSender {
       }
     }
 
-    // Periodic refresh so the elapsed timer and spinner update even during long tool runs
+    this.startSpinnerAnimation(ctx, state);
+  }
+
+  /** Periodic refresh so the elapsed timer and spinner update even during long tool runs. */
+  private startSpinnerAnimation(ctx: Context, state: StreamState): void {
+    if (state.spinnerInterval) clearInterval(state.spinnerInterval);
     state.spinnerInterval = setInterval(() => {
       state.spinnerIndex += 1;
       if (ctx) {
@@ -561,6 +585,12 @@ export class MessageSender {
     if (state.flushTimer) {
       clearTimeout(state.flushTimer);
       state.flushTimer = null;
+    }
+    if (state.moveTimer) {
+      clearTimeout(state.moveTimer);
+      state.moveTimer = null;
+      // The turn is over before the move: what the log held back for it goes out now.
+      actionLogger.release(state.sessionKey);
     }
   }
 
@@ -819,14 +849,14 @@ export class MessageSender {
   private async flushLive(ctx: Context, state: StreamState, immediate = false): Promise<void> {
     // Verify state is still active
     const currentState = this.streamStates.get(state.sessionKey);
-    if (!currentState || currentState !== state || state.ended || !state.messageId) return;
+    if (!currentState || currentState !== state || state.ended || state.moving || !state.messageId) return;
 
     // Once the action log is in the chat it carries the status line, which it
     // redraws on its own throttle. The bubble's footer just points down at it.
     if (actionLogger.showsStatus(state.sessionKey)) {
       await actionLogger.refreshStatus(state.sessionKey, immediate);
-      // The turn may have ended while the log was drawn.
-      if (state.ended) return;
+      // The turn may have ended while the log was drawn, or its live message begun to move.
+      if (state.ended || state.moving) return;
     }
 
     const now = Date.now();
@@ -1011,12 +1041,109 @@ export class MessageSender {
    * resolved — by a tap or by timing out — so the bubble drops the waiting
    * notice and goes back to reporting progress.
    *
-   * What the turn does next goes in a new action log, under the question and
-   * the answer: see {@link ActionLogger.startNewMessage}.
+   * What the turn does next shows under the question and the answer: the live
+   * message moves there ({@link moveLiveDown}), and the next action opens a new
+   * action log below it ({@link ActionLogger.startNewMessage}).
    */
   async noteQuestionAnswered(ctx: Context, sessionKey: string): Promise<void> {
     actionLogger.startNewMessage(sessionKey);
     await this.refreshQuestionStatus(sessionKey, ctx);
+    this.scheduleMoveDown(ctx, sessionKey);
+  }
+
+  /**
+   * Move the live message under the answer once the bot's confirmation of it
+   * has had time to land, then let the new action log post below. Not awaited
+   * by the caller: the answer is on its way to Claude meanwhile.
+   */
+  private scheduleMoveDown(ctx: Context, sessionKey: string): void {
+    const state = this.streamStates.get(sessionKey);
+    if (!state || state.ended) return;
+    // One move for a run of answers: each screen of a dialog settles on its own.
+    if (state.moveTimer) clearTimeout(state.moveTimer);
+    state.moveTimer = setTimeout(() => {
+      state.moveTimer = null;
+      const move = this.moveLiveDown(ctx, state).then(
+        () => true,
+        (error: unknown) => {
+          console.error('[Stream] Failed to move the live message under the answer:', error);
+          return false;
+        },
+      );
+      // finishStreaming and cancelStreaming wait for it like any live edit,
+      // so they write on the message the turn ends up with.
+      state.liveEdits.add(move);
+      void move.finally(() => {
+        state.liveEdits.delete(move);
+        actionLogger.release(sessionKey);
+        // What the move left out: the rest of a reply too long for one message.
+        this.flushLive(ctx, state).catch(() => {});
+      });
+    }, ANSWER_SETTLE_MS);
+  }
+
+  /**
+   * Post the turn's live message again at the bottom of the chat, and take
+   * the one above away.
+   *
+   * A question doesn't end the turn, and the live message — the reply as it is
+   * written, the status line — was posted before the question went up. Once
+   * the user answered, the turn carried on up there: thinking, running a
+   * command, writing, all above the question and the answer, while the bottom
+   * of the chat, where the user had just tapped, showed nothing happening.
+   *
+   * The old message is deleted rather than left as a pointer. By the time a
+   * question is asked the prose before it has gone out as its own message
+   * (turn-prose-flush.ts), so all it holds is a status line that is now below.
+   *
+   * Skipped while another question is up: the message would land under it,
+   * pointing down at nothing, and that question's answer moves it anyway.
+   */
+  private async moveLiveDown(ctx: Context, state: StreamState): Promise<void> {
+    const live = () => this.streamStates.get(state.sessionKey) === state && !state.ended && state.messageId !== null;
+    if (!live() || state.moving) return;
+    if (hasPendingQuestionForSession(state.sessionKey)) return;
+
+    const editsUnderWay = [...state.liveEdits];
+    state.moving = true;
+    try {
+      // An edit still on its way would land on the old message after its text
+      // was copied down, or be marked as shown on the new one.
+      await Promise.allSettled(editsUnderWay);
+      if (!live()) return;
+
+      const content = state.content;
+      const messages = this.liveMessages(state, this.liveFooter(state));
+      const first = messages[0];
+      // Silent: the user is looking at the chat, having just answered.
+      const sent = await replyFormatted(ctx, first, { disable_notification: true });
+      const old = [state.messageId!, ...state.overflowIds];
+      state.messageId = sent.message_id;
+      state.overflowIds = [];
+      state.shown = [messageKey(first)];
+      // A reply that ran into further messages has those posted by the next refresh.
+      state.shownContent = messages.length === 1 ? content : '';
+      state.lastUpdate = Date.now();
+      // The refreshes count from the new message, as they did from the first:
+      // left on their old beat, the next one could fall inside the edit
+      // throttle and leave what the turn does next unshown for two beats.
+      // Not for a turn that ended meanwhile and has stopped them.
+      if (state.spinnerInterval) this.startSpinnerAnimation(ctx, state);
+      // Nothing is under the live message any more: a final answer can be
+      // edited into it again, as in a turn that asked nothing.
+      this.interveningPostsThisStream.set(state.sessionKey, 0);
+
+      for (const [i, id] of old.entries()) {
+        try {
+          await ctx.api.deleteMessage(state.chatId, id);
+        } catch {
+          if (i > 0) continue;
+          await editFormatted(ctx.api, state.chatId, id, MOVED_POINTER_LINE).catch(() => {});
+        }
+      }
+    } finally {
+      state.moving = false;
+    }
   }
 
   /**

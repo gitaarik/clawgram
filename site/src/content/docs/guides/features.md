@@ -123,6 +123,8 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
   ([how](working-while-claude-works.md#answering-claude-codes-dialogs))
 - Several questions at once arrive as one form: step through them, go back to change an
   answer, and nothing reaches Claude until you tap Submit, as in Claude Code's own dialog
+- Once you've answered, the live status message moves under your answer: what Claude does
+  next shows at the bottom of the chat, not above the question
 - Secrets stay out of the chat: you send a key, the bot deletes it and hands it to the
   command Claude named, and a Claude token can be made on the spot with `claude setup-token`
 - Talk naturally: Claude picks the right tool without explicit commands

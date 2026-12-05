@@ -38,9 +38,10 @@ const LIVE_PROMPT_CHARS = 300;
 // How long a log stays open once its turn has ended, so tool results still in
 // flight land in it before it collapses.
 const COLLAPSE_DELAY_MS = 5000;
-// How long a log opened after an answer waits before it posts, so the bot's
-// "✅ You picked" message lands above it rather than under it.
-const ANSWER_SETTLE_MS = 1500;
+// How long a log opened after an answer waits to be let go (see release)
+// before it posts anyway. The turn's live message moves under the answer
+// first, and the log belongs below that.
+const ANSWER_HOLD_MS = 5000;
 
 // `mcp__telecoder-tools__telecoder_send_file` → `telecoder_send_file`
 function stripMcpServerPrefix(toolName: string): string {
@@ -107,7 +108,7 @@ interface ActionLogState {
   entries: ActionEntry[];
   lastUpdate: number;
   rateLimitedUntil: number;
-  /** The log isn't posted before this, to let the bot's own messages land first. */
+  /** The log isn't posted before this, to let what belongs above it land first. Zero when nothing holds it. */
   notBefore: number;
   /** Drawn under the newest entry until the turn ends. Absent when the turn has no status line. */
   statusSource?: StatusSource;
@@ -534,20 +535,26 @@ export class ActionLogger {
    *
    * The closed log collapses like a finished turn's. Its status line and
    * prompt move to the new one, which is posted with the next action, as the
-   * first log of a turn is — but not within ANSWER_SETTLE_MS, or the agent's
-   * first move, often the question's own result, posts it before the bot has
-   * sent the answer it follows. A log with nothing in it yet has nothing above the
-   * answer to move away from, and is left as it is.
+   * first log of a turn is — but not until {@link release} lets it go, or the
+   * agent's first move, often the question's own result, posts it before the
+   * bot has sent the answer it follows, and before the turn's live message has
+   * moved down to stand above it. A log that isn't in the chat yet has nothing
+   * above the answer to move away from, and is only held back the same way.
    */
   startNewMessage(sessionKey: string): void {
     const state = this.logStates.get(sessionKey);
-    if (!state || state.ended || state.entries.length === 0) return;
+    if (!state || state.ended) return;
+    const notBefore = Date.now() + ANSWER_HOLD_MS;
+    if (state.messageId === null && !state.inFlight) {
+      state.notBefore = notBefore;
+      return;
+    }
     this.logStates.set(sessionKey, {
       ...state,
       messageId: null,
       entries: [],
       lastUpdate: Date.now(),
-      notBefore: Date.now() + ANSWER_SETTLE_MS,
+      notBefore,
       dirty: false,
       drawTimer: null,
       inFlight: false,
@@ -557,6 +564,20 @@ export class ActionLogger {
     this.finalize(state).catch((error: unknown) => {
       console.error('[ActionLogger] Failed to close the log before an answer:', error);
     });
+  }
+
+  /**
+   * Let a log that {@link startNewMessage} held back post: what belongs above
+   * it is in the chat. Actions that came in meanwhile go out now; with none
+   * yet, the next one posts the log at once.
+   */
+  release(sessionKey: string): void {
+    const state = this.logStates.get(sessionKey);
+    if (!state || state.notBefore === 0) return;
+    state.notBefore = 0;
+    if (!state.dirty) return;
+    this.cancelDraw(state);
+    void this.requestDraw(state);
   }
 
   /**

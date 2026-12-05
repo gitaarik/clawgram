@@ -2,7 +2,8 @@
  * A turn that asks the user something carries on in the same turn once they
  * answer, and its next actions went into the log posted before the question —
  * above the question and the answer, out of sight. startNewMessage closes that
- * log and has the next action open a new one below.
+ * log and has the next action open a new one below, once release says that
+ * what goes above it — the answer, the turn's live message — is in the chat.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -57,9 +58,11 @@ describe('ActionLogger.startNewMessage', () => {
     expect(closed()).toEqual([100]);
 
     await logger.addToolResult(SESSION, bash('npm test'), 20, 2000);
-    // Not straight away: the bot's "✅ You picked" goes first.
-    expect(api.sendMessage).toHaveBeenCalledTimes(1);
+    // Not straight away: the bot's "✅ You picked" and the live message go first.
     await vi.advanceTimersByTimeAsync(1500);
+    expect(api.sendMessage).toHaveBeenCalledTimes(1);
+    logger.release(SESSION);
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(api.sendMessage).toHaveBeenCalledTimes(2);
     const second = sentTexts()[1];
@@ -77,7 +80,8 @@ describe('ActionLogger.startNewMessage', () => {
     await logger.addToolResult(SESSION, bash('ls'), 20, 2000);
     logger.startNewMessage(SESSION);
     await logger.addToolResult(SESSION, bash('npm test'), 20, 2000);
-    await vi.advanceTimersByTimeAsync(1500);
+    logger.release(SESSION);
+    await vi.advanceTimersByTimeAsync(0);
 
     logger.endTurn(SESSION);
     await vi.advanceTimersByTimeAsync(5000);
@@ -86,16 +90,60 @@ describe('ActionLogger.startNewMessage', () => {
     expect(logger.isActive(SESSION)).toBe(false);
   });
 
-  it('leaves a log with nothing in it yet alone', async () => {
+  it('holds a log with nothing in it yet back as well, without closing anything', async () => {
     const logger = new ActionLogger();
     const { ctx, api, closed } = fakeChat();
     await logger.initialize(ctx, SESSION);
 
     logger.startNewMessage(SESSION);
     await logger.addToolResult(SESSION, bash('ls'), 20, 2000);
+    expect(api.sendMessage).not.toHaveBeenCalled();
 
-    // Posted at once, as a turn's first log is.
+    logger.release(SESSION);
+    await vi.advanceTimersByTimeAsync(0);
     expect(api.sendMessage).toHaveBeenCalledTimes(1);
     expect(closed()).toEqual([]);
+  });
+
+  it('posts the next action at once after a release that found nothing waiting', async () => {
+    const logger = new ActionLogger();
+    const { ctx, api } = fakeChat();
+    await logger.initialize(ctx, SESSION);
+    await logger.addToolResult(SESSION, bash('ls'), 20, 2000);
+
+    logger.startNewMessage(SESSION);
+    logger.release(SESSION);
+    await logger.addToolResult(SESSION, bash('npm test'), 20, 2000);
+
+    expect(api.sendMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the actions of a log that a second answer finds still held', async () => {
+    const logger = new ActionLogger();
+    const { ctx, sentTexts } = fakeChat();
+    await logger.initialize(ctx, SESSION);
+    await logger.addToolResult(SESSION, bash('ls'), 20, 2000);
+
+    logger.startNewMessage(SESSION);
+    await logger.addToolResult(SESSION, bash('npm test'), 20, 2000);
+    logger.startNewMessage(SESSION);
+    logger.release(SESSION);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sentTexts()[1]).toContain('npm test');
+  });
+
+  it('posts on its own if nobody lets it go', async () => {
+    const logger = new ActionLogger();
+    const { ctx, api } = fakeChat();
+    await logger.initialize(ctx, SESSION);
+    await logger.addToolResult(SESSION, bash('ls'), 20, 2000);
+
+    logger.startNewMessage(SESSION);
+    await logger.addToolResult(SESSION, bash('npm test'), 20, 2000);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(api.sendMessage).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(api.sendMessage).toHaveBeenCalledTimes(2);
   });
 });
