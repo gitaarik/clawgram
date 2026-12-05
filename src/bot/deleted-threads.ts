@@ -18,8 +18,9 @@
  * in-memory session, its name, its own settings and its keep mark. The
  * transcript stays on disk, so /resume in any chat can still pick the
  * conversation up, and so does the chat history entry /resume takes its
- * titles from. Which threads were let go is kept on disk, so /threadcleanup doesn't
- * offer a deleted thread again after a restart.
+ * titles from. A message that linked to the thread as a branch offers to
+ * reopen it instead (branch-links.ts). Which threads were let go is kept on
+ * disk, so /threadcleanup doesn't offer a deleted thread again after a restart.
  */
 
 import * as path from 'path';
@@ -35,6 +36,7 @@ import { sanitizeError } from '../utils/sanitize.js';
 import { ensureStateDir, getStateDir, readJsonFile, writeJsonFile } from '../utils/json-store.js';
 import { stopTurn } from './middleware/queued-messages.js';
 import { forgetKeptThread } from './kept-threads.js';
+import { onBranchThreadGone } from './branch-links.js';
 
 const fileSchema = z.object({ threads: z.array(z.string()) });
 
@@ -86,6 +88,11 @@ export async function forgetThread(api: Api, sessionKey: string, why: string): P
   forgetThreadTitle(sessionKey);
   userPreferences.forgetThread(sessionKey);
   forgetKeptThread(sessionKey);
+  try {
+    await onBranchThreadGone(api, sessionKey);
+  } catch (err) {
+    console.error(`[DeletedThreads] Offering to reopen ${sessionKey} failed:`, sanitizeError(err));
+  }
   return true;
 }
 

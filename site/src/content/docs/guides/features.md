@@ -73,6 +73,8 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - `/threaddelete` deletes a thread and ends its session. A thread deleted by hand is noticed
   the first time something is sent into it, and an idle PTY session's `claude` is ended after
   an hour either way
+- A deleted branch thread can be reopened: the message that linked to it gets a 🌱 Reopen
+  branch button, which carries the branch's conversation on in a new thread
 - `/threadcleanup` deletes a private chat's idle threads in one go. It lists them to tick, leaves
   alone any with work still going, and Haiku leaves the ones with loose ends unticked.
   `/threadkeep` keeps a thread off the list, with a 📌 in front of its name

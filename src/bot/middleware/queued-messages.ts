@@ -100,6 +100,7 @@ import { setMidTurnSource } from '../../claude/mid-turn-messages.js';
 import { getPtyProvider } from '../../providers/claude-provider.js';
 import { hasGuestUsers, isAdmin } from '../../utils/admins.js';
 import { ensureStateDir, getStateDir, readJsonFile, writeJsonFile } from '../../utils/json-store.js';
+import { openKeyboard, recordBranchLink } from '../branch-links.js';
 import { sanitizeError } from '../../utils/sanitize.js';
 import { forceReplyFlow } from '../../telegram/force-reply-tracker.js';
 import { getSessionKeyFromCtx, type SessionKey } from '../../utils/session-key.js';
@@ -248,7 +249,7 @@ export interface QueuedDiverters {
    * ready for the message, which is sent there once this resolves.
    */
   branch(ctx: Context, sessionKey: SessionKey, message: Message):
-    Promise<{ threadId: number; name: string; link?: string } | { error: string }>;
+    Promise<{ threadId: number; threadKey: string; name: string; link?: string } | { error: string }>;
 }
 
 let diverters: QueuedDiverters | undefined;
@@ -1217,10 +1218,18 @@ async function handleBranchTap(ctx: Context, key: string): Promise<void> {
   sendIntoThread(entry.update, opened.threadId);
   try {
     await ctx.editMessageText(`${ASKED_IN_BRANCH} ${opened.name}`, {
-      reply_markup: {
-        inline_keyboard: opened.link ? [[{ text: `Open ${opened.name}`, url: opened.link }]] : [],
-      },
+      reply_markup: opened.link ? openKeyboard([], opened.name, opened.link) : { inline_keyboard: [] },
     });
+    const ack = ctx.callbackQuery?.message;
+    if (ack) {
+      recordBranchLink({
+        chatId: ack.chat.id,
+        messageId: ack.message_id,
+        originKey: entry.sessionKey,
+        threadKey: opened.threadKey,
+        keep: [],
+      });
+    }
   } catch (err) {
     console.warn('[Queued] Could not update the ack:', sanitizeError(err));
   }

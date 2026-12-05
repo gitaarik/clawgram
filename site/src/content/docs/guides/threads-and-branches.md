@@ -159,6 +159,16 @@ into a copy and never touch files.
 session, stopping a turn that's still running. The conversation stays on disk, so
 `/resume` in any chat can still pick it up. `/threaddelete -y` skips the confirmation.
 
+### Reopening a deleted branch
+
+When the deleted thread was a branch, the message that links to it in the thread it came
+from (the "Branched into" reply, the `/spinoff` confirmation or the "Asked in a branch"
+note) gets a **🌱 Reopen branch** button in place of its link. Tapping it opens a new
+thread that carries on the branch's conversation where it was when the thread went, with
+the settings of the thread you tap it in, and the button links to the new thread from
+then on. This works for threads deleted with `/threaddelete` or `/threadcleanup`, and for
+threads deleted by hand once TeleCoder has noticed (see below).
+
 ## Spring cleaning
 
 Threads pile up. `/threadcleanup` deletes the ones you're done with in one go: it lists the
@@ -191,7 +201,8 @@ one at a time with `/threaddelete`.
 
 Deleting a thread from Telegram's own menu works too, but Telegram doesn't tell the bot.
 TeleCoder notices the first time it tries to send something into the thread, and ends the
-session then. A thread deleted while idle sends nothing, so its `claude`
+session then; a branch's link then offers to reopen it, as above. Until then, a link to the
+thread just doesn't open it. A thread deleted while idle sends nothing, so its `claude`
 process is ended once it has been idle for an hour (`CLAUDE_PTY_IDLE_TIMEOUT_MS`), as is
 any other idle session's. That costs the next message there a few seconds while the
 conversation resumes, and nothing else. A session with a turn, a background task or a

@@ -57,6 +57,7 @@ import {
   type RecapExchange,
 } from '../../claude/session-jsonl.js';
 import { sessionManager } from '../../claude/session-manager.js';
+import { isSessionOpenElsewhere } from '../../claude/session-scan.js';
 import { clearConversation } from '../../providers/provider-router.js';
 import { isAllowedUser } from '../../utils/user-roster.js';
 import { EntityText, joinMessages, plain, type EntityMessage } from '../../telegram/entities.js';
@@ -72,6 +73,8 @@ import { buildSyntheticCtx } from '../../claude/synthetic-ctx.js';
 import { replayIntoThread } from '../middleware/queued-messages.js';
 import { sanitizeError } from '../../utils/sanitize.js';
 import { summarizeTopicWithHaiku } from '../../claude/auto-topic-haiku.js';
+import { sessionHistory } from '../../claude/session-history.js';
+import { getBranchLink, moveBranchLink, openKeyboard, recordBranchLink, type BranchLink } from '../branch-links.js';
 
 
 /** In front of a branched thread's name, so it reads apart from the one it came from. */
@@ -187,6 +190,8 @@ export async function handleBranchCallback(ctx: Context): Promise<void> {
       await onAccept(ctx);
     } else if (action === 'decline') {
       await onDecline(ctx);
+    } else if (action === 'reopen') {
+      await onReopen(ctx, parts[2]);
     } else {
       await ctx.answerCallbackQuery({ text: 'Unknown branch action.' });
     }
@@ -458,7 +463,16 @@ async function branchIntoThread(
     })).message_id;
     // Same as a branch to another bot: this message stands for the point the
     // branch was taken from, so it can be branched again from here.
-    if (anchorId) messageOffsets.record(sessionKey, anchorId, offset);
+    if (anchorId) {
+      messageOffsets.record(sessionKey, anchorId, offset);
+      recordBranchLink({
+        chatId: ctx.chat!.id,
+        messageId: anchorId,
+        originKey: sessionKey,
+        threadKey: opened.threadKey,
+        keep: BRANCH_KEYBOARD.inline_keyboard,
+      });
+    }
   } catch (err) {
     console.debug('[Branch] branchIntoThread reply failed:', err instanceof Error ? err.message : err);
   }
@@ -477,9 +491,7 @@ async function openBranchThread(
   const chatId = ctx.chat?.id;
   if (!chatId) return { error: 'Cannot identify this chat.' };
 
-  const projectLabel = path.basename(branch.projectPath);
-  const name = threadName(branch.topic ?? '', BRANCH_THREAD_PREFIX, isHomeProject(branch.projectPath) ? '' : projectLabel)
-    || `${BRANCH_THREAD_PREFIX}${projectLabel}`;
+  const name = branchThreadName(branch.topic, branch.projectPath);
   let threadId: number;
   try {
     threadId = (await ctx.api.createForumTopic(chatId, name)).message_thread_id;
@@ -495,8 +507,18 @@ async function openBranchThread(
   const threadCtx = buildSyntheticCtx({ api: ctx.api, sessionKey: threadKey, syntheticText: '' });
   await loadBranch(threadCtx, threadKey, branch, marker);
 
-  const link = ctx.me?.username ? `https://t.me/${ctx.me.username}/${threadId}` : undefined;
-  return { threadId, threadKey, name, link };
+  return { threadId, threadKey, name, link: threadLink(ctx, threadId) };
+}
+
+/** A branch thread's name: the conversation's topic, and its project unless that's the home project. */
+function branchThreadName(topic: string | undefined, projectPath: string): string {
+  const projectLabel = path.basename(projectPath);
+  return threadName(topic ?? '', BRANCH_THREAD_PREFIX, isHomeProject(projectPath) ? '' : projectLabel)
+    || `${BRANCH_THREAD_PREFIX}${projectLabel}`;
+}
+
+function threadLink(ctx: Context, threadId: number): string | undefined {
+  return ctx.me?.username ? `https://t.me/${ctx.me.username}/${threadId}` : undefined;
 }
 
 /**
@@ -559,7 +581,7 @@ export async function branchPastRunningTurnIntoThread(
   ctx: Context,
   sessionKey: string,
   message: Message,
-): Promise<{ threadId: number; name: string; link?: string } | { error: string }> {
+): Promise<{ threadId: number; threadKey: string; name: string; link?: string } | { error: string }> {
   if (!canBranchToThread(ctx)) return { error: 'Branches need threads, which are off for this bot.' };
   const latest = branchOfLatest(ctx, sessionKey);
   if ('error' in latest) return latest;
@@ -581,7 +603,110 @@ export async function branchPastRunningTurnIntoThread(
   } catch (err) {
     console.warn('[Branch] Could not post the You line:', err instanceof Error ? err.message : err);
   }
-  return { threadId: opened.threadId, name: opened.name, link: opened.link };
+  return { threadId: opened.threadId, threadKey: opened.threadKey, name: opened.name, link: opened.link };
+}
+
+/** Branches being reopened, so a second tap meanwhile doesn't open a second thread. */
+const reopening = new Set<string>();
+
+/**
+ * 🌱 Reopen branch, on a message that linked to a branch whose thread was
+ * deleted (branch-links.ts): a new thread carries on the conversation that
+ * thread was in when it went, and the button links to it from then on.
+ *
+ * The deleted thread's history entry still names that conversation, since
+ * letting a thread go keeps it for /resume. The new thread starts with the
+ * settings of the thread the message is in, as the branch first did.
+ */
+async function onReopen(ctx: Context, linkId: string | undefined): Promise<void> {
+  const link = linkId ? getBranchLink(linkId) : undefined;
+  if (!link || !linkId) {
+    await ctx.answerCallbackQuery({ text: "That branch can't be reopened any more." });
+    return;
+  }
+  if (!link.gone) {
+    await ctx.answerCallbackQuery({ text: 'That branch is open already.' });
+    return;
+  }
+  if (!canBranchToThread(ctx)) {
+    await ctx.answerCallbackQuery({ text: 'Reopening a branch needs threads, which are off for this bot.' });
+    return;
+  }
+  if (reopening.has(linkId)) {
+    await ctx.answerCallbackQuery({ text: 'Reopening it…' });
+    return;
+  }
+  reopening.add(linkId);
+  try {
+    await reopenBranch(ctx, linkId, link);
+  } finally {
+    reopening.delete(linkId);
+  }
+}
+
+async function reopenBranch(ctx: Context, linkId: string, link: BranchLink): Promise<void> {
+  const entry = sessionHistory.getLastResumableSession(link.threadKey);
+  const claudeSessionId = entry?.claudeSessionId;
+  if (!entry || !claudeSessionId) {
+    await ctx.answerCallbackQuery({ text: 'There was no conversation in that branch to reopen.' });
+    return;
+  }
+  const file = sessionJsonlPath(entry.projectPath, claudeSessionId);
+  if (!fs.existsSync(entry.projectPath) || !fs.existsSync(file)) {
+    await ctx.answerCallbackQuery({ text: "That branch's transcript is gone from disk.", show_alert: true });
+    return;
+  }
+  if (isSessionOpenElsewhere(claudeSessionId)) {
+    await ctx.answerCallbackQuery({
+      text: "That branch's conversation is open in another Claude Code session. It's in /resume.",
+      show_alert: true,
+    });
+    return;
+  }
+
+  const name = branchThreadName(entry.topic, entry.projectPath);
+  let threadId: number;
+  try {
+    threadId = (await ctx.api.createForumTopic(link.chatId, name)).message_thread_id;
+  } catch (err) {
+    console.error('[Branch] createForumTopic for a reopen failed:', sanitizeError(err));
+    await ctx.answerCallbackQuery({ text: 'Could not open a new thread.' });
+    return;
+  }
+  const threadKey = buildSessionKey(link.chatId, threadId);
+  adoptThread(threadKey, name, BRANCH_THREAD_PREFIX);
+  userPreferences.copyScope(link.originKey, threadKey);
+  sessionManager.setWorkingDirectory(threadKey, entry.projectPath);
+  sessionManager.setClaudeSessionId(threadKey, claudeSessionId, entry.ownerProvider);
+  restoreTopic(threadKey, entry.topic);
+
+  const threadCtx = buildSyntheticCtx({ api: ctx.api, sessionKey: threadKey, syntheticText: '' });
+  await postMarker(
+    threadCtx,
+    threadKey,
+    buildReopenedMarker({ projectPath: entry.projectPath, topic: getSessionTopic(threadKey), jsonl: readOrEmpty(file) }),
+    { claudeSessionId, projectPath: entry.projectPath, lineCount: countJsonlLines(file) },
+  );
+
+  moveBranchLink(linkId, threadKey);
+  console.log(`[Branch] Reopened ${link.threadKey} as ${threadKey}, conversation ${claudeSessionId}`);
+  await ctx.answerCallbackQuery({ text: 'Reopened in a new thread.' });
+  const url = threadLink(ctx, threadId);
+  try {
+    await ctx.editMessageReplyMarkup({
+      reply_markup: url ? openKeyboard(link.keep, name, url) : { inline_keyboard: link.keep },
+    });
+  } catch (err) {
+    console.warn('[Branch] Could not link the reopened branch:', sanitizeError(err));
+  }
+}
+
+function readOrEmpty(file: string): string {
+  try {
+    return fs.readFileSync(file, 'utf-8');
+  } catch {
+    return '';
+  }
 }
 
 async function onCancel(ctx: Context): Promise<void> {
@@ -827,9 +952,16 @@ export async function handleSpinoffCommand(ctx: Context): Promise<void> {
   else b.bold(opened.name);
   b.newline(2).italic('It compacts this conversation around the task, then starts on it. This thread carries on unchanged.');
   try {
-    await replyFormatted(ctx, b.build(), {
+    const sent = await replyFormatted(ctx, b.build(), {
       reply_parameters: { message_id: message.message_id },
-      ...(opened.link ? { reply_markup: { inline_keyboard: [[{ text: `Open ${opened.name}`, url: opened.link }]] } } : {}),
+      ...(opened.link ? { reply_markup: openKeyboard([], opened.name, opened.link) } : {}),
+    });
+    recordBranchLink({
+      chatId: message.chat.id,
+      messageId: sent.message_id,
+      originKey: keyInfo.sessionKey,
+      threadKey: opened.threadKey,
+      keep: [],
     });
   } catch (err) {
     console.warn('[Spinoff] Could not confirm:', sanitizeError(err));
@@ -1067,6 +1199,18 @@ export function buildBackOnBranchMarker(branch: { projectPath: string; topic?: s
     after: 'It carries on from:',
     exchange: lastExchangeIn(branch.jsonl),
     above: LEFT_ABOVE,
+  });
+}
+
+/** The banner in a branch's new thread, after its old thread was deleted and the branch reopened. */
+export function buildReopenedMarker(branch: { projectPath: string; topic?: string; jsonl: string }): EntityMessage {
+  return buildMarker({
+    title: '🌱 Branch reopened',
+    name: sessionDisplayName({ projectName: path.basename(branch.projectPath), topic: branch.topic }),
+    lead: "This branch's thread was deleted, so it carries on here.",
+    after: 'It carries on from:',
+    exchange: lastExchangeIn(branch.jsonl),
+    above: 'The conversation it was branched from carries on in its own thread.',
   });
 }
 
