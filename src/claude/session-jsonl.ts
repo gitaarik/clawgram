@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
 import { tablesToLists } from '../telegram/table-lists.js';
+import { narrationText } from './narration.js';
 
 export interface RecapExchange {
   user: string;
@@ -446,13 +447,16 @@ export function readLastCompactionFromJsonl(
   return last;
 }
 
-/** Pull joined text from a record's content blocks, ignoring tool/thinking blocks. */
+/**
+ * Pull joined text from a record's content blocks, ignoring tool and thinking
+ * blocks. A narration block counts as text, as it does in a terminal: see
+ * narration.ts.
+ */
 export function extractText(content: JsonlMessage['content']): string {
   if (typeof content === 'string') return content.trim();
   if (!Array.isArray(content)) return '';
   return content
-    .filter((c) => c && c.type === 'text' && typeof c.text === 'string')
-    .map((c) => (c.text as string).trim())
+    .map((c) => (c && c.type === 'text' && typeof c.text === 'string' ? c.text.trim() : narrationText(c) ?? ''))
     .filter((t) => t.length > 0)
     .join('\n\n');
 }
@@ -532,7 +536,7 @@ export function turnRecordIn(line: string): TurnRecord | undefined {
   catch { return undefined; }
   if (rec.type !== 'user' && rec.type !== 'assistant') return undefined;
   if (isApiErrorRecord(rec)) return undefined;
-  // extractText filters out tool_use / tool_result / thinking blocks.
+  // extractText filters out tool_use / tool_result / thinking blocks, and keeps narration.
   const text = extractText(rec.message?.content);
   if (!text) return undefined;
   if (rec.type === 'assistant') return { kind: 'text', text };

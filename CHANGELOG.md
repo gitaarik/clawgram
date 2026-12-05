@@ -47,6 +47,14 @@ reasoning — the commit bodies are the long form, this is the index.
 
 ### Fixed
 
+- **Claude's progress notes are shown.** Newer models can have what Claude
+  says before a tool call arrive as a short note, which Claude Code draws in
+  a terminal like any other text and files in the session's log as a
+  thinking block. The bot read text blocks only, so these never reached the
+  chat: not in the live message, not above a plan or a question, not in the
+  reply. An intro written ahead of a plan was simply missing. They are now
+  read as the text a terminal shows them as.
+
 - **The reply lands under a dialog, not above it.** A dialog Claude Code
   opens partway through a turn (a plan to approve, a question, a permission
   prompt) is posted under the turn's live message. What Claude wrote to set

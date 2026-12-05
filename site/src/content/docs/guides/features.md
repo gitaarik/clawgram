@@ -17,7 +17,8 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
 - Your own Claude Code setup comes along: `~/.claude` (`CLAUDE.md`, skills, commands, agents,
   settings), your MCP servers, your plugins and your claude.ai connectors. On a bot with
   guests it stays out ([Sharing a bot](sharing.md#your-own-claude-code-setup))
-- Streaming replies: the answer shows while Claude writes it
+- Streaming replies: the answer shows while Claude writes it, and so do the short progress
+  notes Claude Code shows during a long turn
 - `!command` runs a shell command yourself, in Claude Code's shell mode: start a message
   with `!` and Claude sees the output, as in the terminal
 - Model and effort pickers (`/model`, `/effort`) for one thread, new threads, every thread
