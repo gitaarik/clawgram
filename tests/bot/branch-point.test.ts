@@ -409,10 +409,15 @@ describe('a branch into a new thread', () => {
     const base = tap(chatId, 1, 'branch:pick', 72);
     const pick = {
       ...base,
+      callbackQuery: {
+        data: 'branch:pick',
+        message: { message_id: 72, chat: { id: chatId }, reply_markup: BRANCH_BUTTON.reply_markup },
+      },
       chat: { id: chatId, type: 'private' },
       me: { username: 'telecoder_bot', has_topics_enabled: true },
       api: { ...base.api, createForumTopic, sendMessage },
       reply: vi.fn(async () => ({ message_id: 90 })),
+      editMessageReplyMarkup: vi.fn(async (_other: object) => true),
     };
 
     await handleBranchCallback(asCtx(pick));
@@ -428,14 +433,76 @@ describe('a branch into a new thread', () => {
       expect.objectContaining({ message_thread_id: 11 }),
     );
     expect(sessionManager.getSession(String(chatId))?.claudeSessionId).toBe(before);
-    // The reply it was taken from stays; the link goes under it, keeping the branch point.
+    // The reply it was taken from keeps its text; its 🌱 Branch becomes the
+    // way to the branch, so a second tap opens it and doesn't branch again.
+    const openButton = { text: 'Open 🌱 project', url: 'https://t.me/telecoder_bot/11' };
     expect(pick.editMessageText).not.toHaveBeenCalled();
+    expect(pick.editMessageReplyMarkup).toHaveBeenCalledWith({ reply_markup: { inline_keyboard: [[openButton]] } });
+    // The link goes under it too, with the branch point kept as 🌱 Branch again.
+    const confirmationButtons = {
+      inline_keyboard: [[openButton], [{ text: '🌱 Branch again', callback_data: 'branch:pick' }]],
+    };
     expect(pick.reply).toHaveBeenCalledWith(
       expect.stringContaining('Branched into a new thread'),
-      expect.objectContaining({ ...BRANCH_BUTTON, reply_parameters: { message_id: 72 } }),
+      expect.objectContaining({ reply_markup: confirmationButtons, reply_parameters: { message_id: 72 } }),
     );
     expect(pick.reply).toHaveBeenCalledWith(expect.any(String), linkTo('https://t.me/telecoder_bot/11'));
     expect(messageOffsets.lookup(String(chatId), 90)?.lineCount).toBe(3);
+
+    // 🌱 Branch again on the confirmation branches the same point once more,
+    // and keeps its own buttons: it still opens the first branch.
+    const again = {
+      ...pick,
+      callbackQuery: {
+        data: 'branch:pick',
+        message: { message_id: 90, chat: { id: chatId }, reply_markup: confirmationButtons },
+      },
+      api: {
+        ...base.api,
+        createForumTopic: vi.fn(async () => ({ message_thread_id: 13, name: '🌱 project', icon_color: 0 })),
+        sendMessage,
+      },
+      reply: vi.fn(async () => ({ message_id: 91 })),
+      editMessageReplyMarkup: vi.fn(async (_other: object) => true),
+    };
+    await handleBranchCallback(asCtx(again));
+    expect(sessionManager.getSession(`${chatId}:13`)).toBeTruthy();
+    expect(again.editMessageReplyMarkup).not.toHaveBeenCalled();
+    expect(again.reply).toHaveBeenCalledWith(
+      expect.stringContaining('Branched into a new thread'),
+      expect.objectContaining({ reply_parameters: { message_id: 90 } }),
+    );
+  });
+
+  it('keeps a tapped banner\'s other buttons beside the link to the branch', async () => {
+    const chatId = 408;
+    sourceChat(chatId, 78);
+    const base = tap(chatId, 1, 'branch:pick', 78);
+    const pick = {
+      ...base,
+      callbackQuery: {
+        data: 'branch:pick',
+        message: { message_id: 78, chat: { id: chatId }, reply_markup: MARKER_BUTTONS.reply_markup },
+      },
+      chat: { id: chatId, type: 'private' },
+      me: { username: 'telecoder_bot', has_topics_enabled: true },
+      api: {
+        ...base.api,
+        createForumTopic: vi.fn(async () => ({ message_thread_id: 14, name: '🌱 project', icon_color: 0 })),
+        sendMessage: vi.fn(async () => ({ message_id: 504 })),
+      },
+      reply: vi.fn(async () => ({ message_id: 92 })),
+      editMessageReplyMarkup: vi.fn(async (_other: object) => true),
+    };
+    await handleBranchCallback(asCtx(pick));
+    expect(pick.editMessageReplyMarkup).toHaveBeenCalledWith({
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: 'Open 🌱 project', url: 'https://t.me/telecoder_bot/14' }],
+          [{ text: '🌳 Tree', callback_data: 'tree:show' }],
+        ],
+      },
+    });
   });
 
   it('goes straight into a thread from /branch on a bot with threads', async () => {

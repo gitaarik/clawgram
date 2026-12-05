@@ -130,7 +130,7 @@ describe('reopening a deleted branch', () => {
     expect(api.editMessageReplyMarkup).toHaveBeenCalledTimes(1);
     const [editChat, editMsg, { reply_markup }] = api.editMessageReplyMarkup.mock.calls[0];
     expect([editChat, editMsg]).toEqual([chatId, 81]);
-    const button = reply_markup.inline_keyboard.at(-1)![0];
+    const button = reply_markup.inline_keyboard[0][0];
     expect(button.text).toBe(REOPEN_BUTTON_TEXT);
 
     const ctx = tap(chatId, button.callback_data!);
@@ -144,7 +144,7 @@ describe('reopening a deleted branch', () => {
     expect(ctx.api.sendMessage).toHaveBeenCalledWith(chatId, expect.any(String), expect.objectContaining({ message_thread_id: 22 }));
     // The tap is answered with the new thread's link, so the app opens it.
     expect(ctx.answerCallbackQuery).toHaveBeenCalledWith({ url: 'https://t.me/telecoder_bot/22' });
-    const relinked = ctx.editMessageReplyMarkup.mock.calls[0][0].reply_markup.inline_keyboard.at(-1)![0];
+    const relinked = ctx.api.editMessageReplyMarkup.mock.calls[0][2].reply_markup.inline_keyboard[0][0];
     expect(relinked.url).toBe('https://t.me/telecoder_bot/22');
 
     // A second tap on the old button finds the branch open.
@@ -156,7 +156,7 @@ describe('reopening a deleted branch', () => {
     // Deleted again, it offers to reopen again.
     const api2 = fakeApi(0);
     await forgetThread(api2 as unknown as Api, `${chatId}:22`, 'test');
-    expect(api2.editMessageReplyMarkup.mock.calls[0][2].reply_markup.inline_keyboard.at(-1)![0].text).toBe(REOPEN_BUTTON_TEXT);
+    expect(api2.editMessageReplyMarkup.mock.calls[0][2].reply_markup.inline_keyboard[0][0].text).toBe(REOPEN_BUTTON_TEXT);
   });
 
   it('says the branch is reopened when Telegram will not open the link from the tap', async () => {
@@ -164,7 +164,7 @@ describe('reopening a deleted branch', () => {
     await spinOff(chatId);
     const api = fakeApi(0);
     await forgetThread(api as unknown as Api, `${chatId}:21`, 'test');
-    const button = api.editMessageReplyMarkup.mock.calls[0][2].reply_markup.inline_keyboard.at(-1)![0];
+    const button = api.editMessageReplyMarkup.mock.calls[0][2].reply_markup.inline_keyboard[0][0];
 
     const ctx = tap(chatId, button.callback_data!);
     ctx.answerCallbackQuery.mockImplementation(async (other?: { url?: string }) => {
@@ -173,7 +173,30 @@ describe('reopening a deleted branch', () => {
     });
     await handleBranchCallback(ctx as unknown as Context);
     expect(ctx.answerCallbackQuery).toHaveBeenLastCalledWith({ text: 'Reopened in a new thread.' });
-    expect(ctx.editMessageReplyMarkup.mock.calls[0][0].reply_markup.inline_keyboard.at(-1)![0].url).toBe('https://t.me/telecoder_bot/22');
+    expect(ctx.api.editMessageReplyMarkup.mock.calls[0][2].reply_markup.inline_keyboard[0][0].url).toBe('https://t.me/telecoder_bot/22');
+  });
+
+  it('relinks every message that offered the branch, so none reopens it a second time', async () => {
+    const chatId = 907;
+    await spinOff(chatId);
+    // A second message linking to the same branch, as a tapped reply and its confirmation do.
+    recordBranchLink({ chatId, messageId: 85, originKey: String(chatId), threadKey: `${chatId}:21`, keep: [] });
+    const api = fakeApi(0);
+    await forgetThread(api as unknown as Api, `${chatId}:21`, 'test');
+    expect(api.editMessageReplyMarkup.mock.calls.map(([, msg]) => msg).sort()).toEqual([81, 85]);
+    const [first, second] = api.editMessageReplyMarkup.mock.calls.map(([, , o]) => o.reply_markup.inline_keyboard[0][0]);
+
+    const ctx = tap(chatId, first.callback_data!);
+    await handleBranchCallback(ctx as unknown as Context);
+    expect(ctx.api.editMessageReplyMarkup.mock.calls.map(([, msg]) => msg).sort()).toEqual([81, 85]);
+    for (const [, , o] of ctx.api.editMessageReplyMarkup.mock.calls) {
+      expect(o.reply_markup.inline_keyboard[0][0].url).toBe('https://t.me/telecoder_bot/22');
+    }
+
+    const other = tap(chatId, second.callback_data!);
+    await handleBranchCallback(other as unknown as Context);
+    expect(other.api.createForumTopic).not.toHaveBeenCalled();
+    expect(other.answerCallbackQuery).toHaveBeenCalledWith({ text: 'That branch is open already.' });
   });
 
   it('leaves messages alone when an unrelated thread goes', async () => {

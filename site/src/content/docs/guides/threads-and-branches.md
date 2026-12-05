@@ -76,7 +76,10 @@ on unchanged.
 - **`/branch`** branches from where the conversation is now. `/branch <name>` names the branch, and so its thread, as Claude Code's `/branch <name>` does.
 
 With threads on, the branch opens straight away in a new thread named `🌱 project · topic`,
-starting with a banner that recaps where it picks up. Without threads, you choose between
+starting with a banner that recaps where it picks up. The `🌱 Branch` button you tapped
+then becomes **Open 🌱 …**, so tapping it again opens the branch you made and doesn't make
+another. The "Branched into" reply under it has the same Open button, and a
+**🌱 Branch again** button for a second branch from the same point. Without threads, you choose between
 a **new branch here** (your current conversation goes to `/resume`) or handing the branch
 to one of your [other bots](multiple-bots.md), which gets an offer to accept it.
 
@@ -161,9 +164,10 @@ session, stopping a turn that's still running. The conversation stays on disk, s
 
 ### Reopening a deleted branch
 
-When the deleted thread was a branch, the message that links to it in the thread it came
-from (the "Branched into" reply, the `/spinoff` confirmation or the "Asked in a branch"
-note) gets a **🌱 Reopen branch** button in place of its link. Tapping it opens a new
+When the deleted thread was a branch, the messages that link to it in the thread it came
+from (the reply you branched from and its "Branched into" reply, the `/spinoff`
+confirmation or the "Asked in a branch" note) get a **🌱 Reopen branch** button in place
+of their Open button. Tapping it opens a new
 thread that carries on the branch's conversation where it was when the thread went, with
 the settings of the thread you tap it in, and the button links to the new thread from
 then on. Reopening takes you into the new thread where Telegram allows that from a button;

@@ -74,8 +74,10 @@ Everything TeleCoder does, by area. Commands are listed in full in [Commands](..
   chat is noticed within a minute or so, by a check that posts nothing; in a group, the first
   time something is sent into it. An idle PTY session's `claude` is ended after an hour either
   way
-- A deleted branch thread can be reopened: the message that linked to it gets a 🌱 Reopen
-  branch button, which carries the branch's conversation on in a new thread
+- After a branch into a thread, the 🌱 Branch button you tapped becomes an Open button for
+  that branch; 🌱 Branch again, under the confirmation, branches the same point once more
+- A deleted branch thread can be reopened: the Open buttons that linked to it become 🌱 Reopen
+  branch, which carries the branch's conversation on in a new thread
 - `/threadcleanup` deletes a private chat's idle threads in one go. It lists them to tick, leaves
   alone any with work still going, and Haiku leaves the ones with loose ends unticked.
   `/threadkeep` keeps a thread off the list, with a 📌 in front of its name

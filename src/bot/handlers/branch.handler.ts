@@ -74,7 +74,14 @@ import { replayIntoThread } from '../middleware/queued-messages.js';
 import { sanitizeError } from '../../utils/sanitize.js';
 import { summarizeTopicWithHaiku } from '../../claude/auto-topic-haiku.js';
 import { sessionHistory } from '../../claude/session-history.js';
-import { getBranchLink, moveBranchLink, openKeyboard, recordBranchLink, type BranchLink } from '../branch-links.js';
+import {
+  getBranchLink,
+  hasBranchLinkOn,
+  moveBranchLinks,
+  openKeyboard,
+  recordBranchLink,
+  type BranchLink,
+} from '../branch-links.js';
 
 
 /** In front of a branched thread's name, so it reads apart from the one it came from. */
@@ -203,6 +210,9 @@ export async function handleBranchCallback(ctx: Context): Promise<void> {
   }
 }
 
+/** Messages whose 🌱 Branch tap is being carried out. */
+const branching = new Set<string>();
+
 async function onPick(ctx: Context): Promise<void> {
   const keyInfo = getSessionKeyFromCtx(ctx);
   const msgId = ctx.callbackQuery?.message?.message_id;
@@ -217,7 +227,18 @@ async function onPick(ctx: Context): Promise<void> {
     return;
   }
   if (canBranchToThread(ctx)) {
-    await branchIntoThread(ctx, keyInfo.sessionKey, offset, msgId);
+    // A second tap while the first is still opening its thread would open another.
+    const tapKey = `${keyInfo.sessionKey}:${msgId}`;
+    if (branching.has(tapKey)) {
+      await ctx.answerCallbackQuery({ text: 'Branching…' });
+      return;
+    }
+    branching.add(tapKey);
+    try {
+      await branchIntoThread(ctx, keyInfo.sessionKey, offset, msgId);
+    } finally {
+      branching.delete(tapKey);
+    }
     return;
   }
 
@@ -424,7 +445,8 @@ async function tell(ctx: Context, text: string): Promise<void> {
  * from the same topic with 🌱 in front, which it keeps through later renames
  * so the two stay apart in the list. The branch's banner goes into the new
  * thread; here, a reply to `replyTo`, the message the branch was taken from,
- * says where it went and keeps the branch point. That message stays as it is.
+ * says where it went, links to it, and keeps the branch point as 🌱 Branch
+ * again. On that message itself, the tapped 🌱 Branch turns into the link.
  */
 async function branchIntoThread(
   ctx: Context,
@@ -456,9 +478,35 @@ async function branchIntoThread(
   b.add(' carries on from that point in ').bold(projectLabel).add('.').newline(2)
     .italic('This thread carries on here unchanged.');
   const text = b.build();
+  const chatId = ctx.chat!.id;
+
+  // The tapped message's 🌱 Branch becomes the way to the branch it made, so a
+  // second tap opens that branch and doesn't make another. A message that
+  // links to a branch already is a confirmation, whose button is 🌱 Branch
+  // again: that one stays.
+  const tapped = ctx.callbackQuery?.message;
+  if (tapped && link && !hasBranchLinkOn(chatId, tapped.message_id)) {
+    const others = withoutBranchButton(tapped.reply_markup?.inline_keyboard ?? []);
+    try {
+      await ctx.editMessageReplyMarkup({ reply_markup: openKeyboard(others, name, link) });
+      recordBranchLink({
+        chatId,
+        messageId: tapped.message_id,
+        originKey: sessionKey,
+        threadKey: opened.threadKey,
+        // A suggestion is spent by the time the branch could be reopened.
+        keep: others
+          .map((row) => row.filter((button) => !button.callback_data.startsWith('sgt:')))
+          .filter((row) => row.length > 0),
+      });
+    } catch (err) {
+      console.debug('[Branch] Could not turn the tapped button into a link:', sanitizeError(err));
+    }
+  }
+
   try {
     const anchorId = (await replyFormatted(ctx, text, {
-      reply_markup: BRANCH_KEYBOARD,
+      reply_markup: link ? openKeyboard(BRANCH_AGAIN_ROWS, name, link) : { inline_keyboard: BRANCH_AGAIN_ROWS },
       reply_parameters: { message_id: replyTo },
     })).message_id;
     // Same as a branch to another bot: this message stands for the point the
@@ -466,16 +514,32 @@ async function branchIntoThread(
     if (anchorId) {
       messageOffsets.record(sessionKey, anchorId, offset);
       recordBranchLink({
-        chatId: ctx.chat!.id,
+        chatId,
         messageId: anchorId,
         originKey: sessionKey,
         threadKey: opened.threadKey,
-        keep: BRANCH_KEYBOARD.inline_keyboard,
+        keep: BRANCH_AGAIN_ROWS,
       });
     }
   } catch (err) {
     console.debug('[Branch] branchIntoThread reply failed:', err instanceof Error ? err.message : err);
   }
+}
+
+/** Under a "Branched into" reply: the same point, branched once more. */
+const BRANCH_AGAIN_ROWS = [[{ text: '🌱 Branch again', callback_data: 'branch:pick' }]];
+
+/** A message's callback buttons other than 🌱 Branch, row by row. */
+function withoutBranchButton(
+  rows: ReadonlyArray<ReadonlyArray<{ text: string; callback_data?: string }>>,
+): Array<Array<{ text: string; callback_data: string }>> {
+  return rows
+    .map((row) => row.flatMap((button) => (
+      button.callback_data && button.callback_data !== 'branch:pick'
+        ? [{ text: button.text, callback_data: button.callback_data }]
+        : []
+    )))
+    .filter((row) => row.length > 0);
 }
 
 /**
@@ -632,19 +696,21 @@ async function onReopen(ctx: Context, linkId: string | undefined): Promise<void>
     await ctx.answerCallbackQuery({ text: 'Reopening a branch needs threads, which are off for this bot.' });
     return;
   }
-  if (reopening.has(linkId)) {
+  // By thread, since the message tapped and its confirmation both offer the same branch.
+  if (reopening.has(link.threadKey)) {
     await ctx.answerCallbackQuery({ text: 'Reopening it…' });
     return;
   }
-  reopening.add(linkId);
+  const goneKey = link.threadKey;
+  reopening.add(goneKey);
   try {
-    await reopenBranch(ctx, linkId, link);
+    await reopenBranch(ctx, link);
   } finally {
-    reopening.delete(linkId);
+    reopening.delete(goneKey);
   }
 }
 
-async function reopenBranch(ctx: Context, linkId: string, link: BranchLink): Promise<void> {
+async function reopenBranch(ctx: Context, link: BranchLink): Promise<void> {
   const entry = sessionHistory.getLastResumableSession(link.threadKey);
   const claudeSessionId = entry?.claudeSessionId;
   if (!entry || !claudeSessionId) {
@@ -688,8 +754,9 @@ async function reopenBranch(ctx: Context, linkId: string, link: BranchLink): Pro
     { claudeSessionId, projectPath: entry.projectPath, lineCount: countJsonlLines(file) },
   );
 
-  moveBranchLink(linkId, threadKey);
-  console.log(`[Branch] Reopened ${link.threadKey} as ${threadKey}, conversation ${claudeSessionId}`);
+  const goneKey = link.threadKey;
+  const moved = moveBranchLinks(goneKey, threadKey);
+  console.log(`[Branch] Reopened ${goneKey} as ${threadKey}, conversation ${claudeSessionId}`);
   const url = threadLink(ctx, threadId);
   // Answering with the thread's link has the app open it, where Telegram
   // takes such a link. It documents that only for a bot's ?start= links, so
@@ -704,12 +771,15 @@ async function reopenBranch(ctx: Context, linkId: string, link: BranchLink): Pro
     }
   }
   if (!opened) await ctx.answerCallbackQuery({ text: 'Reopened in a new thread.' });
-  try {
-    await ctx.editMessageReplyMarkup({
-      reply_markup: url ? openKeyboard(link.keep, name, url) : { inline_keyboard: link.keep },
-    });
-  } catch (err) {
-    console.warn('[Branch] Could not link the reopened branch:', sanitizeError(err));
+  // Every message that offered to reopen it links to the new thread.
+  for (const each of moved) {
+    try {
+      await ctx.api.editMessageReplyMarkup(each.chatId, each.messageId, {
+        reply_markup: url ? openKeyboard(each.keep, name, url) : { inline_keyboard: each.keep },
+      });
+    } catch (err) {
+      console.warn('[Branch] Could not link the reopened branch:', sanitizeError(err));
+    }
   }
 }
 

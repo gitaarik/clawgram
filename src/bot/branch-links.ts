@@ -2,8 +2,9 @@
  * The messages that link to a branch's thread, so a branch whose thread was
  * deleted can be opened again from them.
  *
- * A branch into a new thread leaves a message behind in the thread it came
+ * A branch into a new thread leaves messages behind in the thread it came
  * from, with a t.me link to the new one: the "Branched into" reply, the
+ * message whose 🌱 Branch button was tapped (the button becomes the link), the
  * /spinoff confirmation, the "Asked in a branch" ack. Telegram opens those
  * links itself, so the bot never sees a tap on a dead one. What it can see is
  * the thread being let go (deleted-threads.ts): then each message that links
@@ -69,13 +70,13 @@ function save(): void {
   writeJsonFile(stateFile(), { links: links() }, 'BranchLinks');
 }
 
-/** The buttons a message linking to a live branch shows: its own, then one that opens the thread. */
+/** The buttons a message linking to a live branch shows: one that opens the thread, then its own. */
 export function openKeyboard(keep: KeyboardRows, name: string, url: string): { inline_keyboard: KeyboardRows } {
-  return { inline_keyboard: [...keep, [{ text: `Open ${name}`, url }]] };
+  return { inline_keyboard: [[{ text: `Open ${name}`, url }], ...keep] };
 }
 
 function reopenKeyboard(link: BranchLink): { inline_keyboard: KeyboardRows } {
-  return { inline_keyboard: [...link.keep, [{ text: REOPEN_BUTTON_TEXT, callback_data: `branch:reopen:${link.id}` }]] };
+  return { inline_keyboard: [[{ text: REOPEN_BUTTON_TEXT, callback_data: `branch:reopen:${link.id}` }], ...link.keep] };
 }
 
 /** Note that a message links to a branch's thread. */
@@ -84,6 +85,11 @@ export function recordBranchLink(link: Omit<BranchLink, 'id' | 'gone'>): void {
   all.push({ ...link, id: crypto.randomBytes(6).toString('base64url') });
   if (all.length > MAX_LINKS) all.splice(0, all.length - MAX_LINKS);
   save();
+}
+
+/** Whether a message already links to a branch, as a confirmation or a tapped message does. */
+export function hasBranchLinkOn(chatId: number, messageId: number): boolean {
+  return links().some((l) => l.chatId === chatId && l.messageId === messageId);
 }
 
 export function getBranchLink(id: string): BranchLink | undefined {
@@ -95,13 +101,18 @@ export function linkedBranchThreads(): string[] {
   return links().filter((l) => !l.gone).map((l) => l.threadKey);
 }
 
-/** The branch is open again, in `threadKey`. */
-export function moveBranchLink(id: string, threadKey: string): void {
-  const link = getBranchLink(id);
-  if (!link) return;
-  link.threadKey = threadKey;
-  delete link.gone;
-  save();
+/**
+ * The branch that was in `goneKey` is open again, in `threadKey`. Returns the
+ * messages that linked to it, which all link to the new thread from now on.
+ */
+export function moveBranchLinks(goneKey: string, threadKey: string): BranchLink[] {
+  const moved = links().filter((l) => l.threadKey === goneKey);
+  for (const link of moved) {
+    link.threadKey = threadKey;
+    delete link.gone;
+  }
+  if (moved.length) save();
+  return moved;
 }
 
 /**
