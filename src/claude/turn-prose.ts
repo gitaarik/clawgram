@@ -63,3 +63,16 @@ export function stripDeliveredPrefix(full: string, alreadyDelivered: string | un
   if (!rest.startsWith(RECORD_SEPARATOR)) return full;
   return rest.slice(RECORD_SEPARATOR.length);
 }
+
+/**
+ * A turn's text, split into what is still to send and what went out while
+ * the turn ran. `sentEarlier` is set only when it was really taken off the
+ * front: a reply {@link stripDeliveredPrefix} left whole is sent whole, and
+ * calling part of it sent already would be claiming it twice.
+ */
+export function splitDelivered(
+  full: string, alreadyDelivered: string | undefined,
+): { text: string; sentEarlier?: string } {
+  const text = stripDeliveredPrefix(full, alreadyDelivered);
+  return text === full || !alreadyDelivered ? { text } : { text, sentEarlier: alreadyDelivered };
+}

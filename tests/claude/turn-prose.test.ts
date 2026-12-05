@@ -4,6 +4,7 @@ import {
   getDeliveredProse,
   clearDeliveredProse,
   stripDeliveredPrefix,
+  splitDelivered,
 } from '../../src/claude/turn-prose.js';
 
 describe('stripDeliveredPrefix', () => {
@@ -43,6 +44,27 @@ describe('stripDeliveredPrefix', () => {
 
   it('leaves empty turn text alone', () => {
     expect(stripDeliveredPrefix('', 'delivered')).toBe('');
+  });
+});
+
+describe('splitDelivered', () => {
+  it('names what was taken off the front as sent earlier', () => {
+    expect(splitDelivered('Why I ask.\n\nGoing with blue.', 'Why I ask.'))
+      .toEqual({ text: 'Going with blue.', sentEarlier: 'Why I ask.' });
+  });
+
+  it('names all of it when the turn wrote nothing after', () => {
+    expect(splitDelivered('Here is my plan.', 'Here is my plan.')).toEqual({ text: '', sentEarlier: 'Here is my plan.' });
+  });
+
+  it('names nothing when nothing was sent earlier', () => {
+    expect(splitDelivered('The answer.', undefined)).toEqual({ text: 'The answer.' });
+  });
+
+  it('names nothing when the reply was left whole', () => {
+    // Read off the screen, or a log rewritten since: the whole reply goes out.
+    expect(splitDelivered('Something else entirely.', 'Why I ask.')).toEqual({ text: 'Something else entirely.' });
+    expect(splitDelivered('', 'Why I ask.')).toEqual({ text: '' });
   });
 });
 

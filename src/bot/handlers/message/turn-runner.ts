@@ -59,7 +59,7 @@ async function streamTurn(
     });
 
     await messageSender.finishStreaming(ctx, response.text, { nextPromptSuggestion: response.nextPromptSuggestion });
-    await relayCatchUpIfMissed(ctx, sessionKey, response.text || '');
+    await relayCatchUpIfMissed(ctx, sessionKey, response);
 
     // Completion notification for long tasks (streaming edits don't trigger push notifications)
     await messageSender.sendCompletionNotification(ctx, Date.now() - startTime);

@@ -52,6 +52,20 @@ reasoning — the commit bodies are the long form, this is the index.
   under it as a new message, as it was for the bot's own `telecoder_ask_user`
   questions.
 
+- **What Claude wrote above a question isn't posted twice.** A turn that
+  stops to ask something posts what it has written so far above the
+  question. The check that runs after each turn, which recovers a reply the
+  chat didn't get, compared the session's log with the final answer alone,
+  took the earlier part for lost, and posted the whole turn again under
+  *📨 Catch-up*. It now counts what went out above the question.
+
+- **A stopped turn keeps what Claude had written.** When a turn is stopped
+  (a plan turned down, a permission refused, `/cancel`) Claude Code leaves a
+  note in the user's place, and the bot read the note as a new prompt. The
+  turn then had no text at all: its live message ended as *Done.* in place
+  of what Claude had written, and each one wrote a warning and a copy of the
+  screen to the bot's log.
+
 - **A plan to approve arrives with the plan.** Claude Code asks "Would you
   like to proceed?" under the plan it has written, and only the question and
   its rows reached the chat, so a plan was approved there without being

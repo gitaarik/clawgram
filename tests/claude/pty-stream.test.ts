@@ -89,6 +89,13 @@ describe('TurnProseReader', () => {
     expect(reader.records).toEqual([]);
   });
 
+  it('keeps the turn\'s text when the turn is stopped', () => {
+    const reader = new TurnProseReader('/nonexistent', 0);
+    reader.consume(Buffer.from(lines(prompt('plan it'), said('Here is my plan.'), toolUse(), toolResult())));
+    reader.consume(Buffer.from(lines({ type: 'user', message: { role: 'user', content: '[Request interrupted by user for tool use]' } })));
+    expect(reader.records).toEqual(['Here is my plan.']);
+  });
+
   it('takes every text record for a slash command, prompt or not', () => {
     const reader = new TurnProseReader('/nonexistent', 0, true);
     reader.consume(Buffer.from(lines(said('review starts'), prompt('<command-name>/review</command-name>'), said('found two issues'))));

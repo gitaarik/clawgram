@@ -138,6 +138,34 @@ describe('readLastAssistantTurnText', () => {
     expect(readLastAssistantTurnText(CWD, SESSION)).toBe('old-style answer');
   });
 
+  it('keeps what a turn wrote before it was stopped', () => {
+    // A plan turned down, a permission refused or Esc: the note Claude Code
+    // writes in the user's place closes the turn. It doesn't open another.
+    writeLog([
+      userPrompt('u1', 'earlier'), assistant('a1', 'Earlier answer.'),
+      userPrompt('u2', 'plan it'), assistant('a2', 'Here is my plan.'),
+      toolResult('tr1'),
+      unflagged('n1', '[Request interrupted by user for tool use]'),
+    ]);
+    expect(readLastAssistantTurnText(CWD, SESSION)).toBe('Here is my plan.');
+
+    writeLog([
+      userPrompt('u1', 'go'), assistant('a1', 'Halfway there.'),
+      { ...unflagged('n1', ''), message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] } },
+    ]);
+    expect(readLastAssistantTurnText(CWD, SESSION)).toBe('Halfway there.');
+  });
+
+  it('has nothing for a stopped turn that wrote nothing, not the reply before it', () => {
+    writeLog([
+      userPrompt('u1', 'earlier'), assistant('a1', 'Earlier answer.'),
+      userPrompt('u2', 'plan it'),
+      toolResult('tr1'),
+      unflagged('n1', '[Request interrupted by user for tool use]'),
+    ]);
+    expect(readLastAssistantTurnText(CWD, SESSION)).toBeUndefined();
+  });
+
   it('returns undefined when the turn produced no prose', () => {
     writeLog([userPrompt('u1', 'just run a tool'), toolResult('tr1')]);
     expect(readLastAssistantTurnText(CWD, SESSION)).toBeUndefined();

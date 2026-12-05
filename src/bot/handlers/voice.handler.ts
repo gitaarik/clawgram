@@ -129,7 +129,7 @@ export async function handleVoice(ctx: Context): Promise<void> {
         });
 
         await messageSender.finishStreaming(ctx, response.text);
-        await relayCatchUpIfMissed(ctx, sessionKey, response.text || '');
+        await relayCatchUpIfMissed(ctx, sessionKey, response);
         await closeTurn(ctx, sessionKey, response, transcript);
       });
     });

@@ -514,6 +514,12 @@ export type TurnRecord = { kind: 'prompt' } | { kind: 'text'; text: string };
  * background task reporting in writes a user-role record full of text.
  * isSyntheticUserRecord keeps those from stealing the boundary.
  *
+ * Nor is the note an interrupted turn ends on, `[Request interrupted by
+ * user]`. Claude Code files it as a plain user record, and read as a prompt
+ * it started the collection over at the very end of the turn it closes: a
+ * plan turned down, or a turn stopped with Esc, then had no text at all, and
+ * what Claude had written before it was dropped from the reply.
+ *
  * Synthetic API-error records carry the "API Error: ..." string as a plain
  * text block — they are neither, so the error doesn't get joined into the
  * assistant response shown to the user. The caller surfaces the error
@@ -530,7 +536,12 @@ export function turnRecordIn(line: string): TurnRecord | undefined {
   const text = extractText(rec.message?.content);
   if (!text) return undefined;
   if (rec.type === 'assistant') return { kind: 'text', text };
-  return isSyntheticUserRecord(rec) ? undefined : { kind: 'prompt' };
+  return isSyntheticUserRecord(rec) || isInterruptNote(rec) ? undefined : { kind: 'prompt' };
+}
+
+/** The note Claude Code writes in the user's place when a turn is stopped, by Esc or by a dialog answered No. */
+function isInterruptNote(rec: JsonlRecord): boolean {
+  return rec.type === 'user' && /^\[Request interrupted/.test(extractText(rec.message?.content).trim());
 }
 
 /**
@@ -1081,7 +1092,7 @@ function endsTurn(rec: JsonlRecord): boolean {
   if (rec.type === 'assistant') {
     return (rec.message as { stop_reason?: unknown } | undefined)?.stop_reason === 'end_turn' || isApiErrorRecord(rec);
   }
-  return rec.type === 'user' && /^\[Request interrupted/.test(extractText(rec.message?.content).trim());
+  return isInterruptNote(rec);
 }
 
 /**
@@ -1119,9 +1130,7 @@ export function turnInterruptedIn(raw: string): boolean {
     let rec: JsonlRecord;
     try { rec = JSON.parse(lines[i]) as JsonlRecord; }
     catch { continue; }
-    if (rec.type === 'user' || rec.type === 'assistant') {
-      return rec.type === 'user' && /^\[Request interrupted/.test(extractText(rec.message?.content).trim());
-    }
+    if (rec.type === 'user' || rec.type === 'assistant') return isInterruptNote(rec);
   }
   return false;
 }

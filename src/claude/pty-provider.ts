@@ -6,7 +6,7 @@ import { randomUUID } from 'crypto';
 import { config } from '../config.js';
 import { sessionManager } from './session-manager.js';
 import { claudeSessionFileExists, describeLogTail, hasForeignThinkingSignatures, sessionJsonlPath, readCommandReply, readCommandReplySince, readLastApiErrorFromJsonl, readLastAssistantTurnText, readLastCompactionFromJsonl, readLastUsageFromJsonl, readLastUserPromptMarker, readTurnEnded, readTurnInterrupted, sessionJsonlMtimeMs, sessionJsonlSize, type CompactionInfo, type UserPromptMarker } from './session-jsonl.js';
-import { clearDeliveredProse, getDeliveredProse, stripDeliveredPrefix } from './turn-prose.js';
+import { clearDeliveredProse, getDeliveredProse, splitDelivered } from './turn-prose.js';
 import { dialogHooks } from './turn-prose-flush.js';
 import { PtyTurnStream, TurnProseReader } from './pty-stream.js';
 import { isNativeCompactCommand } from './command-parser.js';
@@ -926,10 +926,13 @@ export class PtyProvider implements Provider {
     // is older output and chrome, which once went out as the reply. An empty
     // answer reads as "Done". The screen is for a log with no record of the
     // prompt, where it's the only source there is.
-    if (fromJsonl === undefined) {
+    //
+    // Nor is there anything to look into when the turn was stopped before it
+    // wrote any: a dialog answered No, or Esc. The log says so itself.
+    if (fromJsonl === undefined && !this._turnInterrupted(sessionKey)) {
       this._logNoReplyInLog(sessionKey, turnSession, !!markerNow, finalScreenText);
     }
-    const assistantResponse = stripDeliveredPrefix(
+    const { text: assistantResponse, sentEarlier } = splitDelivered(
       fromJsonl ?? (markerNow ? '' : replyFromScreen(finalScreenText)),
       getDeliveredProse(sessionKey),
     );
@@ -992,6 +995,7 @@ export class PtyProvider implements Provider {
 
     return {
       text,
+      ...(sentEarlier ? { sentEarlier } : {}),
       toolsUsed: [], // PTY provider does not have tool usage information
       usage,
       ...(compaction ? { compaction } : {}),
@@ -1041,6 +1045,13 @@ export class PtyProvider implements Provider {
     const botSession = sessionManager.getSession(sessionKey);
     if (!botSession?.claudeSessionId) return undefined;
     return readLastAssistantTurnText(botSession.workingDirectory, botSession.claudeSessionId);
+  }
+
+  /** Whether the session's log ends on a turn that was stopped (see readTurnInterrupted). */
+  private _turnInterrupted(sessionKey: string): boolean {
+    const botSession = sessionManager.getSession(sessionKey);
+    return !!botSession?.claudeSessionId
+      && readTurnInterrupted(botSession.workingDirectory, botSession.claudeSessionId);
   }
 
   /**

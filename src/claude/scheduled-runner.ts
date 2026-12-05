@@ -95,7 +95,7 @@ async function runScheduledTurn(ctx: Context, sessionKey: string, prompt: string
     });
 
     await messageSender.finishStreaming(ctx, response.text);
-    await relayCatchUpIfMissed(ctx, sessionKey, response.text || '');
+    await relayCatchUpIfMissed(ctx, sessionKey, response);
     await messageSender.sendCompletionNotification(ctx, Date.now() - startTime);
     // The short form: a schedule can fire every minute, and the whole block
     // under each fire would outweigh the result it closes.

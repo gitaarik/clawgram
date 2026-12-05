@@ -110,7 +110,7 @@ export async function runUploadTurn(
       });
 
       await messageSender.finishStreaming(ctx, response.text);
-      await relayCatchUpIfMissed(ctx, sessionKey, response.text || '');
+      await relayCatchUpIfMissed(ctx, sessionKey, response);
       await messageSender.sendCompletionNotification(ctx, Date.now() - startTime);
       await closeTurn(ctx, sessionKey, response, agentPrompt);
     });

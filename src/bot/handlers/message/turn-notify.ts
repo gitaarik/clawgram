@@ -31,6 +31,11 @@ import { sendStatusLine, type StatusLineOptions } from '../command/settings.js';
  * dropping earlier blocks, early end-of-turn before JSONL flush) — post the
  * missing content as a follow-up. Updates the per-session tracker either way.
  *
+ * What we relayed is the whole response: the reply, and ahead of it whatever
+ * the turn posted above a question it stopped to ask (`sentEarlier`). Compared
+ * on the reply alone, a turn that asked anything looked as if its first half
+ * had been lost, and the whole of it was posted again as a catch-up.
+ *
  * Best-effort: any failure logs and swallows so a catch-up bug can never
  * break the primary relay path. Skips silently when the session has no
  * claudeSessionId yet, since there is no log to compare against.
@@ -38,8 +43,10 @@ import { sendStatusLine, type StatusLineOptions } from '../command/settings.js';
 export async function relayCatchUpIfMissed(
   ctx: Context,
   sessionKey: string,
-  relayedText: string,
+  response: Pick<AgentResponse, 'text' | 'sentEarlier'>,
 ): Promise<void> {
+  // Joined as the log's read joins a turn's text records (turn-prose.ts).
+  const relayedText = [response.sentEarlier, response.text].filter(Boolean).join('\n\n');
   try {
     const session = sessionManager.getSession(sessionKey);
     if (!session?.claudeSessionId) {

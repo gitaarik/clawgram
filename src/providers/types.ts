@@ -33,6 +33,13 @@ export function contextTokens(usage: AgentUsage): number {
 
 export interface AgentResponse {
   text: string;
+  /**
+   * What the turn wrote that reached the chat while it ran, posted above a
+   * question it stopped to ask (turn-prose.ts). `text` is the rest. Whoever
+   * checks the chat against the session log needs both, or it takes the
+   * earlier part for a reply that never arrived.
+   */
+  sentEarlier?: string;
   toolsUsed: string[];
   usage?: AgentUsage;
   compaction?: { trigger: 'manual' | 'auto'; preTokens: number };
